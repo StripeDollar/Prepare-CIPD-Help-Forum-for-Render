@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+
+{% block title %}{{ post.title|default:"Preparing an assignment brief" }} | CIPD Help Forum{% endblock %}
+
+{% block content %}
+<section class="page-hero">
+  <div class="container">
+    <p class="breadcrumbs"><a href="{{ home_url|default:'/' }}">Home</a><i data-lucide="chevron-right" aria-hidden="true"></i><a href="{{ blog_url|default:'/blog/' }}">Learning hub</a><i data-lucide="chevron-right" aria-hidden="true"></i><span>Article</span></p>
+    <p class="eyebrow">{{ post.course_level.provider|default:"Study guidance" }}{% if post.course_level %} &middot; Level {{ post.course_level.level }}{% endif %}{% if post.unit_display %} &middot; {{ post.unit_display }}{% endif %}</p>
+    <h1>{{ post.title|default:"How to prepare a clear assignment brief" }}</h1>
+    <p class="lead">{{ post.excerpt|default:"The details you collect before requesting help make it easier to receive a precise, useful quote." }}</p>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container article-layout">
+    <article class="article-content">
+      {% if post.body %}
+        {{ post.body|linebreaks }}
+      {% else %}
+        <p>Professional-course assignments usually arrive with several pieces of information: a unit title, assessment task, word count, learning outcomes and a submission date. Collecting those items first helps you communicate the scope clearly.</p>
+        <h2>Start with the exact course reference</h2>
+        <p>State the course provider, level and unit code exactly as they appear on your current course documentation. Qualification structures can change, and a precise code reduces the risk of discussing the wrong unit or version.</p>
+        <h2>Include the full assessment task</h2>
+        <p>Share the assignment title and task wording, including marking criteria or learning outcomes. If the brief contains several parts, list each part and note whether any sections have their own word count.</p>
+        <h2>Confirm your practical requirements</h2>
+        <ul>
+          <li>Total word count and any permitted tolerance.</li>
+          <li>Required referencing style and source expectations.</li>
+          <li>Submission deadline, including time zone where relevant.</li>
+          <li>Any course template, feedback or supporting material.</li>
+        </ul>
+        <p>Once the core information is together, attach the documents to a quote request. The team can then provide a clearer estimate and next step.</p>
+      {% endif %}
+    </article>
+    <aside class="article-aside">
+      <h2>In this article</h2>
+      <a href="#main-content">Course reference</a>
+      <a href="#main-content">Assessment task</a>
+      <a href="#main-content">Practical requirements</a>
+      <a class="text-link" href="{{ quote_url|default:'/messages/quote/' }}">Request a quote <i data-lucide="arrow-right" aria-hidden="true"></i></a>
+    </aside>
+  </div>
+</section>
+{% endblock %}

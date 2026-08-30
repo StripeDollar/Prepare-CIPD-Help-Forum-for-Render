@@ -1,0 +1,126 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Payments{% endblock %}
+{% block dashboard_heading %}Payments{% endblock %}
+{% block dashboard_subheading %}Review payments, receipts, and processing status for your orders.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'payments:report' as report_url %}
+  {% url 'orders:list' as orders_url %}
+  {% url 'orders:create' as order_create_url %}
+  <div class="dashboard-page-heading">
+    <div>
+      <h2>Payments</h2>
+      <p>{% if user.is_administrator %}Review, reconcile, and refund payment activity across client orders.{% else %}View payment activity, invoices, and receipts for your orders.{% endif %}</p>
+    </div>
+    {% if user.is_administrator %}
+      <div class="dashboard-page-heading__actions">
+        <a class="btn btn--primary" href="{{ report_url }}"><i data-lucide="chart-no-axes-combined"></i>Revenue report</a>
+      </div>
+    {% elif user.role == 'client' %}
+      <div class="dashboard-page-heading__actions">
+        <a class="btn" href="{{ orders_url|default:'#' }}"><i data-lucide="clipboard-list"></i>My orders</a>
+        <a class="btn btn--primary" href="{{ order_create_url|default:'#' }}"><i data-lucide="plus"></i>New order</a>
+      </div>
+    {% endif %}
+  </div>
+
+  {% if user.role == 'client' and unpaid_orders %}
+    <section class="dashboard-panel client-unpaid-panel" id="unpaid-orders">
+      <header class="dashboard-panel__header"><div><h3>Unpaid orders</h3><p>Complete payment for these orders before a writer can begin work.</p></div><span class="status-badge status-badge--pending">{{ unpaid_orders|length }} awaiting payment</span></header>
+      <div class="table-wrap">
+        <table class="dashboard-table">
+          <thead><tr><th>Order</th><th>Deadline</th><th>Status</th><th class="text-right">Amount due</th><th><span class="visually-hidden">Payment action</span></th></tr></thead>
+          <tbody>
+            {% for order in unpaid_orders %}
+              {% url 'orders:detail' order.order_number as order_url %}
+              {% url 'payments:checkout' order.order_number as checkout_url %}
+              <tr>
+                <td><a class="dashboard-table__title" href="{{ order_url|default:'#' }}">{{ order.order_number }}</a><span class="dashboard-table__meta">{{ order.assignment_title|default:'Assignment' }}</span></td>
+                <td><time datetime="{{ order.deadline|date:'c' }}">{{ order.deadline|date:'d M Y, H:i'|default:'Not set' }}</time></td>
+                <td><span class="status-badge status-badge--{{ order.status|default:'pending'|lower }}">{{ order.get_status_display|default:'Payment pending' }}</span></td>
+                <td class="text-right">{{ order.display_total }}</td>
+                <td><div class="dashboard-table__actions"><a class="btn btn--sm btn--primary" href="{{ checkout_url|default:'#' }}"><i data-lucide="credit-card"></i>Pay now</a><a class="btn btn--sm" href="{{ order_url|default:'#' }}">Open</a></div></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  {% endif %}
+
+  <section class="dashboard-panel{% if user.role == 'client' and unpaid_orders %} client-section-gap{% endif %}" id="payment-history">
+    {% if payment_filter_form %}
+      <div class="dashboard-panel__body" style="border-bottom: 1px solid var(--dash-line);">
+        <form class="filters" method="get">
+          <div class="field">{{ payment_filter_form.order_number.label_tag }}{{ payment_filter_form.order_number }}</div>
+          <div class="field">{{ payment_filter_form.client_email.label_tag }}{{ payment_filter_form.client_email }}</div>
+          <div class="field">{{ payment_filter_form.provider.label_tag }}{{ payment_filter_form.provider }}</div>
+          <div class="field">{{ payment_filter_form.currency.label_tag }}{{ payment_filter_form.currency }}</div>
+          <div class="field">{{ payment_filter_form.status.label_tag }}{{ payment_filter_form.status }}</div>
+          <div class="field">{{ payment_filter_form.date_from.label_tag }}{{ payment_filter_form.date_from }}</div>
+          <div class="field">{{ payment_filter_form.date_to.label_tag }}{{ payment_filter_form.date_to }}</div>
+          <button class="btn btn--primary" type="submit"><i data-lucide="filter"></i>Apply</button>
+          <a class="btn" href="{% url 'payments:list' %}">Clear</a>
+        </form>
+        {% if payment_filter_form.errors %}<div class="alert alert--error" style="margin: 14px 0 0;">{{ payment_filter_form.errors }}</div>{% endif %}
+        <p class="text-muted" style="margin: 12px 0 0; font-size: 12px;">Date filters use the payment record creation date.</p>
+      </div>
+    {% endif %}
+    <div class="table-wrap">
+      <table class="dashboard-table">
+        <thead>
+          <tr>
+            <th>Payment</th>
+            <th>Order</th>
+            {% if user.is_administrator %}<th>Client</th>{% endif %}
+            <th>Provider</th>
+            <th>Status</th>
+            <th>Created</th>
+            <th class="text-right">Amount</th>
+            {% if user.is_administrator %}<th class="text-right">Refunded</th>{% endif %}
+            <th><span class="visually-hidden">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for payment in payments %}
+            {% url 'payments:detail' payment.pk as payment_url %}
+            {% url 'orders:detail' payment.order.order_number as order_url %}
+            <tr>
+              <td>
+                <a class="dashboard-table__title" href="{{ payment_url }}">{{ payment.receipt_number|default:payment.invoice_number|default:'Payment' }}</a>
+                {% if payment.provider_reference %}<span class="dashboard-table__meta">Reference: {{ payment.provider_reference }}</span>{% endif %}
+              </td>
+              <td><a class="dashboard-table__title" href="{{ order_url }}">{{ payment.order.order_number }}</a></td>
+              {% if user.is_administrator %}<td>{{ payment.client.full_name|default:payment.client.email }}</td>{% endif %}
+              <td>{{ payment.provider_label }}</td>
+              <td><span class="status-badge status-badge--{% if payment.status == 'succeeded' %}paid{% elif payment.status == 'failed' or payment.status == 'refunded' %}cancelled{% else %}pending{% endif %}">{{ payment.get_status_display }}</span></td>
+              <td>{{ payment.created_at|date:'d M Y, H:i' }}</td>
+              <td class="text-right">{{ payment.display_amount }}</td>
+              {% if user.is_administrator %}<td class="text-right">{% if payment.refunded_amount %}{{ payment.display_refunded_amount }}{% else %}<span class="text-muted">-</span>{% endif %}</td>{% endif %}
+              <td>
+                <div class="dashboard-table__actions">
+                  <a class="btn btn--sm" href="{{ payment_url }}">View</a>
+                  {% if payment.invoice_number %}{% url 'payments:invoice' payment.pk as invoice_url %}<a class="icon-button" href="{{ invoice_url }}" title="Open invoice" aria-label="Open invoice {{ payment.invoice_number }}"><i data-lucide="file-text"></i></a>{% endif %}
+                  {% if payment.receipt_number %}{% url 'payments:receipt' payment.pk as receipt_url %}<a class="icon-button" href="{{ receipt_url }}" title="Open receipt" aria-label="Open receipt {{ payment.receipt_number }}"><i data-lucide="receipt-text"></i></a>{% endif %}
+                </div>
+              </td>
+            </tr>
+          {% empty %}
+            <tr>
+              <td colspan="{% if user.is_administrator %}9{% else %}7{% endif %}">
+                <div class="empty-state">
+                  <div>
+                    <span class="empty-state__icon"><i data-lucide="credit-card"></i></span>
+                    <h3>No payments found</h3>
+                    <p>Payment records will appear here after a checkout is started.</p>
+                  </div>
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+{% endblock %}

@@ -1,0 +1,12 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Manage quote request{% endblock %}
+{% block dashboard_role_label %}Administration{% endblock %}
+{% block dashboard_heading %}Manage quote request{% endblock %}
+{% block dashboard_subheading %}Record follow-up and keep the enquiry status current.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'communications:quote_request_list' as quote_list_url %}
+  <div class="dashboard-page-heading"><div><a class="btn btn--text" href="{{ quote_list_url }}"><i data-lucide="arrow-left"></i>Quote requests</a><h2 style="margin-top:14px;">{{ quote_request.first_name }} {{ quote_request.last_name }}</h2><p>{{ quote_request.email }} | {{ quote_request.phone_number }} | {{ quote_request.get_country_display }}</p></div></div>
+  <div class="dashboard-grid dashboard-grid--two"><section class="dashboard-panel"><header class="dashboard-panel__header"><div><h3>Original request</h3><p>{% if quote_request.word_count %}{{ quote_request.word_count }} words{% elif quote_request.requested_pages %}{{ quote_request.requested_pages }} pages{% endif %}{% if quote_request.course_interest %} | {{ quote_request.course_interest }}{% endif %}</p></div></header><div class="dashboard-panel__body"><p style="margin:0; line-height:1.65;">{{ quote_request.message|linebreaksbr }}</p></div></section><section class="dashboard-panel"><header class="dashboard-panel__header"><div><h3>Response and status</h3><p>Replies use the configured email backend.</p></div></header><div class="dashboard-panel__body"><form method="post">{% csrf_token %}{% if form.non_field_errors %}<div class="alert alert--error">{{ form.non_field_errors }}</div>{% endif %}<div class="field">{{ form.status.label_tag }}{{ form.status }}{% for error in form.status.errors %}<span class="field__help text-danger">{{ error }}</span>{% endfor %}</div><div class="field" style="margin-top:16px;">{{ form.admin_response.label_tag }}{{ form.admin_response }}{% for error in form.admin_response.errors %}<span class="field__help text-danger">{{ error }}</span>{% endfor %}</div><div style="display:flex; justify-content:flex-end; gap:8px; margin-top:20px;"><a class="btn" href="{{ quote_list_url }}">Back</a><button class="btn btn--primary" type="submit"><i data-lucide="send"></i>Save response</button></div></form></div></section></div>
+{% endblock %}

@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+
+{% block title %}Place an Order | CIPD Help Forum{% endblock %}
+
+{% block content %}
+<section class="page-hero">
+  <div class="container">
+    <p class="breadcrumbs"><a href="{{ home_url|default:'/' }}">Home</a><i data-lucide="chevron-right" aria-hidden="true"></i><span>Place an order</span></p>
+    <p class="eyebrow">Order entry</p>
+    <h1>Start your order with the full assignment brief.</h1>
+    <p class="lead">Add the information needed to save your order brief. Next, create a learner account if you are new or log in if you already have one.</p>
+  </div>
+</section>
+
+<section class="section canvas">
+  <div class="container form-shell">
+    <form class="form-card" action="{{ order_action|default:'/place-order/' }}" method="post" enctype="multipart/form-data" data-price-calculator data-price-per-page="{{ price_per_page|default:'12' }}" data-words-per-page="{{ words_per_page|default:'275' }}">
+      {% csrf_token %}
+      <h2>Order information</h2>
+      <p>Complete the detail below. Your order number is generated once the request is saved to your account.</p>
+      <section class="form-section">
+        <h3>Course and unit</h3>
+        <div class="course-unit-picker" data-course-unit-picker data-catalogue-id="public-course-unit-catalogue">
+          <div class="course-unit-picker__grid course-unit-picker__grid--three">
+            <div class="field">
+              <label for="order-provider">Course provider <span class="required">*</span></label>
+              <select id="order-provider" name="course_type" data-course-provider-select required>
+                <option value="">Choose provider</option>
+                <option value="CIPD"{% if order_data.course_type == 'CIPD' %} selected{% endif %}>CIPD</option>
+                <option value="CMI"{% if order_data.course_type == 'CMI' %} selected{% endif %}>CMI</option>
+                <option value="CIPS"{% if order_data.course_type == 'CIPS' %} selected{% endif %}>CIPS</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="order-level">Course level <span class="required">*</span></label>
+              <select id="order-level" name="course_level" data-course-level-select required>
+                <option value="">Choose level</option>
+                {% regroup course_levels by provider as provider_groups %}
+                {% for provider_group in provider_groups %}
+                  <optgroup label="{{ provider_group.grouper }}">
+                    {% for course_level in provider_group.list %}
+                      <option value="{{ course_level.pk }}" data-provider="{{ course_level.provider }}"{% if order_data.course_level == course_level.pk|stringformat:'s' %} selected{% endif %}>{{ course_level.display_name }}</option>
+                    {% endfor %}
+                  </optgroup>
+                {% empty %}
+                  <option value="" disabled>No course levels are currently available</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="field">
+              <label for="order-unit">Unit <span class="required">*</span></label>
+              <input id="order-unit" name="manual_unit_name" data-course-unit-entry data-manual-unit-name type="text" maxlength="255" value="{{ order_data.manual_unit_name|default:'' }}" placeholder="Select or type your unit" required>
+              <datalist id="public-course-unit-suggestions" data-course-unit-suggestions></datalist>
+              <span class="field-help">Select a suggested unit or type the unit exactly as it appears in your course materials.</span>
+            </div>
+          </div>
+
+          <div data-catalogue-unit-field hidden aria-hidden="true">
+            <select id="order-listed-unit" name="unit" data-course-unit-select data-initial-unit="{{ order_data.unit|default:'' }}" tabindex="-1">
+              <option value="">Choose a suggested unit</option>
+            </select>
+          </div>
+          <input id="order-manual-unit-code" name="manual_unit_code" data-manual-unit-code type="hidden" value="{{ order_data.manual_unit_code|default:'' }}">
+          <p class="course-unit-picker__status" data-course-unit-status aria-live="polite"></p>
+        </div>
+        {{ course_unit_picker_data|json_script:"public-course-unit-catalogue" }}
+      </section>
+      <section class="form-section">
+        <h3>Assignment brief</h3>
+        <div class="form-grid">
+          <div class="field full"><label for="order-title">Assignment title <span class="required">*</span></label><input id="order-title" name="assignment_title" type="text" value="{{ order_data.assignment_title|default:'' }}" required></div>
+          <div class="field full"><label for="order-description">Assignment description <span class="required">*</span></label><textarea id="order-description" name="assignment_description" placeholder="Paste the full task, learning outcomes and specific instructions." required>{{ order_data.assignment_description|default:'' }}</textarea></div>
+          <div class="field"><label for="order-words">Word count <span class="required">*</span></label><input id="order-words" name="word_count" type="number" min="1" step="1" value="{{ order_data.word_count|default:'' }}" data-word-count required></div>
+          <div class="field"><label for="order-deadline">Deadline <span class="required">*</span></label><input id="order-deadline" name="deadline" type="datetime-local" value="{{ order_data.deadline|default:'' }}" required></div>
+          <div class="field"><label for="order-reference">Referencing style</label><select id="order-reference" name="referencing_style"><option value="Harvard"{% if order_data.referencing_style|default:'Harvard' == 'Harvard' %} selected{% endif %}>Harvard</option><option value="APA"{% if order_data.referencing_style == 'APA' %} selected{% endif %}>APA</option><option value="MLA"{% if order_data.referencing_style == 'MLA' %} selected{% endif %}>MLA</option><option value="Other"{% if order_data.referencing_style == 'Other' %} selected{% endif %}>Others</option></select></div>
+          <div class="field"><label for="order-priority">Priority</label><select id="order-priority" name="priority"><option value="standard"{% if order_data.priority|default:'standard' == 'standard' %} selected{% endif %}>Standard</option><option value="urgent"{% if order_data.priority == 'urgent' %} selected{% endif %}>Urgent</option></select></div>
+          <div class="field full">
+            <label for="public-order-attachments">Supporting files</label>
+            <div class="public-order-file-picker" data-public-order-file-picker data-file-list="#public-order-file-list" data-file-count="#public-order-file-count" data-file-help="public-order-file-help">
+              <label class="file-input public-order-file-picker__drop" for="public-order-attachments">
+                <input id="public-order-attachments" name="attachments" type="file" multiple>
+                <span>
+                  <i data-lucide="files" aria-hidden="true"></i>
+                  <b>Add assignment files</b>
+                  <small>Choose one or more files from your device.</small>
+                </span>
+              </label>
+              <div class="public-order-file-picker__selection">
+                <p id="public-order-file-count" class="public-order-file-picker__count" data-empty-label="No files added yet" role="status" aria-live="polite" aria-atomic="true">No files added yet</p>
+                <div id="public-order-file-list" class="public-order-file-picker__list" role="list" aria-live="polite" aria-relevant="additions removals" aria-label="Files ready to save with this order brief" hidden></div>
+              </div>
+            </div>
+            <span id="public-order-file-help" class="field-help">Files selected above appear below as attachments, where you can remove any before saving your brief. Files are stored with the saved draft and transferred to your order after you log in or create a learner account.</span>
+            <noscript><p class="field-help">Choose all supporting files in the field above, then save the brief.</p></noscript>
+          </div>
+        </div>
+      </section>
+      <input type="hidden" name="estimated_pages" data-hidden-pages>
+      <input type="hidden" name="estimated_total" data-hidden-total>
+      <label class="checkbox-field"><input name="terms_accepted" type="checkbox" required><span>I have read and accept the <a class="auth-link" href="{{ terms_url|default:'/terms-and-conditions/' }}">Terms &amp; Conditions</a> and <a class="auth-link" href="{{ refund_url|default:'/refund-policy/' }}">Refund Policy</a>.</span></label>
+      <button class="button button-primary" type="submit">Save brief and continue <i data-lucide="arrow-right" aria-hidden="true"></i></button>
+    </form>
+    <aside class="form-sidebar">
+      <section class="side-panel">
+        <h2>Order estimate</h2>
+        <div class="pricing-output" aria-live="polite">
+          <div class="pricing-row"><span>Estimated pages</span><strong data-pages-output>0</strong></div>
+          <div class="pricing-row"><span>Rate per page</span><strong>£{{ price_per_page|default:"12" }}</strong></div>
+          <div class="pricing-row pricing-total"><span>Estimated total</span><strong data-total-output>£0.00</strong></div>
+        </div>
+        <p style="margin-top:13px;">The final price is confirmed after the brief has been reviewed.</p>
+      </section>
+      <section class="side-panel"><h3>Already a learner?</h3><p>Log in, then create and manage your order from the learner dashboard.</p><a class="button button-secondary button-sm" href="{{ order_login_url }}">Log in <i data-lucide="log-in" aria-hidden="true"></i></a></section>
+      <section class="side-panel"><h3>New learner?</h3><p>You can also create a learner account before entering an order.</p><a class="text-link" href="{% url 'accounts:register_client' %}">Create learner account <i data-lucide="user-plus" aria-hidden="true"></i></a><p style="margin-top:12px;">Want to work as a writer? <a class="auth-link" href="{% url 'accounts:register_writer' %}">Register as a writer</a>.</p></section>
+    </aside>
+  </div>
+</section>
+{% endblock %}

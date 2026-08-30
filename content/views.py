@@ -1,0 +1,349 @@
+from mimetypes import guess_type
+
+from django.contrib import messages
+from django.core.exceptions import PermissionDenied
+from django.http import FileResponse, Http404
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.clickjacking import xframe_options_sameorigin
+from django.views.decorators.http import require_http_methods, require_POST
+
+from accounts.models import UserRole
+from accounts.permissions import role_required
+from audit.services import log_event
+from orders.models import Order
+
+from .forms import AdminReviewForm, BlogPostForm, FAQForm, PortfolioItemForm, ReviewForm, SiteSettingsForm
+from .models import BlogPost, FAQ, PortfolioItem, PublicationStatus, Review, SiteSettings
+from .public_context import approved_review_context
+
+
+def portfolio_list(request):
+    items = PortfolioItem.objects.filter(status=PublicationStatus.PUBLISHED).select_related("course_level", "unit")
+    return render(request, "content/portfolio_list.html", {"portfolio_items": items})
+
+
+def portfolio_detail(request, pk):
+    items = PortfolioItem.objects.select_related("course_level", "unit")
+    if not request.user.is_authenticated or not request.user.is_administrator:
+        items = items.filter(status=PublicationStatus.PUBLISHED)
+    item = get_object_or_404(items, pk=pk)
+    return render(request, "content/portfolio_detail.html", {"portfolio_item": item})
+
+
+@xframe_options_sameorigin
+def portfolio_document(request, pk):
+    items = PortfolioItem.objects.all()
+    if not request.user.is_authenticated or not request.user.is_administrator:
+        items = items.filter(status=PublicationStatus.PUBLISHED)
+    item = get_object_or_404(items, pk=pk)
+    response = FileResponse(item.document.open("rb"), content_type="application/pdf")
+    response["Content-Disposition"] = 'inline; filename="portfolio-preview.pdf"'
+    response["Cache-Control"] = "private, no-store"
+    # Browsers cannot completely prevent downloading or copying an inline PDF;
+    # this avoids exposing a direct storage URL and supplies a viewer endpoint.
+    return response
+
+
+def blog_list(request):
+    posts = BlogPost.objects.filter(status=PublicationStatus.PUBLISHED).select_related("course_level", "unit", "author")
+    featured_post = posts.first()
+    if featured_post:
+        posts = posts.exclude(pk=featured_post.pk)
+    return render(request, "content/blog_list.html", {"featured_post": featured_post, "posts": posts})
+
+
+def blog_detail(request, slug):
+    posts = BlogPost.objects.select_related("course_level", "unit", "author")
+    if not request.user.is_authenticated or not request.user.is_administrator:
+        posts = posts.filter(status=PublicationStatus.PUBLISHED)
+    post = get_object_or_404(posts, slug=slug)
+    return render(request, "content/blog_detail.html", {"post": post})
+
+
+def blog_featured_image(request, slug):
+    """Serve only published blog artwork without exposing the media directory."""
+
+    post = get_object_or_404(
+        BlogPost.objects.filter(status=PublicationStatus.PUBLISHED),
+        slug=slug,
+    )
+    if not post.featured_image:
+        raise Http404("This article has no featured image.")
+    content_type = guess_type(post.featured_image.name)[0] or "application/octet-stream"
+    response = FileResponse(post.featured_image.open("rb"), content_type=content_type)
+    response["Cache-Control"] = "public, max-age=3600"
+    return response
+
+
+def review_list(request):
+    return render(request, "content/review_list.html", approved_review_context())
+
+
+@role_required(UserRole.CLIENT)
+@require_http_methods(["GET", "POST"])
+def submit_review(request, order_number):
+    order = get_object_or_404(Order, order_number=order_number, client=request.user, status=Order.Status.COMPLETED)
+    review = Review.objects.filter(order=order).first()
+    if review is None:
+        review = Review(order=order, client=request.user, country=request.user.country)
+    form = ReviewForm(request.POST or None, instance=review)
+    if request.method == "POST" and form.is_valid():
+        review = form.save(commit=False)
+        review.client = request.user
+        review.order = order
+        review.status = Review.Status.PENDING
+        review.full_clean()
+        review.save()
+        log_event(request, "review.submitted", review, {"order_number": order.order_number})
+        messages.success(request, "Your review is awaiting approval.")
+        return redirect("orders:detail", order_number=order.order_number)
+    return render(request, "content/review_form.html", {"form": form, "order": order})
+
+
+def faq_list(request):
+    return render(request, "content/faq_list.html", {"faqs": FAQ.objects.filter(is_published=True), "site_settings": SiteSettings.current()})
+
+
+@role_required(UserRole.ADMIN)
+@require_http_methods(["GET", "POST"])
+def portfolio_create(request):
+    form = PortfolioItemForm(request.POST or None, request.FILES or None)
+    if request.method == "POST" and form.is_valid():
+        item = form.save(commit=False)
+        item.created_by = request.user
+        item.full_clean()
+        item.save()
+        log_event(request, "portfolio.created", item)
+        return redirect("content:portfolio_detail", pk=item.pk)
+    return render(request, "content/portfolio_form.html", {"form": form, "is_edit": False})
+
+
+@role_required(UserRole.ADMIN)
+@require_http_methods(["GET", "POST"])
+def blog_create(request):
+    form = BlogPostForm(request.POST or None, request.FILES or None)
+    if request.method == "POST" and form.is_valid():
+        post = form.save(commit=False)
+        post.author = request.user
+        post.full_clean()
+        post.save()
+        log_event(request, "blog.created", post)
+        return redirect("content:blog_detail", slug=post.slug)
+    return render(request, "content/blog_form.html", {"form": form, "is_edit": False})
+
+
+@role_required(UserRole.ADMIN)
+def admin_portfolio_list(request):
+    items = PortfolioItem.objects.select_related("course_level", "unit", "created_by")
+    status = request.GET.get("status")
+    if status in PublicationStatus.values:
+        items = items.filter(status=status)
+    return render(
+        request,
+        "content/admin_portfolio_list.html",
+        {"portfolio_items": items, "selected_status": status, "publication_statuses": PublicationStatus.choices},
+    )
+
+
+@role_required(UserRole.ADMIN)
+@require_http_methods(["GET", "POST"])
+def portfolio_edit(request, pk):
+    item = get_object_or_404(PortfolioItem, pk=pk)
+    form = PortfolioItemForm(request.POST or None, request.FILES or None, instance=item)
+    if request.method == "POST" and form.is_valid():
+        item = form.save()
+        log_event(request, "portfolio.updated", item)
+        messages.success(request, "Portfolio item updated.")
+        return redirect("content:admin_portfolio_list")
+    return render(request, "content/portfolio_form.html", {"form": form, "portfolio_item": item, "is_edit": True})
+
+
+@role_required(UserRole.ADMIN)
+@require_POST
+def portfolio_publish(request, pk):
+    item = get_object_or_404(PortfolioItem, pk=pk)
+    if item.status != PublicationStatus.PUBLISHED:
+        item.status = PublicationStatus.PUBLISHED
+        item.save(update_fields=["status", "published_at", "updated_at"])
+        log_event(request, "portfolio.published", item)
+        messages.success(request, "Portfolio item published.")
+    return redirect("content:admin_portfolio_list")
+
+
+@role_required(UserRole.ADMIN)
+@require_POST
+def portfolio_delete(request, pk):
+    item = get_object_or_404(PortfolioItem, pk=pk)
+    label = item.assignment_title
+    item.delete()
+    log_event(request, "portfolio.deleted", None, {"assignment_title": label})
+    messages.success(request, "Portfolio item deleted.")
+    return redirect("content:admin_portfolio_list")
+
+
+@role_required(UserRole.ADMIN)
+def admin_blog_list(request):
+    posts = BlogPost.objects.select_related("course_level", "unit", "author")
+    status = request.GET.get("status")
+    if status in PublicationStatus.values:
+        posts = posts.filter(status=status)
+    return render(
+        request,
+        "content/admin_blog_list.html",
+        {"posts": posts, "selected_status": status, "publication_statuses": PublicationStatus.choices},
+    )
+
+
+@role_required(UserRole.ADMIN)
+@require_http_methods(["GET", "POST"])
+def blog_edit(request, slug):
+    post = get_object_or_404(BlogPost, slug=slug)
+    form = BlogPostForm(request.POST or None, request.FILES or None, instance=post)
+    if request.method == "POST" and form.is_valid():
+        post = form.save()
+        log_event(request, "blog.updated", post)
+        messages.success(request, "Blog post updated.")
+        return redirect("content:admin_blog_list")
+    return render(request, "content/blog_form.html", {"form": form, "post": post, "is_edit": True})
+
+
+@role_required(UserRole.ADMIN)
+@require_POST
+def blog_publish(request, slug):
+    post = get_object_or_404(BlogPost, slug=slug)
+    if post.status != PublicationStatus.PUBLISHED:
+        post.status = PublicationStatus.PUBLISHED
+        post.save(update_fields=["status", "published_at", "updated_at"])
+        log_event(request, "blog.published", post)
+        messages.success(request, "Blog post published.")
+    return redirect("content:admin_blog_list")
+
+
+@role_required(UserRole.ADMIN)
+@require_POST
+def blog_delete(request, slug):
+    post = get_object_or_404(BlogPost, slug=slug)
+    title = post.title
+    post.delete()
+    log_event(request, "blog.deleted", None, {"title": title})
+    messages.success(request, "Blog post deleted.")
+    return redirect("content:admin_blog_list")
+
+
+@role_required(UserRole.ADMIN)
+def admin_reviews(request):
+    reviews = Review.objects.select_related("client", "order")
+    status = request.GET.get("status")
+    if status in Review.Status.values:
+        reviews = reviews.filter(status=status)
+    return render(request, "content/admin_reviews.html", {"reviews": reviews, "selected_status": status, "review_statuses": Review.Status.choices})
+
+
+@role_required(UserRole.ADMIN)
+@require_http_methods(["GET", "POST"])
+def review_edit(request, pk):
+    review = get_object_or_404(Review, pk=pk)
+    form = AdminReviewForm(request.POST or None, instance=review)
+    if request.method == "POST" and form.is_valid():
+        review = form.save()
+        log_event(request, "review.updated", review)
+        messages.success(request, "Review updated.")
+        return redirect("content:admin_reviews")
+    return render(request, "content/admin_review_form.html", {"form": form, "review": review})
+
+
+@role_required(UserRole.ADMIN)
+@require_POST
+def review_approve(request, pk):
+    review = get_object_or_404(Review, pk=pk)
+    if review.status != Review.Status.APPROVED:
+        review.status = Review.Status.APPROVED
+        review.save(update_fields=["status", "updated_at"])
+        log_event(request, "review.approved", review)
+        messages.success(request, "Review approved for public display.")
+    return redirect("content:admin_reviews")
+
+
+@role_required(UserRole.ADMIN)
+@require_POST
+def review_feature(request, pk):
+    review = get_object_or_404(Review, pk=pk)
+    if review.status != Review.Status.APPROVED:
+        messages.error(request, "Approve the review before featuring it.")
+    else:
+        review.featured = not review.featured
+        review.save(update_fields=["featured", "updated_at"])
+        log_event(request, "review.featured" if review.featured else "review.unfeatured", review)
+        messages.success(request, "Review feature status updated.")
+    return redirect("content:admin_reviews")
+
+
+@role_required(UserRole.ADMIN)
+@require_POST
+def review_delete(request, pk):
+    review = get_object_or_404(Review, pk=pk)
+    label = review.display_name
+    review.delete()
+    log_event(request, "review.deleted", None, {"reviewer": label})
+    messages.success(request, "Review deleted.")
+    return redirect("content:admin_reviews")
+
+
+@role_required(UserRole.ADMIN)
+@require_http_methods(["GET", "POST"])
+def admin_faqs(request):
+    form = FAQForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        faq = form.save()
+        log_event(request, "faq.created", faq)
+        messages.success(request, "FAQ created.")
+        return redirect("content:admin_faqs")
+    return render(request, "content/admin_faqs.html", {"faqs": FAQ.objects.all(), "form": form})
+
+
+@role_required(UserRole.ADMIN)
+@require_http_methods(["GET", "POST"])
+def faq_edit(request, pk):
+    faq = get_object_or_404(FAQ, pk=pk)
+    form = FAQForm(request.POST or None, instance=faq)
+    if request.method == "POST" and form.is_valid():
+        faq = form.save()
+        log_event(request, "faq.updated", faq)
+        messages.success(request, "FAQ updated.")
+        return redirect("content:admin_faqs")
+    return render(request, "content/admin_faq_form.html", {"form": form, "faq": faq})
+
+
+@role_required(UserRole.ADMIN)
+@require_POST
+def faq_publish(request, pk):
+    faq = get_object_or_404(FAQ, pk=pk)
+    faq.is_published = not faq.is_published
+    faq.save(update_fields=["is_published", "updated_at"])
+    log_event(request, "faq.published" if faq.is_published else "faq.unpublished", faq)
+    messages.success(request, "FAQ publication status updated.")
+    return redirect("content:admin_faqs")
+
+
+@role_required(UserRole.ADMIN)
+@require_POST
+def faq_delete(request, pk):
+    faq = get_object_or_404(FAQ, pk=pk)
+    question = faq.question
+    faq.delete()
+    log_event(request, "faq.deleted", None, {"question": question})
+    messages.success(request, "FAQ deleted.")
+    return redirect("content:admin_faqs")
+
+
+@role_required(UserRole.ADMIN)
+@require_http_methods(["GET", "POST"])
+def site_settings(request):
+    site = SiteSettings.current()
+    form = SiteSettingsForm(request.POST or None, instance=site)
+    if request.method == "POST" and form.is_valid():
+        site = form.save()
+        log_event(request, "site_settings.updated", site)
+        messages.success(request, "Website contact and social settings updated.")
+        return redirect("content:site_settings")
+    return render(request, "content/site_settings.html", {"form": form, "site_settings": site})

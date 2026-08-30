@@ -1,0 +1,42 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Pricing settings{% endblock %}
+{% block dashboard_role_label %}Administration{% endblock %}
+{% block dashboard_heading %}Pricing settings{% endblock %}
+{% block dashboard_subheading %}Control the estimate used for new client and administrator-created orders.{% endblock %}
+
+{% block dashboard_content %}
+  <div class="dashboard-page-heading"><div><h2>Order pricing</h2><p>Changes apply only to future orders. Existing orders retain their saved page and price snapshots.</p></div></div>
+  <section class="dashboard-panel" style="max-width: 760px;">
+    <div class="dashboard-panel__body">
+      <form method="post">
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="alert alert--error">{{ form.non_field_errors }}</div>{% endif %}
+        <div class="form-grid">
+          <div class="field">
+            {{ form.words_per_page.label_tag }}{{ form.words_per_page }}
+            <span class="field__help">Current calculation uses this many words for one standard page.</span>
+            {% for error in form.words_per_page.errors %}<span class="field__help text-danger">{{ error }}</span>{% endfor %}
+          </div>
+          <div class="field">
+            {{ form.gbp_price_per_page.label_tag }}{{ form.gbp_price_per_page }}
+            <span class="field__help">British pound rate per calculated page.</span>
+            {% for error in form.gbp_price_per_page.errors %}<span class="field__help text-danger">{{ error }}</span>{% endfor %}
+          </div>
+          <div class="field">
+            {{ form.eur_price_per_page.label_tag }}{{ form.eur_price_per_page }}
+            <span class="field__help">Euro rate per calculated page.</span>
+            {% for error in form.eur_price_per_page.errors %}<span class="field__help text-danger">{{ error }}</span>{% endfor %}
+          </div>
+          <div class="field">
+            {{ form.usd_price_per_page.label_tag }}{{ form.usd_price_per_page }}
+            <span class="field__help">US dollar rate per calculated page.</span>
+            {% for error in form.usd_price_per_page.errors %}<span class="field__help text-danger">{{ error }}</span>{% endfor %}
+          </div>
+        </div>
+        <div class="price-summary__total"><span>Current new-order rates</span><strong>&pound;{{ pricing.gbp_price_per_page }} | &euro;{{ pricing.eur_price_per_page }} | ${{ pricing.usd_price_per_page }} / {{ pricing.words_per_page }} words</strong></div>
+        <div style="display:flex; justify-content:flex-end; margin-top:20px;"><button class="btn btn--primary" type="submit"><i data-lucide="save"></i>Save pricing</button></div>
+      </form>
+    </div>
+  </section>
+{% endblock %}

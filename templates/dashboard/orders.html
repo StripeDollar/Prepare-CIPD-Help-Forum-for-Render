@@ -1,0 +1,88 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Orders{% endblock %}
+{% block dashboard_heading %}Orders{% endblock %}
+{% block dashboard_subheading %}Search, filter, and open each assignment from a single workspace.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'orders:list' as orders_url %}
+  {% url 'orders:create' as order_create_url %}
+  {% url 'payments:list' as payments_url %}
+  <div class="dashboard-page-heading">
+    <div>
+      <h2>{% if user.role == 'writer' %}Assignment workspace{% elif user.is_administrator %}Order management{% else %}My orders{% endif %}</h2>
+      <p>{% if user.role == 'writer' %}Review suitable work, manage active assignments, and submit files before the deadline.{% elif user.is_administrator %}Track every client request, writer allocation, payment, and delivery status.{% else %}Check the progress of your assignment and access files, payments, or support updates.{% endif %}</p>
+    </div>
+    <div class="dashboard-page-heading__actions">
+      {% if user.role == 'client' %}<a class="btn" href="{{ payments_url|default:'#' }}"><i data-lucide="receipt-text"></i>Payment history</a><a class="btn btn--primary" href="{{ order_create_url|default:'#' }}"><i data-lucide="plus"></i>New order</a>{% endif %}
+      {% if user.is_administrator %}<a class="btn btn--primary" href="{{ order_create_url|default:'#' }}"><i data-lucide="plus"></i>Place order</a>{% endif %}
+    </div>
+  </div>
+
+  <section class="dashboard-panel">
+    <form class="filters" method="get" action="{{ orders_url|default:'' }}">
+      <div class="field">
+        <label for="order-search">Order number or title</label>
+        <div class="input-with-icon"><i data-lucide="search"></i><input id="order-search" name="order_number" value="{{ request.GET.order_number|default:'' }}" placeholder="e.g. #000241"></div>
+      </div>
+      <div class="field">
+        <label for="order-status">Status</label>
+        <select id="order-status" name="status"><option value="">All statuses</option>{% for value, label in order_statuses %}<option value="{{ value }}"{% if request.GET.status == value %} selected{% endif %}>{{ label }}</option>{% endfor %}{% if not order_statuses %}<option value="available">Available</option><option value="assigned">Assigned</option><option value="in_progress">In progress</option><option value="revision">Revision</option><option value="completed">Completed</option>{% endif %}</select>
+      </div>
+      <div class="field">
+        <label for="course-type">Course</label>
+        <select id="course-type" name="course_type"><option value="">All courses</option><option value="CIPD"{% if request.GET.course_type == 'CIPD' %} selected{% endif %}>CIPD</option><option value="CMI"{% if request.GET.course_type == 'CMI' %} selected{% endif %}>CMI</option><option value="CIPS"{% if request.GET.course_type == 'CIPS' %} selected{% endif %}>CIPS</option></select>
+      </div>
+      <div class="field">
+        <label for="order-payment">Payment</label>
+        <select id="order-payment" name="payment"><option value="">Any payment state</option><option value="paid"{% if request.GET.payment == 'paid' %} selected{% endif %}>Paid</option><option value="pending"{% if request.GET.payment == 'pending' %} selected{% endif %}>Pending</option></select>
+      </div>
+      <button class="btn btn--primary" type="submit"><i data-lucide="filter"></i>Apply</button>
+    </form>
+
+    <div class="table-wrap">
+      <table class="dashboard-table">
+        <thead>
+          <tr>
+            <th>Order</th>
+            {% if user.is_administrator %}<th>Client</th>{% endif %}
+            {% if user.is_administrator or user.role == 'client' %}<th>Writer</th>{% endif %}
+            <th>Deadline</th>
+            <th>Status</th>
+            <th>Payment</th>
+            <th class="text-right">Total</th>
+            <th><span class="visually-hidden">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for order in orders %}
+            {% url 'orders:detail' order.order_number as order_url %}
+            {% if user.role == 'client' %}{% url 'content:submit_review' order.order_number as review_url %}{% endif %}
+            <tr>
+              <td><a class="dashboard-table__title" href="{{ order_url|default:'#' }}">{{ order.order_number|default:order.pk }}</a><span class="dashboard-table__meta">{{ order.course_level.provider|default:'Course' }} {{ order.course_level|default:'' }}{% if order.unit_code %} | {{ order.unit_code }}{% endif %}</span></td>
+              {% if user.is_administrator %}<td>{{ order.client.full_name|default:order.client.email|default:'Not assigned' }}</td>{% endif %}
+              {% if user.is_administrator or user.role == 'client' %}<td>{% if order.assigned_writer %}{{ order.assigned_writer.full_name|default:order.assigned_writer.email }}{% else %}<span class="text-muted">Unassigned</span>{% endif %}</td>{% endif %}
+              <td>{{ order.deadline|date:'d M Y, H:i'|default:'Not set' }}</td>
+              <td><span class="status-badge status-badge--{{ order.status|default:'pending'|lower }}">{{ order.get_status_display|default:order.status|default:'Pending' }}</span></td>
+              <td><span class="status-badge status-badge--{{ order.payment_status|default:'pending'|lower }}">{{ order.get_payment_status_display|default:order.payment_status|default:'Pending' }}</span></td>
+              <td class="text-right">{{ order.display_total }}</td>
+              <td><div class="dashboard-table__actions">{% if user.role == 'client' and order.status == 'completed' %}<a class="btn btn--sm" href="{{ review_url|default:'#' }}">Review</a>{% endif %}<a class="btn btn--sm" href="{{ order_url|default:'#' }}">Open</a></div></td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="{% if user.is_administrator %}8{% elif user.role == 'client' %}7{% else %}6{% endif %}"><div class="empty-state"><div><span class="empty-state__icon"><i data-lucide="clipboard-list"></i></span><h3>No orders found</h3><p>Orders will appear here as they are created, assigned, or made available.</p>{% if user.role == 'client' %}<a class="btn btn--primary" href="{{ order_create_url|default:'#' }}">Create an order</a>{% endif %}</div></div></td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <footer class="pagination">
+      <span>{% if page_obj %}Showing {{ page_obj.start_index }}-{{ page_obj.end_index }} of {{ page_obj.paginator.count }} orders{% else %}Use filters to narrow the order list.{% endif %}</span>
+      {% if page_obj and page_obj.paginator.num_pages > 1 %}
+        <span class="pagination__actions">
+          {% if page_obj.has_previous %}<a class="btn btn--sm" href="?page={{ page_obj.previous_page_number }}">Previous</a>{% endif %}
+          <span class="btn btn--sm" aria-current="page">{{ page_obj.number }}</span>
+          {% if page_obj.has_next %}<a class="btn btn--sm" href="?page={{ page_obj.next_page_number }}">Next</a>{% endif %}
+        </span>
+      {% endif %}
+    </footer>
+  </section>
+{% endblock %}

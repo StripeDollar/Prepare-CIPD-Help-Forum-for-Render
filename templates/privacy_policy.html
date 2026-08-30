@@ -1,0 +1,22 @@
+{% extends "legal_base.html" %}
+
+{% block legal_title %}Privacy Policy{% endblock %}
+{% block legal_breadcrumb %}Privacy Policy{% endblock %}
+{% block legal_heading %}Privacy Policy{% endblock %}
+{% block legal_intro %}How CIPD Help Forum collects, uses and protects personal information provided through this website and its services.{% endblock %}
+{% block legal_content %}
+<h2>Information we collect</h2>
+<p>We collect information you provide when you request a quote, create an account, place an order, upload files, contact support or submit a review. This can include your name, email address, phone number, country, assignment information, messages and account activity.</p>
+<h2>How we use information</h2>
+<p>Information is used to respond to enquiries, create and manage accounts, process orders and payments, provide support, communicate service updates, protect the platform and comply with applicable legal obligations.</p>
+<h2>Files and assignment material</h2>
+<p>Files you upload are associated with your account and order so authorised users can manage the work. Access is limited according to platform roles and operational need. Do not upload material that you are not entitled to share.</p>
+<h2>Communications</h2>
+<p>We may contact you about your enquiry, account verification, password reset, orders, payments, revisions and support messages. You can manage relevant notification preferences in your account settings where available.</p>
+<h2>Retention and security</h2>
+<p>We retain information only for as long as reasonably necessary for the purposes described here, service administration, dispute handling and legal record-keeping. We use appropriate technical and organisational measures designed to protect information, but no internet transmission or storage method is completely secure.</p>
+<h2>Your choices</h2>
+<p>You may ask about access to, correction of, or deletion of your personal information by contacting support. Closing an account does not necessarily remove information that must be retained for legal, security, accounting or dispute-resolution purposes.</p>
+<h2>Contact</h2>
+<p>For privacy questions, contact <a class="auth-link" href="mailto:{{ support_email|default:'support@cipdhelpforum.com' }}">{{ support_email|default:"support@cipdhelpforum.com" }}</a>.</p>
+{% endblock %}

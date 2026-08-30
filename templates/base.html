@@ -1,0 +1,187 @@
+{% load static %}
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="{% block meta_description %}Specialist academic writing support for CIPD, CMI and CIPS learners.{% endblock %}">
+  <title>{% block title %}CIPD Help Forum | Academic Writing Support{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,600;9..144,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'css/main.css' %}">
+  {% block extra_css %}{% endblock %}
+  {% block extra_head %}{% endblock %}
+</head>
+<body class="{% block body_class %}{% endblock %}">
+  <a class="skip-link" href="#main-content">Skip to content</a>
+
+  <div class="utility-bar">
+    <div class="container utility-inner">
+      <p><i data-lucide="shield-check" aria-hidden="true"></i> Confidential support for professional learners</p>
+      <div class="utility-links">
+        <a href="{{ whatsapp_url|default:'https://wa.me/447446981582' }}" target="_blank" rel="noopener noreferrer"><i data-lucide="message-circle" aria-hidden="true"></i> WhatsApp support</a>
+        <a href="mailto:{{ support_email|default:'support@cipdhelpforum.com' }}"><i data-lucide="mail" aria-hidden="true"></i> {{ support_email|default:"support@cipdhelpforum.com" }}</a>
+      </div>
+    </div>
+  </div>
+
+  <header class="site-header" data-header>
+    <div class="container nav-shell">
+      <a class="brand" href="{{ home_url|default:'/' }}" aria-label="CIPD Help Forum home">
+        <span class="brand-mark" aria-hidden="true">C</span>
+        <span class="brand-name">CIPD Help <strong>Forum</strong></span>
+      </a>
+
+      <button class="icon-button mobile-menu-toggle" type="button" aria-label="Open menu" aria-expanded="false" data-menu-toggle>
+        <i data-lucide="menu" aria-hidden="true"></i>
+      </button>
+
+      <nav class="primary-nav" aria-label="Primary navigation" data-primary-nav>
+        <a class="nav-link nav-link--home {% block nav_home %}{% endblock %}" href="{{ home_url|default:'/' }}">Home</a>
+        <a class="nav-link nav-link--about {% block nav_about %}{% endblock %}" href="{% url 'about' %}">About</a>
+        <a class="nav-link nav-link--services {% block nav_services %}{% endblock %}" href="{{ services_url|default:'/services/' }}">Services</a>
+        <div class="nav-dropdown">
+          <button class="nav-link nav-link--courses" type="button" aria-expanded="false" data-dropdown-toggle>Courses <i data-lucide="chevron-down" aria-hidden="true"></i></button>
+          <div class="dropdown-panel">
+            <a href="{% url 'cipd_assignment_support' %}"><span class="dropdown-code">CIPD</span><span>Assignment support, Levels 3, 5 &amp; 7</span></a>
+            <a href="{% url 'cmi_assignment_support' %}"><span class="dropdown-code">CMI</span><span>Assignment support, Levels 2 to 8</span></a>
+            <a href="{% url 'cips_assignment_support' %}"><span class="dropdown-code">CIPS</span><span>Assignment support, Levels 2 to 6</span></a>
+            <a class="dropdown-all" href="{{ courses_url|default:'/courses/' }}">Explore all courses <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+          </div>
+        </div>
+        <div class="nav-dropdown">
+          <button class="nav-link nav-link--resources" type="button" aria-expanded="false" data-dropdown-toggle>Resources <i data-lucide="chevron-down" aria-hidden="true"></i></button>
+          <div class="dropdown-panel compact">
+            <a href="{{ portfolio_url|default:'/portfolio/' }}">Portfolio</a>
+            <a href="{{ reviews_url|default:'/reviews/' }}">Reviews</a>
+            <a href="{{ blog_url|default:'/blog/' }}">Learning hub</a>
+            <a href="{{ faq_url|default:'/faq/' }}">FAQs</a>
+          </div>
+        </div>
+        <a class="nav-link nav-link--contact {% block nav_contact %}{% endblock %}" href="{{ contact_url|default:'/contact/' }}">Contact</a>
+        <a class="nav-link nav-link--pricing" href="{% url 'orders:quote' %}">Pricing</a>
+        <div class="nav-mobile-actions">
+          <a class="button nav-mobile-login" href="{% url 'login' %}"><i data-lucide="log-in" aria-hidden="true"></i>Log in</a>
+          <a class="button nav-mobile-register" href="{% url 'register' %}"><i data-lucide="user-plus" aria-hidden="true"></i>Create account</a>
+          <a class="button nav-mobile-order" href="{% url 'place_order' %}"><i data-lucide="arrow-up-right" aria-hidden="true"></i>Place order now</a>
+        </div>
+      </nav>
+
+      <div class="nav-actions">
+        <a class="login-link nav-login" href="{% url 'login' %}"><i data-lucide="log-in" aria-hidden="true"></i><span>Log in</span></a>
+        <a class="button nav-register" href="{% url 'register' %}"><i data-lucide="user-plus" aria-hidden="true"></i>Create account</a>
+        <a class="button button-primary nav-order" href="{% url 'place_order' %}">Place order now <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+        <button class="icon-button theme-toggle" type="button" aria-label="Use dark mode" title="Toggle color theme" data-theme-toggle>
+          <i data-lucide="moon" aria-hidden="true"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <section class="site-announcements" aria-label="Service announcements">
+    <div class="container site-announcements__inner">
+      <div class="announcement-banner announcement-banner--learner">
+        <span class="announcement-banner__signal" aria-hidden="true"></span>
+        <p><strong>CIPD, CMI &amp; CIPS learners:</strong> Get focused support for your unit, brief and deadline.</p>
+        <a class="announcement-banner__whatsapp" href="{{ whatsapp_url|default:'https://wa.me/447446981582' }}" target="_blank" rel="noopener noreferrer" aria-label="Chat with CIPD Help Forum on WhatsApp at +44 7446 981582">
+          <img src="https://cdn.simpleicons.org/whatsapp/FFFFFF" alt="" width="18" height="18">
+          <span>WhatsApp +44 7446 981582</span>
+          <i data-lucide="arrow-up-right" aria-hidden="true"></i>
+        </a>
+      </div>
+      <div class="announcement-banner announcement-banner--integrity">
+        <span class="announcement-banner__integrity-mark" aria-hidden="true">
+          <!-- Replace this generic integrity mark with a self-hosted, approved Turnitin asset when written permission is available. -->
+          <i data-lucide="shield-check"></i>
+        </span>
+        <p><strong>Originality review:</strong> Ask about similarity and AI-writing checks before delivery.</p>
+      </div>
+    </div>
+  </section>
+
+  {% if messages %}
+    <div class="flash-region container" aria-live="polite">
+      {% for message in messages %}
+        <div class="flash-message {{ message.tags|default:'info' }}">
+          <i data-lucide="info" aria-hidden="true"></i>
+          <span>{{ message }}</span>
+          <button class="icon-button flash-dismiss" type="button" aria-label="Dismiss message"><i data-lucide="x" aria-hidden="true"></i></button>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  <main id="main-content">
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-main">
+      <div class="footer-brand">
+        <a class="brand" href="{{ home_url|default:'/' }}">
+          <span class="brand-mark" aria-hidden="true">C</span>
+          <span class="brand-name">CIPD Help <strong>Forum</strong></span>
+        </a>
+        <p>Practical academic writing support for ambitious people professionals, managers and procurement learners.</p>
+        <div class="social-links" aria-label="Social channels">
+          <a class="social-link social-link--linkedin" href="{{ linkedin_url|default:'https://www.linkedin.com/' }}" aria-label="Visit us on LinkedIn (opens in a new tab)" title="LinkedIn" target="_blank" rel="noopener noreferrer">
+            <img src="https://cdn.simpleicons.org/linkedin/FFFFFF" alt="" width="18" height="18">
+          </a>
+          <a class="social-link social-link--facebook" href="{{ facebook_url|default:'https://www.facebook.com/' }}" aria-label="Visit us on Facebook (opens in a new tab)" title="Facebook" target="_blank" rel="noopener noreferrer">
+            <img src="https://cdn.simpleicons.org/facebook/FFFFFF" alt="" width="18" height="18">
+          </a>
+          <a class="social-link social-link--x" href="{{ x_url|default:'https://x.com/' }}" aria-label="Visit us on X (opens in a new tab)" title="X" target="_blank" rel="noopener noreferrer">
+            <img src="https://cdn.simpleicons.org/x/FFFFFF" alt="" width="18" height="18">
+          </a>
+          <a class="social-link social-link--whatsapp" href="{{ whatsapp_url|default:'https://wa.me/447446981582' }}" aria-label="Chat with us on WhatsApp at +44 7446 981582 (opens in a new tab)" title="WhatsApp" target="_blank" rel="noopener noreferrer">
+            <img src="https://cdn.simpleicons.org/whatsapp/FFFFFF" alt="" width="18" height="18">
+          </a>
+        </div>
+      </div>
+      <div class="footer-column">
+        <h2>Explore</h2>
+        <a href="{{ about_url|default:'/about/' }}">About</a>
+        <a href="{{ services_url|default:'/services/' }}">Services</a>
+        <a href="{{ courses_url|default:'/courses/' }}">Courses</a>
+        <a href="{% url 'cipd_assignment_support' %}">CIPD support</a>
+        <a href="{% url 'cmi_assignment_support' %}">CMI support</a>
+        <a href="{% url 'cips_assignment_support' %}">CIPS support</a>
+        <a href="{{ portfolio_url|default:'/portfolio/' }}">Portfolio</a>
+        <a href="{{ reviews_url|default:'/reviews/' }}">Reviews</a>
+      </div>
+      <div class="footer-column">
+        <h2>Support</h2>
+        <a href="{{ quote_url|default:'/messages/quote/' }}">Request a quote</a>
+        <a href="{{ faq_url|default:'/faq/' }}">FAQs</a>
+        <a href="{{ blog_url|default:'/blog/' }}">Learning hub</a>
+        <a href="{{ contact_url|default:'/contact/' }}">Contact us</a>
+      </div>
+      <div class="footer-column footer-contact">
+        <h2>Talk to us</h2>
+        <a href="mailto:{{ support_email|default:'support@cipdhelpforum.com' }}"><i data-lucide="mail" aria-hidden="true"></i>{{ support_email|default:"support@cipdhelpforum.com" }}</a>
+        <a href="tel:{{ support_phone_link|default:'+447446981582' }}"><i data-lucide="phone" aria-hidden="true"></i>{{ support_phone|default:"+44 7446 981582" }}</a>
+        <p><i data-lucide="clock-3" aria-hidden="true"></i> Support hours: 08:00 - 20:00 GMT</p>
+      </div>
+    </div>
+    <div class="container footer-bottom">
+      <p>&copy; {% now "Y" %} CIPD Help Forum. All rights reserved.</p>
+      <div>
+        <a href="{{ privacy_url|default:'/privacy-policy/' }}">Privacy</a>
+        <a href="{{ terms_url|default:'/terms-and-conditions/' }}">Terms</a>
+        <a href="{{ refund_url|default:'/refund-policy/' }}">Refunds</a>
+      </div>
+    </div>
+  </footer>
+
+  <a class="whatsapp-float" href="{{ whatsapp_url|default:'https://wa.me/447446981582' }}" aria-label="Chat with us on WhatsApp at +44 7446 981582" target="_blank" rel="noopener noreferrer">
+    <i data-lucide="message-circle" aria-hidden="true"></i>
+    <span>Chat with us</span>
+  </a>
+
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="{% static 'js/main.js' %}"></script>
+  <script src="{% static 'js/course_unit_picker.js' %}"></script>
+  {% block extra_js %}{% endblock %}
+</body>
+</html>

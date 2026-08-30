@@ -1,0 +1,44 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Writer payouts{% endblock %}
+{% block dashboard_heading %}Funds and payouts{% endblock %}
+{% block dashboard_subheading %}Track completed-work value and reconciled payout status.{% endblock %}
+
+{% block dashboard_content %}
+  <div class="dashboard-page-heading">
+    <div>
+      <h2>Funds and payouts</h2>
+      <p>Available Balance contains completed work ready for payout. Paid Out is shown after a transfer is reconciled.</p>
+    </div>
+  </div>
+
+  <section class="dashboard-grid dashboard-grid--three">
+    <article class="stat-card stat-card--green"><span class="stat-card__label">Available Balance</span><strong class="stat-card__value">GBP {{ metrics.pending }}</strong><span class="stat-card__trend">Available Funds</span></article>
+    <article class="stat-card stat-card--blue"><span class="stat-card__label">Paid Out</span><strong class="stat-card__value">GBP {{ metrics.paid }}</strong><span class="stat-card__trend">Reconciled transfers</span></article>
+    <article class="stat-card stat-card--orange"><span class="stat-card__label">On hold</span><strong class="stat-card__value">GBP {{ metrics.on_hold }}</strong><span class="stat-card__trend">Needs an update</span></article>
+  </section>
+
+  <section class="dashboard-panel" style="margin-top: 18px;">
+    <header class="dashboard-panel__header"><div><h3>Payout history</h3><p>One record is created for each completed assigned order with a writer amount.</p></div></header>
+    <div class="table-wrap">
+      <table class="dashboard-table">
+        <thead><tr><th>Order</th><th>Completed</th><th>Status</th><th>Reference</th><th>Reconciled</th><th class="text-right">Amount</th></tr></thead>
+        <tbody>
+          {% for payout in payouts %}
+            {% url 'orders:detail' payout.order.order_number as order_url %}
+            <tr>
+              <td><a class="dashboard-table__title" href="{{ order_url }}">{{ payout.order.order_number }}</a><span class="dashboard-table__meta">{{ payout.order.assignment_title }}</span></td>
+              <td>{{ payout.order.completed_at|date:'d M Y, H:i'|default:'Not recorded' }}</td>
+              <td><span class="status-badge status-badge--{% if payout.status == 'paid' %}paid{% elif payout.status == 'on_hold' %}cancelled{% else %}pending{% endif %}">{% if payout.status == 'pending' %}Available Funds{% elif payout.status == 'paid' %}Paid Out{% else %}{{ payout.get_status_display }}{% endif %}</span>{% if payout.hold_reason %}<span class="dashboard-table__meta">{{ payout.hold_reason }}</span>{% endif %}</td>
+              <td>{{ payout.payout_reference|default:'-' }}</td>
+              <td>{{ payout.paid_at|date:'d M Y, H:i'|default:'-' }}</td>
+              <td class="text-right">{{ payout.currency }} {{ payout.amount }}</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="6"><div class="empty-state"><div><span class="empty-state__icon"><i data-lucide="wallet-cards"></i></span><h3>No payout records yet</h3><p>Completed assigned orders with a positive writer amount will appear here once the ledger is created.</p></div></div></td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+{% endblock %}

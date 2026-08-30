@@ -1,0 +1,74 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Payment details{% endblock %}
+{% block dashboard_heading %}Payment details{% endblock %}
+{% block dashboard_subheading %}Review the payment record and its current processing state.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'payments:list' as payment_list_url %}
+  {% url 'orders:detail' payment.order.order_number as order_url %}
+  {% url 'payments:checkout' payment.order.order_number as checkout_url %}
+  {% url 'payments:invoice' payment.pk as invoice_url %}
+  {% url 'payments:receipt' payment.pk as receipt_url %}
+  {% url 'payments:refund' payment.pk as refund_url %}
+  <div class="dashboard-page-heading">
+    <div>
+      <a class="btn btn--text" href="{{ payment_list_url }}"><i data-lucide="arrow-left"></i>Back to payments</a>
+      <h2 style="margin-top:14px;">{{ payment.receipt_number|default:payment.invoice_number|default:'Payment details' }}</h2>
+      <p>Created {{ payment.created_at|date:'d M Y, H:i' }}</p>
+    </div>
+    <div class="dashboard-page-heading__actions">
+      <a class="btn" href="{{ order_url }}"><i data-lucide="clipboard-list"></i>View order</a>
+      {% if payment.invoice_number %}<a class="btn" href="{{ invoice_url }}"><i data-lucide="file-text"></i>Invoice</a>{% endif %}
+      {% if payment.receipt_number %}<a class="btn" href="{{ receipt_url }}"><i data-lucide="receipt-text"></i>Receipt</a>{% endif %}
+      {% if user.is_administrator and payment.can_record_refund %}<a class="btn btn--danger" href="{{ refund_url }}"><i data-lucide="rotate-ccw"></i>Record refund</a>{% endif %}
+      {% if user.role == 'client' %}{% if payment.order.status == 'draft' or payment.order.status == 'payment_pending' %}{% if payment.status == 'pending' or payment.status == 'failed' %}<a class="btn btn--primary" href="{{ checkout_url }}"><i data-lucide="credit-card"></i>Try checkout again</a>{% endif %}{% endif %}{% endif %}
+    </div>
+  </div>
+
+  <section class="dashboard-grid dashboard-grid--two">
+    <article class="dashboard-panel">
+      <header class="dashboard-panel__header"><div><h3>Payment record</h3><p>Provider and status information.</p></div></header>
+      <div class="dashboard-panel__body">
+        <ul class="detail-list">
+          <li><span class="detail-list__label">Status</span><span class="detail-list__value"><span class="status-badge status-badge--{% if payment.status == 'succeeded' %}paid{% elif payment.status == 'failed' or payment.status == 'refunded' %}cancelled{% else %}pending{% endif %}">{{ payment.get_status_display }}</span></span></li>
+          <li><span class="detail-list__label">Provider</span><span class="detail-list__value">{{ payment.provider_label }}</span></li>
+          <li><span class="detail-list__label">Invoice number</span><span class="detail-list__value">{{ payment.invoice_number|default:'Pending' }}</span></li>
+          <li><span class="detail-list__label">Receipt number</span><span class="detail-list__value">{{ payment.receipt_number|default:'Pending' }}</span></li>
+          <li><span class="detail-list__label">Provider reference</span><span class="detail-list__value">{{ payment.provider_reference|default:'Pending' }}</span></li>
+          <li><span class="detail-list__label">Paid at</span><span class="detail-list__value">{{ payment.paid_at|date:'d M Y, H:i'|default:'Not paid' }}</span></li>
+        </ul>
+      </div>
+    </article>
+    <article class="dashboard-panel">
+      <header class="dashboard-panel__header"><div><h3>Amount</h3><p>Payment value linked to the order.</p></div></header>
+      <div class="dashboard-panel__body">
+        <div class="price-summary__total" style="padding-top:0; margin-top:0; border-top:0;"><span>Total</span><strong>{{ payment.display_amount }}</strong></div>
+        <div class="form-section">
+          <div class="detail-list">
+            <div><span class="detail-list__label">Order</span><span class="detail-list__value"><a href="{{ order_url }}">{{ payment.order.order_number }}</a></span></div>
+            <div><span class="detail-list__label">Order total</span><span class="detail-list__value">{{ payment.order.display_total }}</span></div>
+            <div><span class="detail-list__label">Refunded</span><span class="detail-list__value">{{ payment.display_refunded_amount }}</span></div>
+            <div><span class="detail-list__label">Net retained</span><span class="detail-list__value">{{ payment.display_net_amount }}</span></div>
+          </div>
+        </div>
+      </div>
+    </article>
+  </section>
+
+  {% if payment.refunds.all %}
+    <section class="dashboard-panel" style="margin-top: 18px;">
+      <header class="dashboard-panel__header"><div><h3>Recorded refunds</h3><p>Provider-confirmed refunds reconciled by an administrator.</p></div></header>
+      <div class="table-wrap">
+        <table class="dashboard-table">
+          <thead><tr><th>Recorded</th><th>Provider reference</th><th>Reason</th><th>Recorded by</th><th class="text-right">Amount</th></tr></thead>
+          <tbody>
+            {% for refund in payment.refunds.all %}
+              <tr><td>{{ refund.recorded_at|date:'d M Y, H:i' }}</td><td>{{ refund.provider_reference|default:'Not supplied' }}</td><td>{{ refund.reason|default:'Not supplied' }}</td><td>{% if refund.recorded_by %}{{ refund.recorded_by.full_name|default:refund.recorded_by.email }}{% else %}System{% endif %}</td><td class="text-right">{% include "payments/_amount.html" with currency=payment.currency amount=refund.amount only %}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  {% endif %}
+{% endblock %}

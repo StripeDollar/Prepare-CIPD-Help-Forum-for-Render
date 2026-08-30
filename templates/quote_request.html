@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+
+{% block title %}Request a Quote | CIPD Help Forum{% endblock %}
+
+{% block content %}
+<section class="page-hero">
+  <div class="container">
+    <p class="breadcrumbs"><a href="{{ home_url|default:'/' }}">Home</a><i data-lucide="chevron-right" aria-hidden="true"></i><span>Request a quote</span></p>
+    <p class="eyebrow">No-obligation estimate</p>
+    <h1>Tell us about the assignment. We will return a clear quote.</h1>
+    <p class="lead">Enter the course, unit, word count and deadline. You will see an estimated page count and starting price before sending your request.</p>
+  </div>
+</section>
+
+<section class="section canvas">
+  <div class="container form-shell">
+    <form class="form-card" action="{{ quote_action|default:'/quote/' }}" method="post" enctype="multipart/form-data" data-price-calculator data-price-per-page="{{ price_per_page|default:'12' }}" data-words-per-page="{{ words_per_page|default:'275' }}">
+      {% csrf_token %}
+      <h2>Request your quotation</h2>
+      <p>Fields marked <span class="required">*</span> are required so we can scope the request accurately.</p>
+
+      <section class="form-section">
+        <h3>Your details</h3>
+        <div class="form-grid">
+          <div class="field"><label for="quote-first-name">First name <span class="required">*</span></label><input id="quote-first-name" name="first_name" type="text" value="{{ quote_data.first_name|default:'' }}" autocomplete="given-name" required></div>
+          <div class="field"><label for="quote-last-name">Last name <span class="required">*</span></label><input id="quote-last-name" name="last_name" type="text" value="{{ quote_data.last_name|default:'' }}" autocomplete="family-name" required></div>
+          <div class="field"><label for="quote-email">Email address <span class="required">*</span></label><input id="quote-email" name="email" type="email" value="{{ quote_data.email|default:'' }}" autocomplete="email" required></div>
+          <div class="field">
+            <label for="quote-phone">Phone / WhatsApp <span class="required">*</span></label>
+            <div class="input-prefix">
+              <select aria-label="Calling code" name="phone_country_code">
+                <option value="+44">+44</option><option value="+971">+971</option><option value="+966">+966</option><option value="+974">+974</option><option value="+973">+973</option><option value="+962">+962</option><option value="+968">+968</option><option value="+353">+353</option><option value="+20">+20</option><option value="+965">+965</option>
+              </select>
+              <input id="quote-phone" name="phone_number" type="tel" value="{{ quote_data.phone_number|default:'' }}" autocomplete="tel" required>
+            </div>
+          </div>
+          <div class="field full"><label for="quote-country">Country <span class="required">*</span></label>
+            <select id="quote-country" name="{{ form.country.html_name|default:'country' }}" required>
+              <option value="">Choose your country</option>
+              {% for value, label in form.fields.country.choices %}
+                <option value="{{ value }}"{% if form.country.value == value or quote_data.country == value %} selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+            {% for error in form.country.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+          </div>
+        </div>
+      </section>
+
+      <section class="form-section">
+        <h3>Assignment details</h3>
+        <div class="form-grid">
+          <div class="field"><label for="quote-provider">Course provider <span class="required">*</span></label><select id="quote-provider" name="course_type" required><option value="">Choose provider</option><option value="CIPD">CIPD</option><option value="CMI">CMI</option><option value="CIPS">CIPS</option></select></div>
+          <div class="field"><label for="quote-level">Course level <span class="required">*</span></label><select id="quote-level" name="course_level" required><option value="">Choose level</option><optgroup label="CIPD"><option>CIPD Level 3</option><option>CIPD Level 5</option><option>CIPD Level 7</option></optgroup><optgroup label="CMI"><option>CMI Level 2</option><option>CMI Level 3</option><option>CMI Level 4</option><option>CMI Level 5</option><option>CMI Level 6</option><option>CMI Level 7</option><option>CMI Level 8</option></optgroup><optgroup label="CIPS"><option>CIPS Level 2</option><option>CIPS Level 3</option><option>CIPS Level 4</option><option>CIPS Level 5</option><option>CIPS Level 6</option></optgroup></select></div>
+          <div class="field"><label for="quote-unit-code">Unit code</label><input id="quote-unit-code" name="unit_code" type="text" placeholder="For example, 5CO01"></div>
+          <div class="field"><label for="quote-unit-name">Unit name</label><input id="quote-unit-name" name="unit_name" type="text" placeholder="Unit title from your brief"></div>
+          <div class="field full"><label for="quote-title">Assignment title <span class="required">*</span></label><input id="quote-title" name="assignment_title" type="text" required></div>
+          <div class="field full"><label for="quote-description">What do you need help with? <span class="required">*</span></label><textarea id="quote-description" name="assignment_description" placeholder="Add the task details, learning outcomes and any key requirements." required></textarea></div>
+          <div class="field"><label for="quote-words">Word count <span class="required">*</span></label><input id="quote-words" name="word_count" type="number" min="1" step="1" data-word-count required><p class="field-help">{{ words_per_page|default:"275" }} words = 1 page.</p></div>
+          <div class="field"><label for="quote-deadline">Deadline <span class="required">*</span></label><input id="quote-deadline" name="deadline" type="datetime-local" required></div>
+          <div class="field"><label for="quote-reference">Referencing style</label><select id="quote-reference" name="referencing_style"><option value="Harvard">Harvard</option><option value="APA">APA</option><option value="MLA">MLA</option><option value="Other">Others</option></select></div>
+          <div class="field"><label for="quote-priority">Priority</label><select id="quote-priority" name="priority"><option value="standard">Standard</option><option value="urgent">Urgent</option></select></div>
+          <div class="field full"><label>Supporting files</label><div class="file-input" data-file-input><input name="attachments" type="file" multiple accept=".pdf,.doc,.docx,.txt,.rtf,.xlsx,.xls,.ppt,.pptx,.png,.jpg,.jpeg"><span><i data-lucide="paperclip" aria-hidden="true"></i><b data-file-label>Choose files or drag them here</b><small>PDF, Word, Excel, PowerPoint, text and image files accepted.</small></span></div></div>
+        </div>
+      </section>
+
+      <input type="hidden" name="estimated_pages" data-hidden-pages>
+      <input type="hidden" name="estimated_total" data-hidden-total>
+      <label class="checkbox-field"><input name="consent" type="checkbox" required><span>I agree that CIPD Help Forum may use my details to respond to this quotation request, in line with the <a class="auth-link" href="{{ privacy_url|default:'/privacy-policy/' }}">Privacy Policy</a>.</span></label>
+      <button class="button button-primary" type="submit">Send quote request <i data-lucide="send" aria-hidden="true"></i></button>
+    </form>
+
+    <aside class="form-sidebar">
+      <section class="side-panel">
+        <h2>Your instant estimate</h2>
+        <div class="pricing-output" aria-live="polite">
+          <div class="pricing-row"><span>Words per page</span><strong>{{ words_per_page|default:"275" }}</strong></div>
+          <div class="pricing-row"><span>Estimated pages</span><strong data-pages-output>0</strong></div>
+          <div class="pricing-row"><span>Rate per page</span><strong>£{{ price_per_page|default:"12" }}</strong></div>
+          <div class="pricing-row pricing-total"><span>Estimated total</span><strong data-total-output>£0.00</strong></div>
+        </div>
+        <p style="margin-top:13px;">This is a starting estimate. The final quote is confirmed after review of the full brief and deadline.</p>
+      </section>
+      <section class="side-panel">
+        <h3>What happens next</h3>
+        <ul class="side-checks">
+          <li><i data-lucide="check" aria-hidden="true"></i><span>We review the brief, files and requested timeline.</span></li>
+          <li><i data-lucide="check" aria-hidden="true"></i><span>You receive feedback by email or WhatsApp.</span></li>
+          <li><i data-lucide="check" aria-hidden="true"></i><span>You decide whether to continue to a secure order.</span></li>
+        </ul>
+      </section>
+      <section class="side-panel"><h3>Prefer to chat?</h3><p>Use WhatsApp support for a quick question about your unit or expected price.</p><a class="text-link" href="{{ whatsapp_url|default:'https://wa.me/447446981582' }}" target="_blank" rel="noopener noreferrer">Open WhatsApp <i data-lucide="arrow-up-right" aria-hidden="true"></i></a></section>
+    </aside>
+  </div>
+</section>
+{% endblock %}

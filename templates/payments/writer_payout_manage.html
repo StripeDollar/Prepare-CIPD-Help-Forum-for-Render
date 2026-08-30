@@ -1,0 +1,54 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Manage writer payout{% endblock %}
+{% block dashboard_heading %}Manage writer payout{% endblock %}
+{% block dashboard_subheading %}Record a local reconciliation after an external transfer is complete.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'payments:writer_payout_admin_list' as payout_list_url %}
+  {% url 'orders:detail' payout.order.order_number as order_url %}
+  <div class="dashboard-page-heading">
+    <div>
+      <a class="btn btn--text" href="{{ payout_list_url }}"><i data-lucide="arrow-left"></i>Back to payout ledger</a>
+      <h2 style="margin-top:14px;">{{ payout.order.order_number }} payout</h2>
+      <p>{{ payout.writer.full_name|default:payout.writer.email }} is due {{ payout.currency }} {{ payout.amount }} for the completed order.</p>
+    </div>
+    <div class="dashboard-page-heading__actions"><a class="btn" href="{{ order_url }}"><i data-lucide="clipboard-list"></i>View order</a></div>
+  </div>
+
+  <div class="form-layout">
+    <section class="dashboard-panel">
+      <div class="dashboard-panel__body">
+        {% if payout.status == 'paid' %}
+          <div class="alert alert--success">This payout was reconciled on {{ payout.paid_at|date:'d M Y, H:i' }} by {{ payout.recorded_by.full_name|default:payout.recorded_by.email }}. Paid entries cannot be changed in this ledger.</div>
+        {% else %}
+          <form method="post">
+            {% csrf_token %}
+            {% if form.non_field_errors %}<div class="alert alert--error">{{ form.non_field_errors }}</div>{% endif %}
+            <div class="form-grid">
+              <div class="field">{{ form.status.label_tag }}{{ form.status }}{% for error in form.status.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>
+              <div class="field">{{ form.payout_reference.label_tag }}{{ form.payout_reference }}<span class="field__help">Required only when the external transfer has been completed.</span>{% for error in form.payout_reference.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>
+              <div class="field field--span-all">{{ form.hold_reason.label_tag }}{{ form.hold_reason }}<span class="field__help">Required when placing this payout on hold.</span>{% for error in form.hold_reason.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>
+              <div class="field field--span-all"><label class="checkbox-row">{{ form.confirmation }}<span>{{ form.confirmation.label }}</span></label>{% for error in form.confirmation.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>
+            </div>
+            <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:20px;"><a class="btn" href="{{ payout_list_url }}">Cancel</a><button class="btn btn--primary" type="submit"><i data-lucide="save"></i>Update ledger</button></div>
+          </form>
+        {% endif %}
+      </div>
+    </section>
+
+    <aside class="dashboard-panel price-summary">
+      <header class="dashboard-panel__header"><div><h3>Payout record</h3><p>Current local ledger details.</p></div></header>
+      <div class="dashboard-panel__body">
+        <div class="detail-list">
+          <div><span class="detail-list__label">Status</span><span class="detail-list__value">{{ payout.get_status_display }}</span></div>
+          <div><span class="detail-list__label">Writer</span><span class="detail-list__value">{{ payout.writer.email }}</span></div>
+          <div><span class="detail-list__label">Order amount</span><span class="detail-list__value">GBP {{ payout.order.writer_total }}</span></div>
+          <div><span class="detail-list__label">Payout amount</span><span class="detail-list__value">{{ payout.currency }} {{ payout.amount }}</span></div>
+          <div><span class="detail-list__label">Hold reason</span><span class="detail-list__value">{{ payout.hold_reason|default:'-' }}</span></div>
+          <div><span class="detail-list__label">Reference</span><span class="detail-list__value">{{ payout.payout_reference|default:'-' }}</span></div>
+        </div>
+      </div>
+    </aside>
+  </div>
+{% endblock %}

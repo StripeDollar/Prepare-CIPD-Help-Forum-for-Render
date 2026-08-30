@@ -1,0 +1,373 @@
+import json
+import re
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from urllib.parse import urlencode
+
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import SimpleTestCase, TestCase, override_settings
+from django.urls import reverse
+
+from communications.models import ContactRequest
+from communications.models import QuoteRequest
+from catalog.models import CourseLevel, CourseUnit
+from config.environment import database_settings_from_environment, media_root_from_environment
+from orders.models import PUBLIC_ORDER_UPLOAD_SESSION_KEY, PublicOrderUpload, PublicOrderUploadBatch
+
+
+class DeploymentConfigurationTests(SimpleTestCase):
+    def test_database_url_overrides_split_database_settings(self):
+        configuration = database_settings_from_environment(
+            {
+                "DATABASE_URL": "postgresql://writer%40user:pass%2Fword@db.internal:5432/cipd?sslmode=require",
+                "DB_CONN_MAX_AGE": "120",
+            },
+            {"ENGINE": "django.db.backends.sqlite3", "NAME": "ignored.sqlite3"},
+        )
+
+        self.assertEqual(configuration["ENGINE"], "django.db.backends.postgresql")
+        self.assertEqual(configuration["NAME"], "cipd")
+        self.assertEqual(configuration["USER"], "writer@user")
+        self.assertEqual(configuration["PASSWORD"], "pass/word")
+        self.assertEqual(configuration["HOST"], "db.internal")
+        self.assertEqual(configuration["PORT"], "5432")
+        self.assertEqual(configuration["OPTIONS"], {"sslmode": "require"})
+        self.assertEqual(configuration["CONN_MAX_AGE"], 120)
+
+    def test_database_helper_keeps_local_fallback_without_database_url(self):
+        fallback = {"ENGINE": "django.db.backends.sqlite3", "NAME": "local.sqlite3"}
+
+        configuration = database_settings_from_environment({}, fallback)
+
+        self.assertEqual(configuration, fallback)
+        self.assertIsNot(configuration, fallback)
+        self.assertEqual(media_root_from_environment({}, Path("project")), Path("project") / "media")
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class PublicWorkflowTests(TestCase):
+    def test_health_check_is_public_and_dependency_free(self):
+        response = self.client.get(reverse("healthz"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.content, b"ok")
+
+    def test_public_order_brief_is_saved_before_account_choice(self):
+        level = CourseLevel.objects.create(provider="CIPD", level=5)
+        unit = CourseUnit.objects.create(
+            course_level=level,
+            code="5CO01",
+            name="Organisational performance and culture in practice",
+        )
+        response = self.client.post(
+            reverse("place_order"),
+            {
+                "course_type": "CIPD",
+                "course_level": level.pk,
+                "unit": unit.pk,
+                "manual_unit_code": "",
+                "manual_unit_name": "",
+                "assignment_title": "People practice assessment",
+                "assignment_description": "A detailed assessment brief.",
+                "word_count": "1500",
+                "deadline": "2030-01-10",
+                "referencing_style": "Harvard",
+                "priority": "standard",
+            },
+        )
+
+        expected_url = f"{reverse('register')}?next={reverse('orders:create')}"
+        self.assertRedirects(response, expected_url, fetch_redirect_response=False)
+        draft = self.client.session["pending_order_draft"]
+        self.assertEqual(draft["assignment_title"], "People practice assessment")
+        self.assertEqual(draft["word_count"], "1500")
+        self.assertEqual(draft["course_level"], str(level.pk))
+        self.assertEqual(draft["unit"], str(unit.pk))
+
+        choice_response = self.client.get(expected_url)
+        login_url = f"{reverse('login')}?{urlencode({'next': reverse('orders:create')})}"
+        client_registration_url = f"{reverse('accounts:register_client')}?{urlencode({'next': reverse('orders:create')})}"
+        self.assertContains(choice_response, "Continue with your learner account")
+        self.assertContains(choice_response, "Log in and continue")
+        self.assertContains(choice_response, f'href="{login_url}"')
+        self.assertContains(choice_response, f'href="{client_registration_url}"')
+
+    def test_public_order_stages_multiple_files_before_account_creation(self):
+        level = CourseLevel.objects.create(provider="CIPD", level=5)
+        unit = CourseUnit.objects.create(
+            course_level=level,
+            code="5CO01",
+            name="Organisational performance and culture in practice",
+        )
+        with TemporaryDirectory() as media_root, override_settings(MEDIA_ROOT=media_root):
+            response = self.client.post(
+                reverse("place_order"),
+                {
+                    "course_type": "CIPD",
+                    "course_level": level.pk,
+                    "unit": unit.pk,
+                    "manual_unit_code": "",
+                    "manual_unit_name": "",
+                    "assignment_title": "Public file brief",
+                    "assignment_description": "A detailed assessment brief with supporting files.",
+                    "word_count": "1500",
+                    "deadline": "2030-01-10T12:00",
+                    "referencing_style": "Harvard",
+                    "priority": "standard",
+                    "attachments": [
+                        SimpleUploadedFile("brief.pages", b"pages document", content_type="application/octet-stream"),
+                        SimpleUploadedFile("evidence.pdf", b"%PDF-1.4 evidence", content_type="application/pdf"),
+                    ],
+                },
+            )
+
+            expected_url = f"{reverse('register')}?next={reverse('orders:create')}"
+            self.assertRedirects(response, expected_url, fetch_redirect_response=False)
+            token = self.client.session[PUBLIC_ORDER_UPLOAD_SESSION_KEY]
+            batch = PublicOrderUploadBatch.objects.get(token=token)
+            self.assertEqual(PublicOrderUpload.objects.filter(batch=batch).count(), 2)
+            self.assertEqual(
+                set(batch.uploads.values_list("original_filename", flat=True)),
+                {"brief.pages", "evidence.pdf"},
+            )
+            stored_files = [path for path in Path(media_root).rglob("*") if path.is_file()]
+
+        self.assertEqual(len(stored_files), 2)
+
+    def test_public_order_rejects_mixed_unsafe_file_batch_without_staging(self):
+        level = CourseLevel.objects.create(provider="CIPD", level=3)
+        unit = CourseUnit.objects.create(
+            course_level=level,
+            code="3CO01",
+            name="Business, Culture and Change in Context",
+        )
+        with TemporaryDirectory() as media_root, override_settings(MEDIA_ROOT=media_root):
+            response = self.client.post(
+                reverse("place_order"),
+                {
+                    "course_type": "CIPD",
+                    "course_level": level.pk,
+                    "unit": unit.pk,
+                    "manual_unit_code": "",
+                    "manual_unit_name": "",
+                    "assignment_title": "Rejected public file brief",
+                    "assignment_description": "This batch must not be stored.",
+                    "word_count": "1500",
+                    "deadline": "2030-01-10T12:00",
+                    "referencing_style": "Harvard",
+                    "priority": "standard",
+                    "attachments": [
+                        SimpleUploadedFile("brief.pdf", b"valid brief", content_type="application/pdf"),
+                        SimpleUploadedFile("unsafe.exe", b"not allowed", content_type="application/octet-stream"),
+                    ],
+                },
+            )
+            stored_files = [path for path in Path(media_root).rglob("*") if path.is_file()]
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "unsafe.exe: Executable and web-code files cannot be uploaded.")
+        self.assertEqual(PublicOrderUploadBatch.objects.count(), 0)
+        self.assertEqual(stored_files, [])
+        self.assertNotIn(PUBLIC_ORDER_UPLOAD_SESSION_KEY, self.client.session)
+
+    def test_registration_choice_exposes_distinct_learner_and_writer_routes(self):
+        response = self.client.get(reverse("register"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Choose how you want to use CIPD Help Forum")
+        self.assertContains(response, "Create an account for orders")
+        self.assertContains(response, "Create a writer account")
+        self.assertContains(response, reverse("accounts:register_client"))
+        self.assertContains(response, reverse("accounts:register_writer"))
+
+    def test_public_order_rejects_an_unsupported_referencing_style(self):
+        level = CourseLevel.objects.create(provider="CIPD", level=3)
+        unit = CourseUnit.objects.create(
+            course_level=level,
+            code="3CO01",
+            name="Business, Culture and Change in Context",
+        )
+
+        response = self.client.post(
+            reverse("place_order"),
+            {
+                "course_type": "CIPD",
+                "course_level": level.pk,
+                "unit": unit.pk,
+                "manual_unit_code": "",
+                "manual_unit_name": "",
+                "assignment_title": "Unsupported reference style",
+                "assignment_description": "A detailed assignment brief.",
+                "word_count": "1500",
+                "deadline": "2030-01-10T12:00",
+                "referencing_style": "MHRA",
+                "priority": "standard",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Choose Harvard, APA, MLA, or Others")
+        self.assertNotIn("pending_order_draft", self.client.session)
+
+    def test_contact_request_is_persisted(self):
+        response = self.client.post(
+            reverse("contact"),
+            {
+                "name": "Jordan Taylor",
+                "email": "jordan@example.test",
+                "subject": "Account question",
+                "order_number": "#000123",
+                "message": "Please advise on the next step for this order.",
+            },
+        )
+
+        self.assertRedirects(response, reverse("contact"), fetch_redirect_response=False)
+        enquiry = ContactRequest.objects.get(email="jordan@example.test")
+        self.assertEqual(enquiry.subject, "Account question")
+
+    def test_quote_request_accepts_country_outside_the_original_list(self):
+        response = self.client.post(
+            reverse("quote"),
+            {
+                "first_name": "Amina",
+                "last_name": "Njoroge",
+                "email": "amina@example.test",
+                "phone_number": "+254712345678",
+                "country": "KE",
+                "word_count": "1000",
+                "requested_pages": "",
+                "course_interest": "CIPD",
+                "message": "Please provide a quotation for this assessment.",
+            },
+        )
+
+        self.assertRedirects(response, reverse("communications:quote_request"), fetch_redirect_response=False)
+        self.assertEqual(QuoteRequest.objects.get(email="amina@example.test").country, "KE")
+
+
+@override_settings(SECURE_SSL_REDIRECT=False, PUBLIC_SITE_URL="http://testserver")
+class PublicSeoPageTests(TestCase):
+    page_expectations = (
+        ("cipd_assignment_support", "CIPD", "CIPD Assignment Support | CIPD Help Forum"),
+        ("cmi_assignment_support", "CMI", "CMI Assignment Support | CIPD Help Forum"),
+        ("cips_assignment_support", "CIPS", "CIPS Assignment Support | CIPD Help Forum"),
+    )
+
+    def test_assignment_support_pages_have_unique_metadata_and_schema(self):
+        for route_name, provider, title in self.page_expectations:
+            with self.subTest(provider=provider):
+                url = reverse(route_name)
+                response = self.client.get(url)
+
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, f"<title>{title}</title>", html=True)
+                self.assertContains(response, f'<link rel="canonical" href="http://testserver{url}">', html=True)
+                self.assertContains(response, 'type="application/ld+json"')
+                self.assertContains(response, f"{provider} assignment support")
+                self.assertContains(response, "independent support service")
+
+                schema_match = re.search(
+                    r'<script type="application/ld\+json">\s*(?P<payload>.*?)\s*</script>',
+                    response.content.decode(),
+                    re.DOTALL,
+                )
+                self.assertIsNotNone(schema_match)
+                schema = json.loads(schema_match.group("payload"))
+                self.assertEqual(schema["@graph"][0]["url"], f"http://testserver{url}")
+                self.assertEqual(schema["@graph"][1]["itemListElement"][0]["item"], "http://testserver/")
+
+    def test_assignment_support_pages_show_active_provider_levels(self):
+        level = CourseLevel.objects.create(
+            provider="CIPD",
+            level=5,
+            title="Associate Diploma",
+        )
+
+        response = self.client.get(reverse("cipd_assignment_support"))
+
+        self.assertContains(response, level.display_name)
+        self.assertContains(response, reverse("catalog:level_detail", kwargs={"pk": level.pk}))
+
+    def test_homepage_and_sitemap_link_to_assignment_support_pages(self):
+        home = self.client.get(reverse("home"))
+        sitemap = self.client.get(reverse("sitemap"))
+
+        for route_name, _, _ in self.page_expectations:
+            url = reverse(route_name)
+            self.assertContains(home, url)
+            self.assertContains(sitemap, url)
+
+    def test_homepage_has_responsive_media_interactive_course_content_and_metadata(self):
+        response = self.client.get(reverse("home"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, '<link rel="canonical" href="http://testserver/">', html=True)
+        self.assertContains(
+            response,
+            'property="og:image" content="http://testserver/static/images/home/learner-study.jpg"',
+        )
+        self.assertContains(response, 'name="twitter:card" content="summary_large_image"')
+        self.assertContains(response, 'type="application/ld+json"')
+        self.assertContains(response, 'data-home-course-carousel')
+        self.assertContains(response, 'data-course-carousel-viewport')
+        self.assertContains(response, 'data-course-carousel-track')
+        self.assertContains(response, 'aria-roledescription="carousel"')
+        self.assertContains(response, 'data-course-slide', count=3)
+        self.assertContains(response, 'data-course-carousel-prev')
+        self.assertContains(response, 'data-course-carousel-next')
+        self.assertContains(response, 'data-course-carousel-toggle')
+        self.assertContains(response, '<figcaption>', count=3)
+        for provider in ("cipd", "cmi", "cips"):
+            route_name = f"{provider}_assignment_support"
+            self.assertContains(response, reverse(route_name))
+        about_url = reverse("about")
+        register_url = reverse("register")
+        pricing_url = reverse("orders:quote")
+        self.assertContains(response, f'href="{about_url}"')
+        self.assertContains(response, f'href="{register_url}"')
+        self.assertContains(response, f'href="{pricing_url}"')
+        self.assertContains(response, 'learner-study-720.webp')
+        self.assertContains(response, 'fetchpriority="high"')
+        self.assertContains(response, 'loading="lazy"', count=4)
+
+        schema_match = re.search(
+            r'<script type="application/ld\+json">\s*(?P<payload>.*?)\s*</script>',
+            response.content.decode(),
+            re.DOTALL,
+        )
+        self.assertIsNotNone(schema_match)
+        schema = json.loads(schema_match.group("payload"))
+        self.assertEqual(schema["@graph"][0]["url"], "http://testserver/")
+        self.assertEqual(
+            schema["@graph"][2]["primaryImageOfPage"]["url"],
+            "http://testserver/static/images/home/learner-study.jpg",
+        )
+
+    def test_robots_file_points_search_engines_to_the_sitemap(self):
+        response = self.client.get(reverse("robots"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "User-agent: *")
+        self.assertContains(response, reverse("sitemap"))
+
+
+@override_settings(SECURE_SSL_REDIRECT=False, PUBLIC_SITE_URL="https://cipdhelpforum.com")
+class PublicDomainConfigurationTests(TestCase):
+    def test_public_pages_use_the_configured_canonical_domain(self):
+        response = self.client.get(
+            reverse("cipd_assignment_support"),
+            HTTP_HOST="cipdhelpforum.com",
+        )
+
+        self.assertContains(
+            response,
+            '<link rel="canonical" href="https://cipdhelpforum.com/cipd-assignment-support/">',
+            html=True,
+        )
+
+    def test_sitemap_and_robots_use_the_configured_public_domain(self):
+        sitemap = self.client.get(reverse("sitemap"), HTTP_HOST="cipdhelpforum.com")
+        robots = self.client.get(reverse("robots"), HTTP_HOST="cipdhelpforum.com")
+
+        self.assertContains(sitemap, "https://cipdhelpforum.com/cmi-assignment-support/")
+        self.assertContains(robots, "Sitemap: https://cipdhelpforum.com/sitemap.xml")

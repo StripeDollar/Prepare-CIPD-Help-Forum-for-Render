@@ -1,0 +1,26 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Writer security{% endblock %}
+{% block dashboard_heading %}Writer security{% endblock %}
+{% block dashboard_subheading %}Manage your password and optional email two-factor authentication.{% endblock %}
+
+{% block dashboard_content %}
+  <div class="dashboard-page-heading">
+    <div>
+      <a class="btn btn--text" href="{% url 'accounts:profile' %}"><i data-lucide="arrow-left"></i>Back to profile</a>
+      <h2 style="margin-top:14px;">Email two-factor authentication</h2>
+      <p>When enabled, your password sign-in also requires a short-lived code sent to your verified email address.</p>
+    </div>
+  </div>
+  <section class="dashboard-panel" style="max-width:720px;">
+    <div class="dashboard-panel__body">
+      <form method="post">
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="alert alert--error">{{ form.non_field_errors }}</div>{% endif %}
+        <div class="field"><label class="checkbox-row">{{ form.enabled }}<span><strong>Enable email two-factor authentication</strong><span class="text-muted">You will enter an authentication code after password sign-in.</span></span></label></div>
+        <div class="field" style="margin-top:18px;">{{ form.current_password.label_tag }}{{ form.current_password }}{% for error in form.current_password.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>
+        <div style="display:flex; justify-content:flex-end; margin-top:20px;"><button class="btn btn--primary" type="submit"><i data-lucide="shield-check"></i>Save security setting</button></div>
+      </form>
+    </div>
+  </section>
+{% endblock %}

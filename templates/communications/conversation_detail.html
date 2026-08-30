@@ -1,0 +1,74 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Conversation{% endblock %}
+{% block dashboard_heading %}Messages{% endblock %}
+{% block dashboard_subheading %}Review the thread and send a reply.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'communications:list' as conversations_url %}
+  {% url 'communications:start' as conversation_start_url %}
+  <div class="dashboard-page-heading">
+    <div>
+      <a class="btn btn--text" href="{{ conversations_url }}"><i data-lucide="arrow-left"></i>All conversations</a>
+      <h2 style="margin-top:14px;">{{ conversation.subject|default:'Conversation' }}</h2>
+      <p>{% if conversation.order %}Related order: {{ conversation.order.order_number }}{% else %}Conversation started {{ conversation.created_at|date:'d M Y, H:i' }}{% endif %}</p>
+    </div>
+    <div class="dashboard-page-heading__actions"><a class="btn btn--primary" href="{{ conversation_start_url }}"><i data-lucide="square-pen"></i>New conversation</a></div>
+  </div>
+
+  <section class="message-layout">
+    <aside class="conversation-list">
+      <header class="conversation-list__header"><h2>Thread details</h2></header>
+      <div class="conversation-list__body" style="padding:16px;">
+        <div class="detail-list" style="grid-template-columns:1fr;">
+          <div><span class="detail-list__label">Started by</span><span class="detail-list__value">{{ conversation.created_by.full_name|default:conversation.created_by.email }}</span></div>
+          <div><span class="detail-list__label">Created</span><span class="detail-list__value">{{ conversation.created_at|date:'d M Y, H:i' }}</span></div>
+          {% if conversation.order %}<div><span class="detail-list__label">Order</span><span class="detail-list__value">{{ conversation.order.order_number }}</span></div>{% endif %}
+          <div><span class="detail-list__label">Participants</span><span class="detail-list__value">{% for participant in conversation.participants.all %}{{ participant.full_name|default:participant.email }}{% if not forloop.last %}, {% endif %}{% endfor %}</span></div>
+        </div>
+      </div>
+    </aside>
+
+    <div class="message-thread">
+      <header class="message-thread__header">
+        <a class="icon-button message-thread__back" href="{{ conversations_url }}" aria-label="Back to conversations" title="Back to conversations"><i data-lucide="arrow-left"></i></a>
+        <span class="conversation__avatar">{{ conversation.created_by.first_name|default:'C'|slice:':1' }}{{ conversation.created_by.last_name|default:''|slice:':1' }}</span>
+        <span class="message-thread__person"><strong>{{ conversation.subject|default:'Conversation' }}</strong><span>{% if conversation.is_closed %}Closed{% else %}Open conversation{% endif %}</span></span>
+      </header>
+      <div class="message-thread__body">
+        {% for message in messages %}
+          <div class="message-bubble{% if message.sender_id == user.pk %} message-bubble--sent{% endif %}">
+            <p>{{ message.body|linebreaksbr }}</p>
+            {% if message.attachment %}
+              {% url 'communications:attachment' message.pk as attachment_url %}
+              <a class="message-file" href="{{ attachment_url }}"><i data-lucide="paperclip"></i><span>{{ message.original_filename|default:'Attachment' }}</span></a>
+            {% endif %}
+            <time>{{ message.sender.full_name|default:message.sender.email }} | {{ message.created_at|date:'d M, H:i' }}</time>
+          </div>
+        {% empty %}
+          <div class="empty-state">
+            <div>
+              <span class="empty-state__icon"><i data-lucide="message-circle"></i></span>
+              <h3>No messages yet</h3>
+              <p>Send the first message below.</p>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+      <form class="message-thread__composer" method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+        <label class="visually-hidden" for="{{ form.body.id_for_label }}">{{ form.body.label }}</label>
+        {{ form.body }}
+        <label class="icon-button" title="Attach a file" aria-label="Attach a file"><i data-lucide="paperclip"></i><span class="visually-hidden">{{ form.attachment }}</span></label>
+        <button class="btn btn--primary" type="submit" aria-label="Send message" title="Send message"><i data-lucide="send"></i><span class="visually-hidden">Send message</span></button>
+      </form>
+      {% if form.non_field_errors or form.body.errors or form.attachment.errors %}
+        <div class="alert alert--error" style="margin:12px 16px;">
+          {% for error in form.non_field_errors %}{{ error }}{% endfor %}
+          {% for error in form.body.errors %}{{ error }}{% endfor %}
+          {% for error in form.attachment.errors %}{{ error }}{% endfor %}
+        </div>
+      {% endif %}
+    </div>
+  </section>
+{% endblock %}

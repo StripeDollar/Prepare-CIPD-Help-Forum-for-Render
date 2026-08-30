@@ -1,0 +1,102 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}User management{% endblock %}
+{% block dashboard_role_label %}Administration{% endblock %}
+{% block dashboard_heading %}User management{% endblock %}
+{% block dashboard_subheading %}Review account verification, writer approval, and access status.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'accounts:user_management' as management_url %}
+  <div class="dashboard-page-heading">
+    <div>
+      <h2>User management</h2>
+      <p>Manage access for clients and writers without affecting your own administrator account.</p>
+    </div>
+  </div>
+
+  <section class="dashboard-panel">
+    <div class="dashboard-panel__header">
+      <div>
+        <h3>Accounts</h3>
+        <p>Filter by account role, then review verification and approval state.</p>
+      </div>
+      <div class="dashboard-table__actions" aria-label="Filter accounts by role">
+        <a class="btn btn--sm{% if not selected_role %} btn--primary{% endif %}" href="{{ management_url }}">All</a>
+        <a class="btn btn--sm{% if selected_role == 'client' %} btn--primary{% endif %}" href="{{ management_url }}?role=client">Clients</a>
+        <a class="btn btn--sm{% if selected_role == 'writer' %} btn--primary{% endif %}" href="{{ management_url }}?role=writer">Writers</a>
+        <a class="btn btn--sm{% if selected_role == 'admin' %} btn--primary{% endif %}" href="{{ management_url }}?role=admin">Administrators</a>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table class="dashboard-table">
+        <thead>
+          <tr>
+            <th>Account</th>
+            <th>Role</th>
+            <th>Verification</th>
+            <th>Approval</th>
+            <th>Status</th>
+            <th>Joined</th>
+            <th><span class="visually-hidden">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for account in users %}
+            <tr>
+              <td>
+                <span class="dashboard-table__title">{{ account.full_name|default:account.email }}</span>
+                <span class="dashboard-table__meta">{{ account.email }}{% if account.account_code %} | {{ account.account_code }}{% endif %}</span>
+              </td>
+              <td>{{ account.get_role_display }}</td>
+              <td><span class="status-badge status-badge--{% if account.is_email_verified %}active{% else %}pending{% endif %}">{% if account.is_email_verified %}Verified{% else %}Awaiting verification{% endif %}</span></td>
+              <td>
+                {% if account.role == 'writer' %}
+                  <span class="status-badge status-badge--{% if account.is_writer_approved %}active{% else %}pending{% endif %}">{% if account.is_writer_approved %}Approved{% else %}Pending approval{% endif %}</span>
+                {% else %}
+                  <span class="text-muted">Not required</span>
+                {% endif %}
+              </td>
+              <td><span class="status-badge status-badge--{{ account.status }}">{{ account.get_status_display }}</span></td>
+              <td>{{ account.date_joined|date:'d M Y' }}</td>
+              <td>
+                {% if not account.is_administrator %}
+                  {% url 'accounts:approve_writer' account.pk as approve_url %}
+                  {% url 'accounts:send_password_reset' account.pk as reset_url %}
+                  {% url 'accounts:set_account_status' account.pk 'active' as activate_url %}
+                  {% url 'accounts:set_account_status' account.pk 'suspended' as suspend_url %}
+                  {% url 'accounts:set_account_status' account.pk 'closed' as close_url %}
+                  <div class="dashboard-table__actions">
+                    {% if account.role == 'writer' and account.is_email_verified and not account.is_writer_approved %}
+                      <form method="post" action="{{ approve_url }}">{% csrf_token %}<button class="btn btn--sm btn--primary" type="submit">Approve writer</button></form>
+                    {% endif %}
+                    <form method="post" action="{{ reset_url }}">{% csrf_token %}<button class="btn btn--sm" type="submit" title="Send password reset"><i data-lucide="key-round"></i><span class="visually-hidden">Send password reset</span></button></form>
+                    {% if account.status != 'active' %}
+                      <form method="post" action="{{ activate_url }}">{% csrf_token %}<button class="btn btn--sm" type="submit">Activate</button></form>
+                    {% else %}
+                      <form method="post" action="{{ suspend_url }}">{% csrf_token %}<button class="btn btn--sm" type="submit">Suspend</button></form>
+                    {% endif %}
+                    {% if account.status != 'closed' %}
+                      <form method="post" action="{{ close_url }}">{% csrf_token %}<button class="btn btn--sm btn--danger" type="submit" title="Close account"><i data-lucide="circle-x"></i><span class="visually-hidden">Close account</span></button></form>
+                    {% endif %}
+                  </div>
+                {% endif %}
+              </td>
+            </tr>
+          {% empty %}
+            <tr>
+              <td colspan="7">
+                <div class="empty-state">
+                  <div>
+                    <span class="empty-state__icon"><i data-lucide="users-round"></i></span>
+                    <h3>No matching accounts</h3>
+                    <p>There are no accounts for the selected role.</p>
+                  </div>
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+{% endblock %}

@@ -1,0 +1,11 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Review complaint{% endblock %}
+{% block dashboard_heading %}Review complaint{% endblock %}
+{% block dashboard_subheading %}Record a clear status and response for the client.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'communications:complaint_admin_list' as list_url %}
+  <div class="dashboard-page-heading"><div><a class="btn btn--text" href="{{ list_url }}"><i data-lucide="arrow-left"></i>All complaints</a><h2 style="margin-top:14px;">{{ complaint.complaint_number }}</h2><p>{{ complaint.client.full_name|default:complaint.client.email }}{% if complaint.order %} | {{ complaint.order.order_number }}{% endif %}</p></div></div>
+  <div class="dashboard-grid dashboard-grid--two"><section class="dashboard-panel"><header class="dashboard-panel__header"><div><h3>Client complaint</h3><p>Submitted {{ complaint.created_at|date:'d M Y, H:i' }}</p></div></header><div class="dashboard-panel__body"><h4 style="margin-top:0;">{{ complaint.subject }}</h4><p style="white-space:pre-wrap;line-height:1.6;">{{ complaint.details }}</p></div></section><section class="dashboard-panel"><header class="dashboard-panel__header"><div><h3>Response</h3><p>Closing or resolving requires a recorded response.</p></div></header><div class="dashboard-panel__body"><form method="post">{% csrf_token %}{% if form.non_field_errors %}<div class="alert alert--error">{{ form.non_field_errors }}</div>{% endif %}<div class="field">{{ form.status.label_tag }}{{ form.status }}{% for error in form.status.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div><div class="field">{{ form.admin_response.label_tag }}{{ form.admin_response }}{% for error in form.admin_response.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div><div style="display:flex;justify-content:flex-end;margin-top:20px;"><button class="btn btn--primary" type="submit"><i data-lucide="save"></i>Save response</button></div></form></div></section></div>
+{% endblock %}

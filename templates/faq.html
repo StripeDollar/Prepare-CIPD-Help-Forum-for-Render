@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+
+{% block title %}FAQs | CIPD Help Forum{% endblock %}
+
+{% block content %}
+<section class="page-hero">
+  <div class="container">
+    <p class="breadcrumbs"><a href="{{ home_url|default:'/' }}">Home</a><i data-lucide="chevron-right" aria-hidden="true"></i><span>FAQs</span></p>
+    <p class="eyebrow">Frequently asked questions</p>
+    <h1>Answers about quotes, orders and account access.</h1>
+    <p class="lead">Find the main details here, or contact the support team if your question relates to a specific course or existing order.</p>
+  </div>
+</section>
+
+<section class="section canvas">
+  <div class="container faq-layout">
+    <aside class="faq-intro">
+      <p class="eyebrow">Need help?</p>
+      <h2>Still have a question?</h2>
+      <p>Send a quote request with the details you have, or speak to the team through WhatsApp support.</p>
+      <a class="button button-primary" href="{{ quote_url|default:'/messages/quote/' }}">Request a quote <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+    </aside>
+    <div class="accordion" data-accordion>
+      <article class="accordion-item open"><button class="accordion-trigger" type="button" aria-expanded="true">Which courses do you support?<i data-lucide="plus" aria-hidden="true"></i></button><div class="accordion-content">We support requests relating to CIPD Level 3, 5 and 7; CMI Level 2 through 8; and CIPS Level 2 through 6. Include your exact unit code and title in the quote form.</div></article>
+      <article class="accordion-item"><button class="accordion-trigger" type="button" aria-expanded="false">How is the price calculated?<i data-lucide="plus" aria-hidden="true"></i></button><div class="accordion-content">The calculation uses 275 words as one page. Rates are £12 per page in GBP, €14 in EUR, and $16 in USD. Where the word count produces a partial page, it is rounded to one decimal place. The final quote is confirmed after the full brief and deadline are reviewed.</div></article>
+      <article class="accordion-item"><button class="accordion-trigger" type="button" aria-expanded="false">Can I get a quote before opening an account?<i data-lucide="plus" aria-hidden="true"></i></button><div class="accordion-content">Yes. Use the quote request form to share your contact details and assignment scope. You create or log in to an account when you are ready to continue with an order.</div></article>
+      <article class="accordion-item"><button class="accordion-trigger" type="button" aria-expanded="false">What files can I attach?<i data-lucide="plus" aria-hidden="true"></i></button><div class="accordion-content">You can attach common document, spreadsheet, presentation, text and image formats, including PDF, DOCX, XLSX, PPTX, PNG and JPEG. Add the assignment brief and marking guidance where available.</div></article>
+      <article class="accordion-item"><button class="accordion-trigger" type="button" aria-expanded="false">How do I track an existing order?<i data-lucide="plus" aria-hidden="true"></i></button><div class="accordion-content">Log in to your client dashboard. Your order number, messages, payment state, files, status updates and completed deliveries are recorded there.</div></article>
+      <article class="accordion-item"><button class="accordion-trigger" type="button" aria-expanded="false">Can I request a revision?<i data-lucide="plus" aria-hidden="true"></i></button><div class="accordion-content">Where a revision is available, open the original order from your dashboard and submit the request. The original order number and revision history remain connected for tracking.</div></article>
+      <article class="accordion-item"><button class="accordion-trigger" type="button" aria-expanded="false">Which countries can I select?<i data-lucide="plus" aria-hidden="true"></i></button><div class="accordion-content">The public registration and quotation forms include countries and territories worldwide.</div></article>
+      <article class="accordion-item"><button class="accordion-trigger" type="button" aria-expanded="false">Are you affiliated with CIPD, CMI or CIPS?<i data-lucide="plus" aria-hidden="true"></i></button><div class="accordion-content">No. CIPD Help Forum is an independent writing support service and is not affiliated with, approved by or endorsed by CIPD, CMI or CIPS.</div></article>
+    </div>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,96 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}{{ managed_role_label }}{% endblock %}
+{% block dashboard_role_label %}Administration{% endblock %}
+{% block dashboard_heading %}{{ managed_role_label }}{% endblock %}
+{% block dashboard_subheading %}Find accounts, review access, and open the full operational history.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'accounts:client_list' as clients_url %}
+  {% url 'accounts:writer_list' as writers_url %}
+  {% url 'accounts:writer_create' as writer_create_url %}
+  <div class="dashboard-page-heading">
+    <div>
+      <h2>{{ managed_role_label }}</h2>
+      <p>{% if managed_role == 'writer' %}Manage writer approval, availability, workload history, and account details.{% else %}Review client profiles, order history, payments, and account access.{% endif %}</p>
+    </div>
+    <div class="dashboard-page-heading__actions">
+      {% if managed_role == 'writer' %}<a class="btn btn--primary" href="{{ writer_create_url }}"><i data-lucide="user-plus"></i>Add writer</a>{% endif %}
+    </div>
+  </div>
+
+  <section class="dashboard-panel">
+    <header class="dashboard-panel__header">
+      <div class="dashboard-table__actions" aria-label="Account type">
+        <a class="btn btn--sm{% if managed_role == 'client' %} btn--primary{% endif %}" href="{{ clients_url }}"><i data-lucide="users-round"></i>Clients</a>
+        <a class="btn btn--sm{% if managed_role == 'writer' %} btn--primary{% endif %}" href="{{ writers_url }}"><i data-lucide="pen-tool"></i>Writers</a>
+      </div>
+    </header>
+    <div class="dashboard-panel__body" style="padding-bottom: 0;">
+      <form class="filters" method="get">
+        <div class="field">
+          <label for="account-search">Search</label>
+          <div class="input-with-icon"><i data-lucide="search"></i><input id="account-search" name="q" value="{{ search_query }}" placeholder="Name, email, or account code"></div>
+        </div>
+        <div class="field">
+          <label for="account-status">Status</label>
+          <select id="account-status" name="status">
+            <option value="">All statuses</option>
+            <option value="active"{% if selected_status == 'active' %} selected{% endif %}>Active</option>
+            <option value="suspended"{% if selected_status == 'suspended' %} selected{% endif %}>Suspended</option>
+            <option value="closed"{% if selected_status == 'closed' %} selected{% endif %}>Closed</option>
+          </select>
+        </div>
+        {% if managed_role == 'writer' %}
+          <div class="field">
+            <label for="writer-approval">Approval</label>
+            <select id="writer-approval" name="approval">
+              <option value="">All approval states</option>
+              <option value="approved"{% if selected_approval == 'approved' %} selected{% endif %}>Approved</option>
+              <option value="pending"{% if selected_approval == 'pending' %} selected{% endif %}>Pending approval</option>
+            </select>
+          </div>
+        {% endif %}
+        <button class="btn btn--primary" type="submit"><i data-lucide="filter"></i>Apply</button>
+      </form>
+    </div>
+    <div class="table-wrap">
+      <table class="dashboard-table">
+        <thead>
+          <tr>
+            <th>Account</th>
+            <th>Access</th>
+            {% if managed_role == 'writer' %}<th>Approval</th>{% endif %}
+            <th>{% if managed_role == 'writer' %}Assigned orders{% else %}Orders{% endif %}</th>
+            <th>Joined</th>
+            <th><span class="visually-hidden">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for account in users %}
+            {% url 'accounts:user_detail' account.pk as detail_url %}
+            {% url 'accounts:user_edit' account.pk as edit_url %}
+            <tr>
+              <td>
+                <a class="dashboard-table__title" href="{{ detail_url }}">{{ account.full_name|default:account.email }}</a>
+                <span class="dashboard-table__meta">{{ account.email }}{% if account.account_code %} | {{ account.account_code }}{% endif %}</span>
+              </td>
+              <td>
+                <span class="status-badge status-badge--{{ account.status }}">{{ account.get_status_display }}</span>
+                <span class="dashboard-table__meta">{% if account.is_email_verified %}Email verified{% else %}Email verification pending{% endif %}</span>
+              </td>
+              {% if managed_role == 'writer' %}
+                <td><span class="status-badge status-badge--{% if account.is_writer_approved %}active{% else %}pending{% endif %}">{% if account.is_writer_approved %}Approved{% else %}Pending{% endif %}</span></td>
+              {% endif %}
+              <td>{{ account.order_count }}</td>
+              <td>{{ account.date_joined|date:'d M Y' }}</td>
+              <td><div class="dashboard-table__actions"><a class="btn btn--sm" href="{{ detail_url }}">Open</a><a class="btn btn--sm" href="{{ edit_url }}" title="Edit account"><i data-lucide="pencil"></i><span class="visually-hidden">Edit</span></a></div></td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="6"><div class="empty-state"><div><span class="empty-state__icon"><i data-lucide="users-round"></i></span><h3>No matching {{ managed_role_label|lower }}</h3><p>Change the filters or create a new writer account.</p>{% if managed_role == 'writer' %}<a class="btn btn--primary" href="{{ writer_create_url }}">Add writer</a>{% endif %}</div></div></td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+{% endblock %}

@@ -1,0 +1,107 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Settings{% endblock %}
+{% block dashboard_heading %}Settings{% endblock %}
+{% block dashboard_subheading %}Manage your profile, security, notification preferences, and account access.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'accounts:profile' as settings_url %}
+  <div class="dashboard-page-heading"><div><h2>Settings</h2><p>Changes to contact information may require email verification before they take effect.</p></div></div>
+
+  <div class="settings-layout">
+    <aside class="dashboard-panel">
+      <div class="dashboard-panel__body">
+        <nav class="settings-nav" role="tablist" aria-label="Settings sections">
+          <button class="is-active" type="button" role="tab" aria-selected="true" data-settings-tab="profile"><i data-lucide="user-round"></i><span>Profile</span></button>
+          <button type="button" role="tab" aria-selected="false" data-settings-tab="security"><i data-lucide="shield-check"></i><span>Security</span></button>
+          <button type="button" role="tab" aria-selected="false" data-settings-tab="notifications"><i data-lucide="bell"></i><span>Notifications</span></button>
+          {% if user.role == 'writer' %}<button type="button" role="tab" aria-selected="false" data-settings-tab="workflow"><i data-lucide="route"></i><span>Workflow</span></button>{% endif %}
+          {% if user.is_administrator %}<button type="button" role="tab" aria-selected="false" data-settings-tab="business"><i data-lucide="building-2"></i><span>Business</span></button>{% endif %}
+          <button type="button" role="tab" aria-selected="false" data-settings-tab="account"><i data-lucide="circle-alert"></i><span>Account</span></button>
+        </nav>
+      </div>
+    </aside>
+
+    <section class="dashboard-panel settings-pane" data-settings-pane="profile">
+      <div class="dashboard-panel__body">
+        <div class="settings-pane__heading"><h2>Profile details</h2><p>Use contact details that can receive delivery and security notices.</p></div>
+        <form method="post" action="{{ settings_url|default:'' }}">
+          {% csrf_token %}<input type="hidden" name="section" value="profile">
+          <div class="avatar-editor"><span class="dashboard-avatar">{{ user.first_name|default:'U'|slice:':1' }}{{ user.last_name|default:''|slice:':1' }}</span><span><strong style="display:block; color:#162033; font-size:13px;">{{ user.full_name|default:user.email|default:'Your account' }}</strong><span class="text-muted" style="display:block; margin-top:3px; font-size:11px;">Profile changes to email, phone, or country require verification.</span></span></div>
+          <div class="form-grid">
+            <div class="field"><label for="first-name">First name</label><input id="first-name" name="first_name" value="{{ user.first_name|default:'' }}" autocomplete="given-name" required></div>
+            <div class="field"><label for="last-name">Last name</label><input id="last-name" name="last_name" value="{{ user.last_name|default:'' }}" autocomplete="family-name" required></div>
+            <div class="field"><label for="settings-email">Email address</label><input id="settings-email" name="email" type="email" value="{{ user.email|default:'' }}" autocomplete="email" required><span class="field__help">Changing your email triggers verification.</span></div>
+            <div class="field"><label for="phone-number">Phone number</label><input id="phone-number" name="phone_number" type="tel" value="{{ user.phone_number|default:'' }}" autocomplete="tel" placeholder="+44 0000 000000"></div>
+            <div class="field"><label for="country">Country</label><select id="country" name="country"><option value="">Select country</option>{% for value, label in country_choices %}<option value="{{ value }}"{% if user.country == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+            <div class="field"><label for="address">Address</label><input id="address" name="address_line_1" value="{{ current_profile.address_line_1|default:'' }}" autocomplete="street-address"></div>
+          </div>
+          <div style="display:flex; justify-content:flex-end; margin-top:20px;"><button class="btn btn--primary" type="submit"><i data-lucide="save"></i>Save profile</button></div>
+        </form>
+      </div>
+    </section>
+
+    <section class="dashboard-panel settings-pane" data-settings-pane="security" hidden>
+      <div class="dashboard-panel__body">
+        <div class="settings-pane__heading"><h2>Security</h2><p>Use a strong, unique password and keep recovery details current.</p></div>
+        <div class="alert"><i data-lucide="shield-check"></i><span>Your password should include uppercase and lowercase letters, numbers, and a symbol. Avoid common words and personal information.</span></div>
+        <form method="post" action="{{ settings_url|default:'' }}">
+          {% csrf_token %}<input type="hidden" name="section" value="password">
+          <div class="form-grid">
+            <div class="field field--span-all"><label for="current-password">Current password</label><input id="current-password" name="current_password" type="password" autocomplete="current-password" required></div>
+            <div class="field"><label for="new-password">New password</label><input id="new-password" name="new_password" type="password" autocomplete="new-password" required></div>
+            <div class="field"><label for="confirm-password">Confirm new password</label><input id="confirm-password" name="confirm_password" type="password" autocomplete="new-password" required></div>
+          </div>
+          <div style="display:flex; justify-content:flex-end; margin-top:20px;"><button class="btn btn--primary" type="submit"><i data-lucide="key-round"></i>Update password</button></div>
+        </form>
+      </div>
+    </section>
+
+    <section class="dashboard-panel settings-pane" data-settings-pane="notifications" hidden>
+      <div class="dashboard-panel__body">
+        <div class="settings-pane__heading"><h2>Notifications</h2><p>Choose which updates you receive by email and in the dashboard.</p></div>
+        <form method="post" action="{{ settings_url|default:'' }}">
+          {% csrf_token %}<input type="hidden" name="section" value="notifications">
+          <div style="display:grid; gap:16px;">
+            <label class="checkbox-row"><input name="notification_email" type="checkbox" value="1"{% if current_profile.notification_email %} checked{% endif %}><span><strong style="display:block; color:#162033;">Order updates</strong>Receive messages when an order is created, assigned, updated, or delivered.</span></label>
+            <label class="checkbox-row"><input name="notification_messages" type="checkbox" value="1"{% if current_profile.notification_messages %} checked{% endif %}><span><strong style="display:block; color:#162033;">New messages</strong>Receive an email notice when a new dashboard message arrives.</span></label>
+          </div>
+          <div style="display:flex; justify-content:flex-end; margin-top:20px;"><button class="btn btn--primary" type="submit"><i data-lucide="save"></i>Save preferences</button></div>
+        </form>
+      </div>
+    </section>
+
+    {% if user.role == 'writer' %}
+      <section class="dashboard-panel settings-pane" data-settings-pane="workflow" hidden>
+        <div class="dashboard-panel__body">
+          <div class="settings-pane__heading"><h2>Submission workflow</h2><p>Choose how completed work is submitted after you finish an assignment.</p></div>
+          <form method="post" action="{{ settings_url|default:'' }}">
+            {% csrf_token %}<input type="hidden" name="section" value="workflow">
+            <div class="field"><label for="submission-workflow">Preferred submission route</label><select id="submission-workflow" name="submission_workflow"><option value="admin_review"{% if current_profile.submission_workflow == 'admin_review' or not current_profile.submission_workflow %} selected{% endif %}>Upload work to Admin (recommended)</option><option value="direct_client"{% if current_profile.submission_workflow == 'direct_client' %} selected{% endif %}>Direct delivery to Client</option></select><span class="field__help">The administrator can still review the order, files, and all message activity.</span></div>
+            <div style="display:flex; justify-content:flex-end; margin-top:20px;"><button class="btn btn--primary" type="submit"><i data-lucide="save"></i>Save workflow</button></div>
+          </form>
+        </div>
+      </section>
+    {% endif %}
+
+    {% if user.is_administrator %}
+      <section class="dashboard-panel settings-pane" data-settings-pane="business" hidden>
+        <div class="dashboard-panel__body">
+          <div class="settings-pane__heading"><h2>Business settings</h2><p>Pricing configuration controls the estimate shown when a client creates an order.</p></div>
+          <form method="post" action="{{ settings_url|default:'' }}">
+            {% csrf_token %}<input type="hidden" name="section" value="business">
+            <div class="form-grid"><div class="field"><label for="words-per-page">Words per page</label><input id="words-per-page" name="words_per_page" type="number" min="1" value="{{ pricing.words_per_page|default:275 }}"></div><div class="field"><label for="price-per-page">Price per page (GBP)</label><input id="price-per-page" name="price_per_page" type="number" min="0" step="0.01" value="{{ pricing.price_per_page|default:14 }}"></div></div>
+            <div style="display:flex; justify-content:flex-end; margin-top:20px;"><button class="btn btn--primary" type="submit"><i data-lucide="save"></i>Save business settings</button></div>
+          </form>
+        </div>
+      </section>
+    {% endif %}
+
+    <section class="dashboard-panel settings-pane" data-settings-pane="account" hidden>
+      <div class="dashboard-panel__body">
+        <div class="settings-pane__heading"><h2>Account controls</h2><p>These actions affect access to your dashboard.</p></div>
+        <div class="danger-zone"><h3>Close account</h3><p>Closing your account removes access after outstanding orders, payments, and support matters are resolved. This action should be confirmed by the support team.</p><button class="btn btn--danger" type="button"><i data-lucide="circle-x"></i>Request account closure</button></div>
+      </div>
+    </section>
+  </div>
+{% endblock %}

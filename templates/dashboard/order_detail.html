@@ -1,0 +1,259 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Order #{{ order.order_number|default:order.pk|default:'--' }}{% endblock %}
+{% block dashboard_heading %}Order details{% endblock %}
+{% block dashboard_subheading %}Review the brief, deadlines, files, activity, and delivery status.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'orders:list' as orders_url %}
+  {% url 'communications:list' as messages_url %}
+  {% url 'orders:assign' order.order_number as assign_order_url %}
+  {% url 'orders:edit' order.order_number as edit_order_url %}
+  {% url 'orders:take' order.order_number as take_order_url %}
+  {% url 'orders:accept_assignment' order.order_number as accept_assignment_url %}
+  {% url 'orders:decline' order.order_number as decline_order_url %}
+  {% url 'orders:take_revision' order.order_number as take_revision_url %}
+  {% url 'orders:upload_submission' order.order_number as upload_work_url %}
+  {% url 'orders:revision' order.order_number as revision_url %}
+  {% url 'orders:update_status' order.order_number as status_url %}
+  {% url 'orders:approve_submission' order.order_number as approve_submission_url %}
+  {% url 'orders:process_revision' order.order_number as process_revision_url %}
+  {% url 'orders:cancel' order.order_number as cancel_order_url %}
+  {% url 'orders:upload_client_attachment' order.order_number as upload_attachment_url %}
+  {% url 'orders:delete_draft' order.order_number as delete_draft_url %}
+  {% url 'orders:client_edit' order.order_number as client_edit_url %}
+  {% url 'orders:client_cancel' order.order_number as client_cancel_url %}
+  {% url 'orders:confirm_external_payment' order.order_number as confirm_external_payment_url %}
+  {% url 'payments:checkout' order.order_number as checkout_url %}
+  {% url 'content:submit_review' order.order_number as review_url %}
+  {% url 'communications:complaint_create_for_order' order.order_number as complaint_url %}
+  <div class="dashboard-page-heading">
+    <div>
+      <a class="btn btn--text" href="{{ orders_url|default:'#' }}"><i data-lucide="arrow-left"></i>Back to orders</a>
+    </div>
+  </div>
+
+  <section class="order-hero">
+    <div>
+      <div class="order-hero__eyebrow"><span>Order #{{ order.order_number|default:order.pk|default:'000000' }}</span><span class="status-badge status-badge--{{ order.status|default:'pending'|lower }}">{{ order.get_status_display|default:order.status|default:'Pending' }}</span><span class="status-badge status-badge--{{ order.payment_status|default:'pending'|lower }}">{{ order.get_payment_status_display|default:order.payment_status|default:'Payment pending' }}</span></div>
+      <h2>{{ order.assignment_title|default:'Assignment title will appear here' }}</h2>
+      <p>{{ order.course_level.provider|default:'Course' }} {{ order.course_level|default:'' }}{% if order.unit_code %} | {{ order.unit_code }}{% endif %}{% if order.unit_name %} | {{ order.unit_name }}{% endif %}</p>
+    </div>
+    <div class="order-hero__actions">
+      <a class="btn" href="{{ messages_url|default:'#' }}?order={{ order.pk|default:'' }}"><i data-lucide="message-square"></i>Message support</a>
+      {% if user.role == 'client' and not has_processing_payment %}{% if order.payment_status == 'pending' and order.status == 'draft' or order.payment_status == 'pending' and order.status == 'payment_pending' %}<a class="btn btn--primary" href="{{ checkout_url|default:'#' }}"><i data-lucide="credit-card"></i>Pay now</a>{% endif %}{% endif %}
+      {% if client_can_edit_order %}<a class="btn" href="{{ client_edit_url|default:'#' }}"><i data-lucide="file-pen-line"></i>Edit order</a>{% endif %}
+      {% if user.role == 'client' and order.status == 'completed' %}<a class="btn" href="{{ review_url|default:'#' }}"><i data-lucide="star"></i>Leave review</a>{% endif %}
+      {% if user.role == 'client' %}<a class="btn btn--warning" href="{{ complaint_url|default:'#' }}"><i data-lucide="message-square-warning"></i>Raise complaint</a>{% endif %}
+      {% if user.role == 'writer' and order.status == 'available' %}<form method="post" action="{{ take_order_url|default:'' }}">{% csrf_token %}<button class="btn btn--success" type="submit"><i data-lucide="circle-check"></i>Accept order</button></form>{% endif %}
+      {% if user.role == 'writer' and order.status == 'assigned' %}<form method="post" action="{{ accept_assignment_url|default:'' }}">{% csrf_token %}<button class="btn btn--primary" type="submit"><i data-lucide="play"></i>Start work</button></form><form method="post" action="{{ decline_order_url|default:'' }}">{% csrf_token %}<button class="btn btn--text" type="submit">Decline</button></form>{% endif %}
+      {% if user.role == 'writer' and order.status == 'revision' %}<form method="post" action="{{ take_revision_url|default:'' }}">{% csrf_token %}<button class="btn btn--warning" type="submit"><i data-lucide="rotate-ccw"></i>Take revision</button></form>{% endif %}
+      {% if user.is_administrator %}
+        <a class="btn" href="{{ edit_order_url|default:'#' }}"><i data-lucide="file-pen-line"></i>Edit order</a>
+        {% if can_confirm_external_payment %}<a class="btn btn--warning" href="#external-payment-confirmation"><i data-lucide="receipt-text"></i>Confirm external payment</a>{% endif %}
+        {% if order.status != 'cancelled' and order.status != 'completed' and order.payment_status == 'paid' %}<a class="btn btn--primary" href="{{ assign_order_url|default:'#' }}"><i data-lucide="user-plus"></i>{% if order.assigned_writer %}Reassign writer{% else %}Assign writer{% endif %}</a>{% endif %}
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="dashboard-grid dashboard-grid--two">
+    <article class="dashboard-panel">
+      <header class="dashboard-panel__header"><div><h3>Assignment brief</h3><p>Requirements supplied with this order.</p></div></header>
+      <div class="dashboard-panel__body">
+        <div class="detail-list">
+          <div><span class="detail-list__label">Course type</span><span class="detail-list__value">{{ order.course_level.provider|default:'Not set' }}</span></div>
+          <div><span class="detail-list__label">Course level</span><span class="detail-list__value">{{ order.course_level|default:'Not set' }}</span></div>
+          <div><span class="detail-list__label">Unit code</span><span class="detail-list__value">{{ order.unit_code|default:'Not set' }}</span></div>
+          <div><span class="detail-list__label">Unit name</span><span class="detail-list__value">{{ order.unit_name|default:'Not set' }}</span></div>
+          <div><span class="detail-list__label">Word count</span><span class="detail-list__value">{{ order.word_count|default:0 }} words</span></div>
+          <div><span class="detail-list__label">Equivalent pages</span><span class="detail-list__value">{{ order.page_count|default:'0.0' }} pages</span></div>
+          <div><span class="detail-list__label">Referencing style</span><span class="detail-list__value">{{ order.referencing_style|default:'Harvard' }}</span></div>
+          <div><span class="detail-list__label">Priority</span><span class="detail-list__value">{{ order.get_priority_display|default:order.priority|default:'Standard' }}</span></div>
+        </div>
+        <div class="form-section">
+          <h4 class="form-section__heading">Assignment description</h4>
+          <p style="margin: 0; color: #475569; font-size: 13px; line-height: 1.6;">{{ order.assignment_description|default:'No assignment description has been supplied yet.'|linebreaksbr }}</p>
+        </div>
+      </div>
+    </article>
+
+    <article class="dashboard-panel">
+      <header class="dashboard-panel__header"><div><h3>Delivery and allocation</h3><p>Important dates and account ownership.</p></div></header>
+      <div class="dashboard-panel__body">
+        <ul class="detail-list">
+          <li><span class="detail-list__label">Deadline</span><span class="detail-list__value">{{ order.deadline|date:'d M Y, H:i'|default:'Not set' }}</span></li>
+          {% if user.role == 'writer' %}
+            <li><span class="detail-list__label">Your rate per page</span><span class="detail-list__value">GBP {{ order.writer_rate_per_page|default:'Not set' }}</span></li>
+            <li><span class="detail-list__label">Your order value</span><span class="detail-list__value">GBP {{ order.writer_total|default:'Not set' }}</span></li>
+            <li><span class="detail-list__label">Client</span><span class="detail-list__value">Details are protected</span></li>
+          {% else %}
+            <li><span class="detail-list__label">Order total</span><span class="detail-list__value">{{ order.display_total }}</span></li>
+            <li><span class="detail-list__label">Client</span><span class="detail-list__value">{{ order.client.full_name|default:order.client.email|default:'Not available' }}</span></li>
+          {% endif %}
+          <li><span class="detail-list__label">Assigned writer</span><span class="detail-list__value">{% if order.assigned_writer %}{{ order.assigned_writer.full_name|default:order.assigned_writer.email }}{% else %}Unassigned{% endif %}</span></li>
+          <li><span class="detail-list__label">Receipt number</span><span class="detail-list__value">{{ order.receipt_number|default:'Pending payment' }}</span></li>
+          {% if user.role != 'client' %}<li><span class="detail-list__label">Delivery workflow</span><span class="detail-list__value">{{ order.get_delivery_workflow_display|default:'Admin review before delivery' }}</span></li>{% endif %}
+        </ul>
+        {% if user.is_administrator %}
+          <div class="form-section">
+            <p class="text-muted" style="margin:0; line-height:1.5;">Assign an eligible writer, set their rate, and add private notes from the assignment workspace.</p>
+            <div class="order-action-row">
+              {% if order.status != 'cancelled' and order.status != 'completed' and order.payment_status == 'paid' %}<a class="btn btn--primary" href="{{ assign_order_url|default:'#' }}">Manage assignment</a>{% endif %}
+              {% if order.status == 'assigned' or order.status == 'in_progress' %}<a class="btn" href="{{ status_url|default:'#' }}"><i data-lucide="refresh-cw"></i>Update work status</a>{% endif %}
+              <a class="btn" href="{{ edit_order_url|default:'#' }}">Edit brief</a>
+              {% if order.status == 'awaiting_review' %}<form method="post" action="{{ approve_submission_url|default:'' }}">{% csrf_token %}<button class="btn btn--success" type="submit"><i data-lucide="badge-check"></i>Approve and deliver</button></form>{% endif %}
+              {% if order.status == 'revision' %}<a class="btn btn--warning" href="{{ process_revision_url|default:'#' }}"><i data-lucide="rotate-ccw"></i>Process revision</a>{% endif %}
+              {% if order.status != 'cancelled' and order.status != 'completed' %}<a class="btn btn--danger" href="{{ cancel_order_url|default:'#' }}"><i data-lucide="ban"></i>Cancel order</a>{% endif %}
+            </div>
+          </div>
+        {% endif %}
+      </div>
+    </article>
+  </section>
+
+  {% if user.is_administrator and can_confirm_external_payment and external_payment_confirmation_form %}
+    <section id="external-payment-confirmation" class="dashboard-panel admin-action-panel" style="margin-top: 18px;">
+      <header class="dashboard-panel__header"><div><h3>Confirm external payment</h3><p>Use this only after you have verified payment was received outside this website.</p></div></header>
+      <div class="dashboard-panel__body">
+        <div class="alert alert--warning"><i data-lucide="triangle-alert"></i><span>This does not charge the client or verify a Stripe payment. It records a confirmed off-system payment, marks the order paid, and releases it for writer allocation.</span></div>
+        <form method="post" action="{{ confirm_external_payment_url|default:'' }}">
+          {% csrf_token %}
+          {% if external_payment_confirmation_form.non_field_errors %}<div class="alert alert--error">{{ external_payment_confirmation_form.non_field_errors }}</div>{% endif %}
+          <div class="form-grid">
+            <div class="field">
+              {{ external_payment_confirmation_form.currency.label_tag }}
+              {{ external_payment_confirmation_form.currency }}
+              <span class="field__help">{{ external_payment_confirmation_form.currency.help_text }}</span>
+              {% for error in external_payment_confirmation_form.currency.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+            </div>
+            <div class="field">
+              {{ external_payment_confirmation_form.external_payment_reference.label_tag }}
+              {{ external_payment_confirmation_form.external_payment_reference }}
+              <span class="field__help">Record the bank, mobile-money, or other external transfer reference.</span>
+              {% for error in external_payment_confirmation_form.external_payment_reference.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+            </div>
+            <div class="field field--span-all">
+              {{ external_payment_confirmation_form.confirmation_note.label_tag }}
+              {{ external_payment_confirmation_form.confirmation_note }}
+              <span class="field__help">Add the verification details used by the administrator.</span>
+              {% for error in external_payment_confirmation_form.confirmation_note.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+            </div>
+            <div class="field field--span-all">
+              <label class="checkbox-row">{{ external_payment_confirmation_form.confirmation }}<span>{{ external_payment_confirmation_form.confirmation.label }}</span></label>
+              {% for error in external_payment_confirmation_form.confirmation.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+            </div>
+          </div>
+          <div style="display: flex; gap: 8px; justify-content: flex-end; margin-top: 20px;">
+            <a class="btn" href="{{ orders_url|default:'#' }}?status=draft&amp;payment=pending">Keep as unpaid draft</a>
+            <button class="btn btn--warning" type="submit"><i data-lucide="receipt-text"></i>Confirm payment received</button>
+          </div>
+        </form>
+      </div>
+    </section>
+  {% endif %}
+
+  <section class="dashboard-grid dashboard-grid--two" style="margin-top: 18px;">
+    <article class="dashboard-panel">
+      <header class="dashboard-panel__header"><div><h3>Order activity</h3><p>Milestones from request to delivery.</p></div></header>
+      <div class="dashboard-panel__body">
+        <ol class="order-timeline">
+          {% for event in order_events %}
+            <li><span class="order-timeline__dot{% if event.is_complete %} order-timeline__dot--done{% elif event.is_current %} order-timeline__dot--current{% endif %}"></span><span><span class="order-timeline__title">{{ event.title }}</span><span class="order-timeline__meta">{{ event.description|default:'' }}{% if event.created_at %} | {{ event.created_at|date:'d M, H:i' }}{% endif %}</span></span></li>
+          {% empty %}
+            <li><span class="order-timeline__dot order-timeline__dot--done"></span><span><span class="order-timeline__title">Order submitted</span><span class="order-timeline__meta">We received the assignment request.</span></span></li>
+            <li><span class="order-timeline__dot order-timeline__dot--done"></span><span><span class="order-timeline__title">Payment confirmed</span><span class="order-timeline__meta">Payment confirmation will be listed here.</span></span></li>
+            <li><span class="order-timeline__dot order-timeline__dot--current"></span><span><span class="order-timeline__title">Writer allocation</span><span class="order-timeline__meta">The team is preparing the next action.</span></span></li>
+            <li><span class="order-timeline__dot"></span><span><span class="order-timeline__title">Delivery</span><span class="order-timeline__meta">Completed files will be available in this workspace.</span></span></li>
+          {% endfor %}
+        </ol>
+      </div>
+    </article>
+
+    <article class="dashboard-panel">
+      <header class="dashboard-panel__header">
+        <div><h3>Files</h3><p>Order attachments and submission history.</p></div>
+        <div class="dashboard-panel__header-actions">
+          {% if user.role == 'writer' and writer_can_submit_work %}
+            <a class="btn btn--sm{% if writer_has_prior_submission %} btn--warning{% else %} btn--primary{% endif %}" href="{{ upload_work_url|default:'#' }}">
+              <i data-lucide="{% if writer_has_prior_submission %}refresh-cw{% else %}files{% endif %}" aria-hidden="true"></i>
+              {% if writer_has_prior_submission %}Submit again{% else %}Submit work{% endif %}
+            </a>
+          {% elif user.role == 'client' %}
+            <a class="btn btn--sm" href="{{ upload_attachment_url|default:'#' }}"><i data-lucide="paperclip"></i>Add file</a>
+          {% endif %}
+        </div>
+      </header>
+      <div class="dashboard-panel__body">
+        <div class="document-list">
+          {% for attachment in visible_attachments %}
+            {% url 'orders:download_attachment' order.order_number attachment.pk as attachment_download_url %}
+            {% url 'orders:preview_attachment' order.order_number attachment.pk as attachment_preview_url %}
+            <div class="document-item">
+              <span class="document-item__icon"><i data-lucide="file-text" aria-hidden="true"></i></span>
+              <span class="document-item__text">
+                <span class="document-item__name">{{ attachment.original_filename|default:'Attachment' }}</span>
+                <span class="document-item__meta">
+                  <span>{{ attachment.get_kind_display|default:'Attachment' }}</span>
+                  <span aria-hidden="true"> | </span>
+                  <span class="document-item__type">{{ attachment.file_type_label|default:'File' }}</span>
+                  {% if attachment.file_size %}<span aria-hidden="true"> | </span><span>{{ attachment.file_size|filesizeformat }}</span>{% endif %}
+                </span>
+              </span>
+              <span class="document-item__actions">
+                {% if attachment.is_previewable and attachment_preview_url %}
+                  <a class="btn btn--sm document-item__action document-item__action--preview" href="{{ attachment_preview_url }}" target="_blank" rel="noopener" aria-label="Preview {{ attachment.original_filename|default:'attachment' }} in a new tab"><i data-lucide="eye" aria-hidden="true"></i><span>Preview</span></a>
+                {% elif attachment_preview_url %}
+                  <a class="btn btn--sm document-item__action document-item__action--open" href="{{ attachment_preview_url }}" target="_blank" rel="noopener" aria-label="Open {{ attachment.original_filename|default:'attachment' }}; this file type downloads because it cannot be previewed in the browser" title="Open file (downloads this file type)"><i data-lucide="external-link" aria-hidden="true"></i><span>Open</span></a>
+                {% endif %}
+                {% if attachment_download_url %}<a class="btn btn--sm document-item__action document-item__action--download" href="{{ attachment_download_url }}" aria-label="Download {{ attachment.original_filename|default:'attachment' }}"><i data-lucide="download" aria-hidden="true"></i><span>Download</span></a>{% endif %}
+              </span>
+            </div>
+          {% empty %}
+            <div class="empty-state"><div><span class="empty-state__icon"><i data-lucide="folder-open"></i></span><h3>No files available yet</h3><p>Attachments, drafts, and completed documents will appear here.</p></div></div>
+          {% endfor %}
+        </div>
+      </div>
+    </article>
+  </section>
+
+  {% if user.role == 'client' and order.status == 'completed' %}
+    <section class="dashboard-panel" style="margin-top: 18px;">
+      <header class="dashboard-panel__header"><div><h3>Delivery feedback</h3><p>Request changes, leave a review, or raise an issue while keeping the order history intact.</p></div></header>
+      <div class="dashboard-panel__body"><p class="text-muted" style="margin-top: 0; line-height: 1.5;">Use the correct option so the support team can follow the delivery, revision, and complaint records accurately.</p><div class="order-action-row"><a class="btn btn--primary" href="{{ revision_url|default:'#' }}"><i data-lucide="rotate-ccw"></i>Request revision</a><a class="btn" href="{{ review_url|default:'#' }}"><i data-lucide="star"></i>Leave review</a><a class="btn btn--warning" href="{{ complaint_url|default:'#' }}"><i data-lucide="message-square-warning"></i>Raise complaint</a></div></div>
+    </section>
+  {% endif %}
+
+  {% if user.is_administrator and order.status == 'awaiting_review' %}
+    <section class="dashboard-panel admin-action-panel" style="margin-top: 18px;">
+      <header class="dashboard-panel__header"><div><h3>Submission awaiting approval</h3><p>Review the writer file above before exposing it to the client dashboard.</p></div></header>
+      <div class="dashboard-panel__body"><div class="admin-action-panel__body"><span class="admin-action-panel__icon"><i data-lucide="badge-check"></i></span><div><strong>Writer deliverable ready</strong><p>The approval action records the reviewing administrator and completes delivery for the client.</p></div><form method="post" action="{{ approve_submission_url|default:'' }}">{% csrf_token %}<button class="btn btn--success" type="submit">Approve and deliver</button></form></div></div>
+    </section>
+  {% endif %}
+
+  {% if user.is_administrator and order.status == 'revision' %}
+    <section class="dashboard-panel admin-action-panel" style="margin-top: 18px;">
+      <header class="dashboard-panel__header"><div><h3>Revision workflow</h3><p>Track the request, writer response, and final redelivery without losing the original order record.</p></div></header>
+      <div class="dashboard-panel__body"><div class="admin-action-panel__body"><span class="admin-action-panel__icon admin-action-panel__icon--amber"><i data-lucide="rotate-ccw"></i></span><div><strong>{{ order.revision_requests.count }} revision request{{ order.revision_requests.count|pluralize }}</strong><p>Send the request to the writer, then deliver a revised file or close it with a recorded response.</p></div><a class="btn btn--warning" href="{{ process_revision_url|default:'#' }}">Process revision</a></div></div>
+    </section>
+  {% endif %}
+
+  {% if user.is_administrator and order.status == 'cancelled' %}
+    <section class="dashboard-panel admin-action-panel" style="margin-top: 18px;">
+      <header class="dashboard-panel__header"><div><h3>Cancelled order</h3><p>Cancellation is retained as an operational and financial record.</p></div></header>
+      <div class="dashboard-panel__body"><p class="text-muted" style="margin: 0; line-height: 1.55;"><strong>Reason:</strong> {{ order.cancellation_reason|default:'No cancellation reason recorded.' }}{% if order.cancelled_at %}<br>Cancelled {{ order.cancelled_at|date:'d M Y, H:i' }}.{% endif %}</p></div>
+    </section>
+  {% endif %}
+
+  {% if has_processing_payment and user.role == 'client' %}
+    <section class="dashboard-panel" style="margin-top: 18px;">
+      <div class="dashboard-panel__body"><div class="alert alert--warning" style="margin:0;"><i data-lucide="clock-3"></i><span>A payment checkout is being processed. Order changes and cancellation are unavailable until the payment provider reports its final status.</span></div></div>
+    </section>
+  {% endif %}
+
+  {% if client_can_cancel_order or client_can_delete_order %}
+    <section class="dashboard-panel" style="margin-top: 18px;">
+      <header class="dashboard-panel__header"><div><h3>Cancellation controls</h3><p>Unassigned work can be cancelled. Any completed payment may require a separately reviewed refund.</p></div></header>
+      <div class="dashboard-panel__body"><div class="order-action-row">{% if client_can_cancel_order %}<a class="btn btn--danger" href="{{ client_cancel_url|default:'#' }}"><i data-lucide="circle-x"></i>Cancel order</a>{% endif %}{% if client_can_delete_order %}<form method="post" action="{{ delete_draft_url|default:'' }}">{% csrf_token %}<button class="btn btn--danger" type="submit"><i data-lucide="trash-2"></i>Remove draft</button></form>{% endif %}</div></div>
+    </section>
+  {% endif %}
+{% endblock %}

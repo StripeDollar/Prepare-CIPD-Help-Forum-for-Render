@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+
+{% block title %}Administrator sign in | CIPD Help Forum{% endblock %}
+{% block body_class %}auth-page{% endblock %}
+
+{% block content %}
+  {% url 'accounts:login' as account_login_url %}
+  {% url 'home' as home_url %}
+  <section class="auth-layout">
+    <aside class="auth-aside">
+      <p class="eyebrow">Restricted access</p>
+      <h1>Administrator workspace</h1>
+      <p>Sign in with an authorised administrator account to manage orders, users, payments, and content.</p>
+      <div class="auth-features" aria-label="Administrator workspace areas">
+        <span><i data-lucide="shield-check" aria-hidden="true"></i>Account and writer approval</span>
+        <span><i data-lucide="clipboard-list" aria-hidden="true"></i>Order allocation and oversight</span>
+        <span><i data-lucide="bar-chart-3" aria-hidden="true"></i>Payment and content administration</span>
+      </div>
+    </aside>
+    <div class="auth-panel">
+      <form class="auth-form" method="post">
+        {% csrf_token %}
+        <a class="brand" href="{{ home_url }}"><span class="brand-mark" aria-hidden="true">C</span><span class="brand-name">CIPD Help <strong>Forum</strong></span></a>
+        <h1>Administrator sign in</h1>
+        <p>Use your authorised administrator email and password.</p>
+        {% if form.non_field_errors %}<div class="notice">{{ form.non_field_errors }}</div>{% endif %}
+        <div class="field">
+          {{ form.email.label_tag }}
+          {{ form.email }}
+          {% for error in form.email.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+        </div>
+        <div class="field">
+          {{ form.password.label_tag }}
+          {{ form.password }}
+          {% for error in form.password.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+        </div>
+        <div class="auth-form-actions">
+          <a class="auth-link" href="{{ account_login_url }}">Standard account sign in</a>
+          <a class="auth-link" href="{% url 'accounts:password_reset' %}">Reset password</a>
+        </div>
+        <button class="button button-primary" type="submit">Sign in <i data-lucide="log-in" aria-hidden="true"></i></button>
+      </form>
+    </div>
+  </section>
+{% endblock %}

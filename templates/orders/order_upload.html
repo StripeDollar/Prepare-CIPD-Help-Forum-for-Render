@@ -1,0 +1,68 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}{% if is_resubmission %}Submit corrected work{% else %}Submit work{% endif %}{% endblock %}
+{% block dashboard_heading %}{% if is_resubmission %}Submit corrected work{% else %}Submit work{% endif %}{% endblock %}
+{% block dashboard_subheading %}{% if is_resubmission %}Add a corrected file batch while retaining the earlier submission history.{% else %}Upload a draft, completed deliverable, or revised version from the order workspace.{% endif %}{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'orders:detail' order.order_number as order_url %}
+  <div class="dashboard-page-heading">
+    <div>
+      <a class="btn btn--text" href="{{ order_url }}"><i data-lucide="arrow-left"></i>Back to order</a>
+      <h2 style="margin-top:14px;">{% if is_resubmission %}Submit corrected work{% else %}Submit work{% endif %} for {{ order.order_number }}</h2>
+      <p>{{ order.assignment_title }}</p>
+    </div>
+  </div>
+
+  <section class="dashboard-panel" style="max-width:800px;">
+    <div class="dashboard-panel__body">
+      <form method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="alert alert--error">{{ form.non_field_errors }}</div>{% endif %}
+        <div class="form-grid">
+          <div class="field">
+            {{ form.kind.label_tag }}
+            {{ form.kind }}
+            {% for error in form.kind.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+          </div>
+          <div class="field field--span-all">
+            {{ form.files.label_tag }}
+            <div class="submission-file-picker" data-multi-file-picker data-file-list="#submission-file-list" data-file-count="#submission-file-count" data-file-help="submission-file-help" data-ready-label="{% if is_resubmission %}Corrected files ready to submit{% else %}Attached files ready to submit{% endif %}" data-file-details="true">
+              <label class="file-drop submission-file-picker__drop" for="{{ form.files.id_for_label }}">
+                {{ form.files }}
+                <span>
+                  <i data-lucide="files" aria-hidden="true"></i>
+                  <strong>{% if is_resubmission %}Add corrected work files{% else %}Add work files{% endif %}</strong>
+                  <span>Choose one or more files for this {% if is_resubmission %}new {% endif %}submission</span>
+                </span>
+              </label>
+              <div class="submission-file-picker__selection">
+                <p id="submission-file-count" class="submission-file-picker__count" data-empty-label="No work files attached yet" role="status" aria-live="polite" aria-atomic="true">No work files attached yet</p>
+                <div id="submission-file-list" class="file-list" role="list" aria-live="polite" aria-relevant="additions removals" aria-label="{% if is_resubmission %}Corrected files ready to submit{% else %}Attached files ready to submit{% endif %}" hidden></div>
+              </div>
+            </div>
+            <span id="submission-file-help" class="field__help">Add PDF, Word, Excel, PowerPoint, OpenDocument, TXT/RTF, CSV, common image, or ZIP archive files. Files selected above appear below as attachments, where you can remove any before submitting. {% if is_resubmission %}This creates a new submission and does not remove earlier files.{% else %}Selecting files only prepares them here; they are not uploaded until you press Submit work.{% endif %}</span>
+            <noscript>
+              <style>
+                .submission-file-picker__drop > input[type="file"] { position: static; display: block; width: 100%; height: auto; padding: 8px; margin: 0 0 12px; overflow: visible; opacity: 1; color: #334155; background: #ffffff; border: 1px solid #94a3b8; border-radius: 4px; }
+              </style>
+              <p class="field__help">Choose all work files in the file field above, then submit the form.</p>
+            </noscript>
+            {% for error in form.files.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+          </div>
+          <div class="field field--span-all">
+            {{ form.note.label_tag }}
+            {{ form.note }}
+            <span class="field__help">Add any context the reviewer needs to assess this submission.</span>
+            {% for error in form.note.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+          </div>
+        </div>
+        <div class="alert" style="margin-top:18px;"><i data-lucide="shield-check"></i><span>{% if is_resubmission %}This corrected batch is submitted separately. Earlier files remain in the order history while the new work follows the selected delivery route.{% else %}All attached files are sent as one work batch only when you press Submit work. Draft uploads keep the order in progress. Completed and revised work follow the delivery route selected for this order.{% endif %}</span></div>
+        <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:20px;">
+          <a class="btn" href="{{ order_url }}">Cancel</a>
+          <button class="btn btn--primary" type="submit"><i data-lucide="{% if is_resubmission %}refresh-cw{% else %}upload{% endif %}"></i>{% if is_resubmission %}Submit again{% else %}Submit work{% endif %}</button>
+        </div>
+      </form>
+    </div>
+  </section>
+{% endblock %}

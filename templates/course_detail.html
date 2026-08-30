@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+
+{% block title %}{{ course.name|default:course.title|default:"Course detail" }} | CIPD Help Forum{% endblock %}
+
+{% block content %}
+<section class="page-hero">
+  <div class="container">
+    <p class="breadcrumbs"><a href="{{ home_url|default:'/' }}">Home</a><i data-lucide="chevron-right" aria-hidden="true"></i><a href="{{ courses_url|default:'/courses/' }}">Courses</a><i data-lucide="chevron-right" aria-hidden="true"></i><span>{{ course.name|default:course.title|default:"Course detail" }}</span></p>
+    <p class="eyebrow">{{ course.provider|default:"Course support" }} {% if course.level %}· {{ course.level }}{% endif %}</p>
+    <h1>{{ course.name|default:course.title|default:"Course and unit support" }}</h1>
+    <p class="lead">{{ course.description|default:"Share your course brief, unit details and deadline to receive a focused quote for writing support." }}</p>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container course-detail-grid">
+    <article class="course-detail-content">
+      <h2>About this course route</h2>
+      <p>{{ course.long_description|default:"Our support process starts by understanding the course level, unit objectives and assessment format you are working with. Submit your exact brief so the request can be scoped accurately." }}</p>
+
+      <h2>Available units</h2>
+      {% if units %}
+        <div class="unit-grid">
+          {% for unit in units %}
+            <a class="unit-card" href="{{ unit.url|default:unit.get_absolute_url|default:'#' }}">
+              <span class="unit-code">{{ unit.code|default:"Unit" }}</span>
+              <span><h3>{{ unit.name|default:unit.title }}</h3><p>{{ unit.description|default:"View unit support details." }}</p></span>
+            </a>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="notice"><i data-lucide="info" aria-hidden="true"></i><span>Choose your exact unit from the assignment brief in the quote form. The team can help confirm the details before your order proceeds.</span></div>
+      {% endif %}
+
+      <h2>What to include in your request</h2>
+      <ul>
+        <li>Your current course level and unit code or title.</li>
+        <li>The assignment title, complete brief and any marking guidance.</li>
+        <li>Required word count, referencing style and submission deadline.</li>
+        <li>Any supporting documents, notes or template files that help establish scope.</li>
+      </ul>
+    </article>
+    <aside class="course-detail-aside">
+      <div class="course-summary-card">
+        <h2>Course summary</h2>
+        <dl>
+          <div><dt>Provider</dt><dd>{{ course.provider|default:"Select in form" }}</dd></div>
+          <div><dt>Level</dt><dd>{{ course.level|default:"Select in form" }}</dd></div>
+          <div><dt>Starting rates</dt><dd>£12 | €14 | $16 / page</dd></div>
+          <div><dt>Page size</dt><dd>{{ words_per_page|default:"275" }} words</dd></div>
+        </dl>
+        <a class="button button-primary" href="{{ quote_url|default:'/messages/quote/' }}">Request a quote <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+      </div>
+    </aside>
+  </div>
+</section>
+{% endblock %}

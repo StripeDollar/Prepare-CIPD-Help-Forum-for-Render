@@ -1,0 +1,90 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}{{ account.full_name|default:account.email }}{% endblock %}
+{% block dashboard_role_label %}Administration{% endblock %}
+{% block dashboard_heading %}Account profile{% endblock %}
+{% block dashboard_subheading %}Review identity, access, history, and operational activity.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'accounts:client_list' as clients_url %}
+  {% url 'accounts:writer_list' as writers_url %}
+  {% url 'accounts:user_edit' account.pk as edit_url %}
+  {% url 'accounts:writer_delete' account.pk as delete_url %}
+  {% url 'accounts:approve_writer' account.pk as approve_url %}
+  {% url 'accounts:send_password_reset' account.pk as reset_url %}
+  {% url 'accounts:set_account_status' account.pk 'active' as activate_url %}
+  {% url 'accounts:set_account_status' account.pk 'suspended' as suspend_url %}
+  {% url 'accounts:set_account_status' account.pk 'closed' as close_url %}
+  {% url 'communications:start' as message_start_url %}
+  <div class="dashboard-page-heading">
+    <div>
+      <a class="btn btn--text" href="{% if account.role == 'writer' %}{{ writers_url }}{% else %}{{ clients_url }}{% endif %}"><i data-lucide="arrow-left"></i>Back to {{ account.get_role_display }}s</a>
+      <h2 style="margin-top:14px;">{{ account.full_name|default:account.email }}</h2>
+      <p>{{ account.email }}{% if account.account_code %} | {{ account.account_code }}{% endif %}</p>
+    </div>
+    <div class="dashboard-page-heading__actions">
+      {% if account.is_active %}<a class="btn" href="{{ message_start_url }}?recipient={{ account.pk }}&subject={% if account.role == 'writer' %}Writer%20account%20support{% else %}Client%20account%20support{% endif %}"><i data-lucide="message-square"></i>Message {{ account.get_role_display }}</a>{% endif %}
+      <a class="btn btn--primary" href="{{ edit_url }}"><i data-lucide="pencil"></i>Edit account</a>
+      {% if account.role == 'writer' %}<a class="btn btn--danger" href="{{ delete_url }}" title="Delete unused writer"><i data-lucide="trash-2"></i><span class="visually-hidden">Delete writer</span></a>{% endif %}
+    </div>
+  </div>
+
+  <section class="dashboard-grid dashboard-grid--stats" aria-label="Account statistics">
+    <article class="stat-card"><span class="stat-card__icon"><i data-lucide="clipboard-list"></i></span><span><span class="stat-card__label">{% if account.role == 'writer' %}Assigned orders{% else %}Orders{% endif %}</span><strong class="stat-card__value">{{ order_count }}</strong></span></article>
+    <article class="stat-card"><span class="stat-card__icon stat-card__icon--amber"><i data-lucide="clock-3"></i></span><span><span class="stat-card__label">Active orders</span><strong class="stat-card__value">{{ active_order_count }}</strong></span></article>
+    <article class="stat-card"><span class="stat-card__icon stat-card__icon--green"><i data-lucide="circle-check"></i></span><span><span class="stat-card__label">Completed</span><strong class="stat-card__value">{{ completed_order_count }}</strong></span></article>
+    {% if account.role == 'client' %}<article class="stat-card"><span class="stat-card__icon"><i data-lucide="credit-card"></i></span><span><span class="stat-card__label">Payments</span><strong class="stat-card__value">{{ payment_count }}</strong></span></article>{% endif %}
+  </section>
+
+  <section class="dashboard-grid dashboard-grid--two" style="margin-top:18px;">
+    <article class="dashboard-panel">
+      <header class="dashboard-panel__header"><div><h3>Profile and access</h3><p>Contact details, verification, and account state.</p></div></header>
+      <div class="dashboard-panel__body">
+        <ul class="detail-list">
+          <li><span class="detail-list__label">Role</span><span class="detail-list__value">{{ account.get_role_display }}</span></li>
+          <li><span class="detail-list__label">Phone</span><span class="detail-list__value">{{ account.phone_number }}</span></li>
+          <li><span class="detail-list__label">Country</span><span class="detail-list__value">{{ account.get_country_display }}</span></li>
+          <li><span class="detail-list__label">Email</span><span class="detail-list__value">{% if account.is_email_verified %}Verified{% else %}Pending verification{% endif %}</span></li>
+          <li><span class="detail-list__label">Status</span><span class="detail-list__value"><span class="status-badge status-badge--{{ account.status }}">{{ account.get_status_display }}</span></span></li>
+          {% if account.role == 'writer' %}<li><span class="detail-list__label">Writer approval</span><span class="detail-list__value">{% if account.is_writer_approved %}Approved{% else %}Pending{% endif %}</span></li>{% endif %}
+          <li><span class="detail-list__label">Address</span><span class="detail-list__value">{{ account.profile.address_line_1|default:'Not supplied' }}{% if account.profile.city %}, {{ account.profile.city }}{% endif %}</span></li>
+        </ul>
+        <div class="dashboard-table__actions" style="margin-top:18px;">
+          {% if account.role == 'writer' and account.is_email_verified and not account.is_writer_approved %}<form method="post" action="{{ approve_url }}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}"><button class="btn btn--sm btn--primary" type="submit">Approve writer</button></form>{% endif %}
+          <form method="post" action="{{ reset_url }}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}"><button class="btn btn--sm" type="submit"><i data-lucide="key-round"></i>Send reset</button></form>
+          {% if account.status == 'active' %}<form method="post" action="{{ suspend_url }}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}"><button class="btn btn--sm" type="submit">Suspend</button></form>{% else %}<form method="post" action="{{ activate_url }}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}"><button class="btn btn--sm" type="submit">Activate</button></form>{% endif %}
+          {% if account.status != 'closed' %}<form method="post" action="{{ close_url }}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}"><button class="btn btn--sm btn--danger" type="submit">Close account</button></form>{% endif %}
+        </div>
+      </div>
+    </article>
+    <article class="dashboard-panel">
+      <header class="dashboard-panel__header"><div><h3>Account settings</h3><p>Notification and workflow preferences currently saved.</p></div></header>
+      <div class="dashboard-panel__body">
+        <ul class="detail-list">
+          <li><span class="detail-list__label">Order emails</span><span class="detail-list__value">{% if account.profile.notification_email %}Enabled{% else %}Disabled{% endif %}</span></li>
+          <li><span class="detail-list__label">Message notifications</span><span class="detail-list__value">{% if account.profile.notification_messages %}Enabled{% else %}Disabled{% endif %}</span></li>
+          {% if account.role == 'writer' %}<li><span class="detail-list__label">Submission workflow</span><span class="detail-list__value">{{ account.profile.get_submission_workflow_display }}</span></li>{% endif %}
+          <li><span class="detail-list__label">Last updated</span><span class="detail-list__value">{{ account.updated_at|date:'d M Y, H:i' }}</span></li>
+        </ul>
+      </div>
+    </article>
+  </section>
+
+  {% if account.role == 'writer' %}
+    <section class="dashboard-panel" style="margin-top:18px;">
+      <header class="dashboard-panel__header"><div><h3>Writer performance</h3><p>Completion quality indicators based on recorded order outcomes.</p></div></header>
+      <div class="dashboard-panel__body"><div class="finance-summary">
+        <div class="finance-summary__item finance-summary__item--green"><span>On-time delivery</span><strong>{{ writer_performance.on_time_percent }}%</strong><small>{{ writer_performance.on_time_count }} on time</small></div>
+        <div class="finance-summary__item finance-summary__item--blue"><span>Completion rate</span><strong>{{ writer_performance.completion_percent }}%</strong><small>{{ completed_order_count }} completed</small></div>
+        <div class="finance-summary__item finance-summary__item--violet"><span>Completed value</span><strong>GBP {{ writer_performance.completed_value }}</strong><small>Recorded writer rates</small></div>
+      </div></div>
+    </section>
+  {% endif %}
+
+  <section class="dashboard-panel" style="margin-top:18px;">
+    <header class="dashboard-panel__header"><div><h3>Order history</h3><p>{% if account.role == 'writer' %}Assignments allocated to this writer.{% else %}Orders placed by this client.{% endif %}</p></div></header>
+    <div class="table-wrap"><table class="dashboard-table"><thead><tr><th>Order</th><th>Title</th><th>Deadline</th><th>Status</th><th class="text-right">Value</th></tr></thead><tbody>{% for order in orders %}{% url 'orders:detail' order.order_number as order_url %}<tr><td><a class="dashboard-table__title" href="{{ order_url }}">{{ order.order_number }}</a></td><td>{{ order.assignment_title }}</td><td>{{ order.deadline|date:'d M Y, H:i' }}</td><td><span class="status-badge status-badge--{{ order.status }}">{{ order.get_status_display }}</span></td><td class="text-right">{{ order.display_total }}</td></tr>{% empty %}<tr><td colspan="5"><div class="empty-state"><div><span class="empty-state__icon"><i data-lucide="clipboard-list"></i></span><h3>No order history</h3><p>Orders will appear here once the account starts working with the service.</p></div></div></td></tr>{% endfor %}</tbody></table></div>
+  </section>
+
+  {% if account.role == 'client' %}<section class="dashboard-panel" style="margin-top:18px;"><header class="dashboard-panel__header"><div><h3>Payment history</h3><p>Payments recorded against this client account.</p></div></header><div class="table-wrap"><table class="dashboard-table"><thead><tr><th>Payment</th><th>Order</th><th>Status</th><th>Created</th><th class="text-right">Amount</th></tr></thead><tbody>{% for payment in payments %}{% url 'payments:detail' payment.pk as payment_url %}<tr><td><a class="dashboard-table__title" href="{{ payment_url }}">{{ payment.receipt_number|default:payment.invoice_number }}</a></td><td>{{ payment.order.order_number }}</td><td>{{ payment.get_status_display }}</td><td>{{ payment.created_at|date:'d M Y, H:i' }}</td><td class="text-right">{{ payment.display_amount }}</td></tr>{% empty %}<tr><td colspan="5"><div class="empty-state"><div><span class="empty-state__icon"><i data-lucide="credit-card"></i></span><h3>No payment history</h3><p>Payment records will appear after checkout begins.</p></div></div></td></tr>{% endfor %}</tbody></table></div></section>{% endif %}
+{% endblock %}

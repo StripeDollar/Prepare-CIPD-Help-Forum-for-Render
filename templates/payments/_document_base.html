@@ -1,0 +1,31 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block document_title %}Payment document{% endblock %}</title>
+  <style>
+    :root { color: #162033; background: #f4f7fb; font-family: Arial, sans-serif; }
+    body { max-width: 840px; margin: 32px auto; padding: 0 24px; background: #f4f7fb; }
+    .document { padding: 42px; background: #fff; border: 1px solid #dce3ed; }
+    .document-header { display: flex; justify-content: space-between; gap: 24px; padding-bottom: 26px; border-bottom: 2px solid #2563eb; }
+    h1, h2, p { margin-top: 0; } h1 { margin-bottom: 6px; font-size: 28px; } h2 { font-size: 15px; }
+    .muted { color: #64748b; } .reference { text-align: right; }
+    table { width: 100%; margin-top: 30px; border-collapse: collapse; } th, td { padding: 12px 0; text-align: left; border-bottom: 1px solid #dce3ed; } th { width: 42%; color: #64748b; font-size: 12px; text-transform: uppercase; }
+    .total { margin-top: 24px; padding-top: 18px; font-size: 21px; font-weight: 700; text-align: right; border-top: 2px solid #162033; }
+    .actions { max-width: 840px; margin: 16px auto; text-align: right; } button { padding: 9px 14px; color: #fff; background: #2563eb; border: 0; border-radius: 4px; cursor: pointer; }
+    @media print { body { max-width: none; margin: 0; padding: 0; background: #fff; } .document { border: 0; } .actions { display: none; } }
+  </style>
+</head>
+<body>
+  <div class="actions"><button type="button" onclick="window.print()">Print</button></div>
+  <main class="document">
+    <header class="document-header">
+      <div><h1>CIPD Help Forum</h1><p class="muted">Independent learning support service</p></div>
+      <div class="reference">{% block document_reference %}{% endblock %}</div>
+    </header>
+    {% block document_content %}{% endblock %}
+  </main>
+</body>
+</html>

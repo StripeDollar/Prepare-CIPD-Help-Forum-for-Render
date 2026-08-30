@@ -1,0 +1,35 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Request revision{% endblock %}
+{% block dashboard_heading %}Request a revision{% endblock %}
+{% block dashboard_subheading %}Describe the changes needed so the work can be reviewed accurately.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'orders:detail' order.order_number as order_url %}
+  <div class="dashboard-page-heading">
+    <div>
+      <a class="btn btn--text" href="{{ order_url }}"><i data-lucide="arrow-left"></i>Back to order</a>
+      <h2 style="margin-top:14px;">Revision request for {{ order.order_number }}</h2>
+      <p>{{ order.assignment_title }}</p>
+    </div>
+  </div>
+
+  <section class="dashboard-panel" style="max-width:800px;">
+    <div class="dashboard-panel__body">
+      <div class="alert alert--warning"><i data-lucide="message-square-warning"></i><span>Use this request to identify specific changes needed to the delivered work.</span></div>
+      <form method="post">
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="alert alert--error">{{ form.non_field_errors }}</div>{% endif %}
+        <div class="field">
+          {{ form.details.label_tag }}
+          {{ form.details }}
+          {% for error in form.details.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+        </div>
+        <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:20px;">
+          <a class="btn" href="{{ order_url }}">Cancel</a>
+          <button class="btn btn--primary" type="submit"><i data-lucide="rotate-ccw"></i>Send revision request</button>
+        </div>
+      </form>
+    </div>
+  </section>
+{% endblock %}

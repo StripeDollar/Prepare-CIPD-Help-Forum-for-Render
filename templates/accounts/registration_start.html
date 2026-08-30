@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+
+{% block title %}Create an Account | CIPD Help Forum{% endblock %}
+{% block body_class %}account-choice-page{% endblock %}
+
+{% block content %}
+<section class="page-hero account-choice-hero">
+  <div class="container">
+    <p class="breadcrumbs"><a href="{% url 'home' %}">Home</a><i data-lucide="chevron-right" aria-hidden="true"></i><span>Create account</span></p>
+    {% if order_resume %}
+      <p class="eyebrow">Order brief saved</p>
+      <h1>Continue with your learner account.</h1>
+      <p class="lead">Your order details are saved in this browser. Log in if you already have a learner account, or create one to continue securely.</p>
+    {% else %}
+      <p class="eyebrow">Account registration</p>
+      <h1>Choose how you want to use CIPD Help Forum.</h1>
+      <p class="lead">Learners and writers use separate account journeys, so you always start in the right workspace.</p>
+    {% endif %}
+  </div>
+</section>
+
+<section class="section account-choice-section">
+  <div class="container">
+    <div class="account-choice-grid">
+      {% if order_resume %}
+        <article class="account-choice-card account-choice-card--learner">
+          <span class="account-choice-card__icon" aria-hidden="true"><i data-lucide="log-in"></i></span>
+          <p class="account-choice-card__label">Existing learner</p>
+          <h2>Log in and continue.</h2>
+          <p>Use your existing learner account to recover the saved brief and continue to the order form.</p>
+          <a class="button button-primary" href="{{ login_url }}">Log in and continue <i data-lucide="arrow-right" aria-hidden="true"></i></a>
+        </article>
+        <article class="account-choice-card account-choice-card--learner">
+          <span class="account-choice-card__icon" aria-hidden="true"><i data-lucide="user-plus"></i></span>
+          <p class="account-choice-card__label">New learner</p>
+          <h2>Create a learner account.</h2>
+          <p>Verify your email address, then return to the saved order brief to add files and submit it.</p>
+          <a class="button button-secondary" href="{{ client_register_url }}">Create learner account <i data-lucide="arrow-right" aria-hidden="true"></i></a>
+        </article>
+      {% else %}
+        <article class="account-choice-card account-choice-card--learner">
+          <span class="account-choice-card__icon" aria-hidden="true"><i data-lucide="graduation-cap"></i></span>
+          <p class="account-choice-card__label">Learner or customer</p>
+          <h2>Create an account for orders.</h2>
+          <p>Use a learner account to place orders, store files, make payments, track delivery, and send messages.</p>
+          <div class="account-choice-card__actions"><a class="button button-primary" href="{{ client_register_url }}">Create learner account <i data-lucide="user-plus" aria-hidden="true"></i></a><a class="text-link" href="{% url 'place_order' %}">Place an order first <i data-lucide="arrow-right" aria-hidden="true"></i></a></div>
+        </article>
+        <article class="account-choice-card account-choice-card--writer">
+          <span class="account-choice-card__icon" aria-hidden="true"><i data-lucide="pen-line"></i></span>
+          <p class="account-choice-card__label">Writer</p>
+          <h2>Create a writer account.</h2>
+          <p>Verify your email address, then wait for administrator approval before accessing available assignments.</p>
+          <a class="button button-secondary" href="{{ writer_register_url }}">Register as a writer <i data-lucide="arrow-right" aria-hidden="true"></i></a>
+        </article>
+      {% endif %}
+    </div>
+    {% if order_resume %}
+      <p class="account-choice-login">Want to work as a writer instead? <a class="auth-link" href="{{ writer_register_url }}">Register as a writer</a>.</p>
+    {% else %}
+      <p class="account-choice-login">Already have an account? <a class="auth-link" href="{{ login_url }}">Log in</a>.</p>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

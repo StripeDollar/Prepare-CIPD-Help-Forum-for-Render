@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+
+{% block title %}{{ course_level.display_name }} | CIPD Help Forum{% endblock %}
+
+{% block content %}
+<section class="page-hero">
+  <div class="container">
+    <p class="breadcrumbs"><a href="{% url 'home' %}">Home</a><i data-lucide="chevron-right" aria-hidden="true"></i><a href="{% url 'courses' %}">Courses</a><i data-lucide="chevron-right" aria-hidden="true"></i><span>{{ course_level }}</span></p>
+    <p class="eyebrow">{{ course_level.provider }} &middot; Level {{ course_level.level }}</p>
+    <h1>{{ course_level.display_name }}</h1>
+    <p class="lead">Choose the unit from your current course brief when preparing your support request.</p>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container course-detail-grid">
+    <article class="course-detail-content">
+      <h2>Units</h2>
+      <div class="unit-grid">
+        {% for unit in course_level.units.all %}
+          <a class="unit-card" href="{% url 'quote' %}?unit={{ unit.pk }}">
+            <span class="unit-code">{{ unit.code }}</span>
+            <span><h3>{{ unit.name }}</h3><p>{{ unit.description|default:"Use this unit in your quote request." }}</p></span>
+          </a>
+        {% empty %}
+          <p class="lead">Unit information will be listed here soon.</p>
+        {% endfor %}
+      </div>
+      <h2>Request support</h2>
+      <p>Include the level, unit code, assignment task, word count and deadline in your quote request.</p>
+    </article>
+    <aside class="course-detail-aside">
+      <div class="course-summary-card">
+        <h2>Course summary</h2>
+        <dl><div><dt>Provider</dt><dd>{{ course_level.provider }}</dd></div><div><dt>Level</dt><dd>{{ course_level.level }}</dd></div></dl>
+        <a class="button button-primary" href="{% url 'quote' %}">Request a quote <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+      </div>
+    </aside>
+  </div>
+</section>
+{% endblock %}

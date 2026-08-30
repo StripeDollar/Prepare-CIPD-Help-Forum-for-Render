@@ -1,0 +1,347 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}CIPD Help Forum | Specialist Course Writing Support{% endblock %}
+{% block meta_description %}Independent academic writing support for CIPD, CMI and CIPS learners, with clear quotes and a secure order process.{% endblock %}
+{% block nav_home %}active{% endblock %}
+{% block body_class %}home-page{% endblock %}
+
+{% block extra_head %}
+  <link rel="canonical" href="{{ canonical_url }}">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="CIPD Help Forum | Specialist Course Writing Support">
+  <meta property="og:description" content="Independent academic writing support for CIPD, CMI and CIPS learners, with clear quotes and a secure order process.">
+  <meta property="og:url" content="{{ canonical_url }}">
+  <meta property="og:image" content="{{ home_hero_image_url }}">
+  <meta property="og:image:alt" content="Learner working at a laptop in a quiet study space">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="CIPD Help Forum | Specialist Course Writing Support">
+  <meta name="twitter:description" content="Independent academic writing support for CIPD, CMI and CIPS learners, with clear quotes and a secure order process.">
+  <meta name="twitter:image" content="{{ home_hero_image_url }}">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": "{{ canonical_url }}#website",
+        "url": "{{ canonical_url }}",
+        "name": "CIPD Help Forum",
+        "inLanguage": "en-GB"
+      },
+      {
+        "@type": "Organization",
+        "@id": "{{ canonical_url }}#organization",
+        "name": "CIPD Help Forum",
+        "url": "{{ canonical_url }}",
+        "email": "{{ support_email|default:'support@cipdhelpforum.com'|escapejs }}"
+      },
+      {
+        "@type": "WebPage",
+        "@id": "{{ canonical_url }}#webpage",
+        "url": "{{ canonical_url }}",
+        "name": "CIPD Help Forum | Specialist Course Writing Support",
+        "description": "Independent academic writing support for CIPD, CMI and CIPS learners, with clear quotes and a secure order process.",
+        "isPartOf": { "@id": "{{ canonical_url }}#website" },
+        "about": ["CIPD", "CMI", "CIPS"],
+        "primaryImageOfPage": {
+          "@type": "ImageObject",
+          "url": "{{ home_hero_image_url }}"
+        }
+      }
+    ]
+  }
+  </script>
+{% endblock %}
+
+{% block content %}
+<section class="home-hero" data-home-hero>
+  <div class="home-hero__media">
+    <picture>
+      <source type="image/webp" srcset="{% static 'images/home/learner-study-720.webp' %} 720w, {% static 'images/home/learner-study-1200.webp' %} 1200w" sizes="100vw">
+      <img src="{% static 'images/home/learner-study.jpg' %}" width="1600" height="1068" alt="Learner working at a laptop in a quiet study space" fetchpriority="high" decoding="async">
+    </picture>
+  </div>
+  <div class="home-hero__scrim" aria-hidden="true"></div>
+  <div class="container home-hero-content">
+    <p class="eyebrow">Independent academic support</p>
+    <h1>{{ hero_title|default:"Bring clarity to your next professional-course assignment." }}</h1>
+    <p class="hero-copy">{{ hero_copy|default:"Specialist writing support for CIPD, CMI and CIPS learners. Get a transparent quote, share your brief securely, and keep every stage of your order in view." }}</p>
+    <div class="hero-actions">
+      <a class="button button-primary" href="{% url 'place_order' %}">Place order now <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+      <a class="button button-light" href="{% url 'register' %}">Create account <i data-lucide="user-plus" aria-hidden="true"></i></a>
+    </div>
+    <p class="hero-writer-link"><i data-lucide="pen-line" aria-hidden="true"></i><span>Are you a writer? <a href="{% url 'register_writer' %}">Register as a writer</a></span></p>
+    <nav class="hero-course-links" aria-label="Course support routes">
+      <a href="{% url 'cipd_assignment_support' %}"><span>CIPD</span><small>People practice</small></a>
+      <a href="{% url 'cmi_assignment_support' %}"><span>CMI</span><small>Management</small></a>
+      <a href="{% url 'cips_assignment_support' %}"><span>CIPS</span><small>Procurement</small></a>
+    </nav>
+    <div class="hero-stat-row" aria-label="Service highlights">
+      <div class="hero-stat"><strong data-home-count data-count-to="24" data-count-suffix=" hrs">24 hrs</strong><span>Quote response target</span></div>
+      <div class="hero-stat"><strong data-home-count data-count-to="3" data-count-suffix=" paths">3 paths</strong><span>CIPD, CMI and CIPS</span></div>
+      <div class="hero-stat"><strong>UK focused</strong><span>International learner support</span></div>
+    </div>
+    <p class="independent-note">CIPD Help Forum is an independent support service and is not affiliated with or endorsed by CIPD, CMI or CIPS.</p>
+  </div>
+  <a class="hero-down" href="#support"><span>How we help</span><i data-lucide="arrow-down" aria-hidden="true"></i></a>
+</section>
+
+<section class="section account-paths" data-home-reveal aria-labelledby="account-paths-heading">
+  <div class="container">
+    <div class="section-heading">
+      <div>
+        <p class="eyebrow">Get started</p>
+        <h2 id="account-paths-heading">Choose the path that matches your role.</h2>
+        <p class="lead">Learners can begin with an order or secure an account first. Writers register through their own approval path.</p>
+      </div>
+    </div>
+    <div class="account-paths__grid">
+      <article class="account-path account-path--learner">
+        <span class="account-path__icon" aria-hidden="true"><i data-lucide="graduation-cap"></i></span>
+        <p class="account-path__label">Learner or customer</p>
+        <h3>Start with your assignment brief.</h3>
+        <p>Enter your course, unit, deadline and requirements first. New learners create an account after saving the brief, while existing learners log in to continue.</p>
+        <ol class="account-path__steps"><li><span>1</span>Enter order information</li><li><span>2</span>Create a learner account or log in</li><li><span>3</span>Continue securely from your dashboard</li></ol>
+        <div class="account-path__actions"><a class="button button-primary" href="{% url 'place_order' %}">Place order now <i data-lucide="arrow-right" aria-hidden="true"></i></a><a class="text-link" href="{% url 'accounts:register_client' %}">Create learner account <i data-lucide="user-plus" aria-hidden="true"></i></a></div>
+      </article>
+      <article class="account-path account-path--writer">
+        <span class="account-path__icon" aria-hidden="true"><i data-lucide="pen-line"></i></span>
+        <p class="account-path__label">Writer</p>
+        <h3>Register to work on assignments.</h3>
+        <p>Create a writer account with your own details, verify your email, and wait for administrator approval before taking available work.</p>
+        <ol class="account-path__steps"><li><span>1</span>Create a writer account</li><li><span>2</span>Verify your email address</li><li><span>3</span>Await writer approval</li></ol>
+        <div class="account-path__actions"><a class="button button-secondary" href="{% url 'accounts:register_writer' %}">Register as a writer <i data-lucide="arrow-right" aria-hidden="true"></i></a></div>
+      </article>
+    </div>
+    <p class="account-paths__login">Already have an account? <a class="auth-link" href="{% url 'login' %}">Log in</a>.</p>
+  </div>
+</section>
+
+<section class="trust-strip" aria-label="Service standards">
+  <div class="container trust-items">
+    <div class="trust-item"><i data-lucide="shield-check" aria-hidden="true"></i><span>Confidential handling</span></div>
+    <div class="trust-item"><i data-lucide="receipt-pound-sterling" aria-hidden="true"></i><span>Clear price before checkout</span></div>
+    <div class="trust-item"><i data-lucide="file-lock-2" aria-hidden="true"></i><span>Secure file sharing</span></div>
+    <div class="trust-item"><i data-lucide="messages-square" aria-hidden="true"></i><span>Human support</span></div>
+  </div>
+</section>
+
+<section class="section" id="support" data-home-reveal>
+  <div class="container split-layout">
+    <div class="media-frame" data-home-image-motion>
+      <picture>
+        <source type="image/webp" srcset="{% static 'images/home/brief-and-notes-720.webp' %} 720w, {% static 'images/home/brief-and-notes-1200.webp' %} 1200w" sizes="(max-width: 860px) calc(100vw - 32px), 520px">
+        <img src="{% static 'images/home/brief-and-notes.jpg' %}" width="1400" height="933" loading="lazy" decoding="async" alt="Learner writing notes beside a study planner">
+      </picture>
+      <div class="image-note">Your brief stays central. We work from your course level, unit and deadline.</div>
+    </div>
+    <div>
+      <p class="eyebrow">Support with structure</p>
+      <h2>Work that starts with the brief, not a generic template.</h2>
+      <p class="lead">Every request is scoped around your exact course level, unit code, learning outcomes and submission timetable. We make the next step clear before any order begins.</p>
+      <ul class="check-list">
+        <li><i data-lucide="check" aria-hidden="true"></i><span>Course-aware support for CIPD, CMI and CIPS study routes.</span></li>
+        <li><i data-lucide="check" aria-hidden="true"></i><span>Quote calculations based on your word count, with 275 words per page.</span></li>
+        <li><i data-lucide="check" aria-hidden="true"></i><span>One secure account for messages, files, payments and order tracking.</span></li>
+      </ul>
+      <a class="button button-secondary" href="{{ services_url|default:'/services/' }}">How our service works <i data-lucide="arrow-right" aria-hidden="true"></i></a>
+    </div>
+  </div>
+</section>
+
+<section class="section canvas" data-home-reveal>
+  <div class="container">
+    <section class="course-carousel" data-home-course-carousel aria-label="Explore CIPD, CMI and CIPS support">
+      <div class="course-carousel__heading">
+        <div>
+          <p class="eyebrow">Study pathways</p>
+          <h2>Find support that matches your qualification route.</h2>
+          <p class="lead">Explore the course route that fits your brief, then move straight to the details that matter for your next assignment.</p>
+        </div>
+        <div class="course-carousel__controls" data-course-carousel-controls hidden>
+          <button class="icon-button" type="button" data-course-carousel-prev aria-controls="course-carousel-viewport" aria-label="Previous course" title="Previous course"><i data-lucide="arrow-left" aria-hidden="true"></i></button>
+          <span class="course-carousel__position" data-course-carousel-position>1 of 3</span>
+          <button class="icon-button" type="button" data-course-carousel-next aria-controls="course-carousel-viewport" aria-label="Next course" title="Next course"><i data-lucide="arrow-right" aria-hidden="true"></i></button>
+          <button class="icon-button" type="button" data-course-carousel-toggle aria-pressed="false" aria-label="Pause automatic course slideshow" title="Pause automatic course slideshow"><i data-lucide="pause" aria-hidden="true"></i></button>
+        </div>
+      </div>
+
+      <div class="course-carousel__viewport" id="course-carousel-viewport" data-course-carousel-viewport tabindex="0" role="region" aria-roledescription="carousel" aria-label="Course support slideshow">
+        <div class="course-carousel__track" data-course-carousel-track>
+          <article class="course-carousel__slide course-carousel__slide--cipd is-active" data-course-slide data-course-label="CIPD">
+            <figure class="course-carousel__media">
+              <picture>
+                <source type="image/webp" srcset="{% static 'images/home/cipd-people-practice-720.webp' %} 720w, {% static 'images/home/cipd-people-practice-1200.webp' %} 1200w" sizes="(max-width: 860px) calc(100vw - 32px), 50vw">
+                <img src="{% static 'images/home/cipd-people-practice.jpg' %}" width="1400" height="933" loading="lazy" decoding="async" alt="Professionals discussing a people-practice project around a laptop">
+              </picture>
+              <figcaption>Focused support for people-practice unit planning.</figcaption>
+            </figure>
+            <div class="course-carousel__content">
+              <span class="course-carousel__code">CIPD support</span>
+              <h3>Plan your people-practice assignment with confidence.</h3>
+              <p class="course-carousel__hook">Bring your unit, evidence and deadline together in one clear support request.</p>
+              <p>Support for Foundation, Associate and Advanced study across Level 3, 5 and 7 units.</p>
+              <div class="course-carousel__levels"><span>Level 3</span><span>Level 5</span><span>Level 7</span></div>
+              <a class="button" href="{% url 'cipd_assignment_support' %}">Explore CIPD support <i data-lucide="arrow-right" aria-hidden="true"></i></a>
+            </div>
+          </article>
+
+          <article class="course-carousel__slide course-carousel__slide--cmi" data-course-slide data-course-label="CMI">
+            <figure class="course-carousel__media">
+              <picture>
+                <source type="image/webp" srcset="{% static 'images/home/cmi-leadership-720.webp' %} 720w, {% static 'images/home/cmi-leadership-1200.webp' %} 1200w" sizes="(max-width: 860px) calc(100vw - 32px), 50vw">
+                <img src="{% static 'images/home/cmi-leadership.jpg' %}" width="1400" height="933" loading="lazy" decoding="async" alt="Management professionals collaborating around a meeting table">
+              </picture>
+              <figcaption>Clear structure for management and leadership briefs.</figcaption>
+            </figure>
+            <div class="course-carousel__content">
+              <span class="course-carousel__code">CMI support</span>
+              <h3>Move from a management brief to a confident next step.</h3>
+              <p class="course-carousel__hook">Share the organisational setting, criteria and outcomes behind your assignment.</p>
+              <p>Writing support shaped to CMI Level 2 through Level 8 units and applied management briefs.</p>
+              <div class="course-carousel__levels"><span>Level 2-4</span><span>Level 5-6</span><span>Level 7-8</span></div>
+              <a class="button" href="{% url 'cmi_assignment_support' %}">Explore CMI support <i data-lucide="arrow-right" aria-hidden="true"></i></a>
+            </div>
+          </article>
+
+          <article class="course-carousel__slide course-carousel__slide--cips" data-course-slide data-course-label="CIPS">
+            <figure class="course-carousel__media">
+              <picture>
+                <source type="image/webp" srcset="{% static 'images/home/cips-procurement-720.webp' %} 720w, {% static 'images/home/cips-procurement-1200.webp' %} 1200w" sizes="(max-width: 860px) calc(100vw - 32px), 50vw">
+                <img src="{% static 'images/home/cips-procurement.jpg' %}" width="1400" height="933" loading="lazy" decoding="async" alt="Learner taking notes during a professional procurement-focused session">
+              </picture>
+              <figcaption>Practical support for procurement and supply assignments.</figcaption>
+            </figure>
+            <div class="course-carousel__content">
+              <span class="course-carousel__code">CIPS support</span>
+              <h3>Keep procurement assignments organised from brief to delivery.</h3>
+              <p class="course-carousel__hook">Start with the unit, supply context and assessment requirements that shape your work.</p>
+              <p>Support for CIPS learners progressing from Level 2 through Level 6 study units.</p>
+              <div class="course-carousel__levels"><span>Level 2-3</span><span>Level 4-5</span><span>Level 6</span></div>
+              <a class="button" href="{% url 'cips_assignment_support' %}">Explore CIPS support <i data-lucide="arrow-right" aria-hidden="true"></i></a>
+            </div>
+          </article>
+        </div>
+      </div>
+
+      <div class="course-carousel__footer">
+        <div class="course-carousel__selectors" role="group" aria-label="Choose a course">
+          <button class="course-carousel__selector is-active" type="button" data-course-carousel-select="0" aria-label="Show CIPD support" aria-current="true">CIPD</button>
+          <button class="course-carousel__selector" type="button" data-course-carousel-select="1" aria-label="Show CMI support" aria-current="false">CMI</button>
+          <button class="course-carousel__selector" type="button" data-course-carousel-select="2" aria-label="Show CIPS support" aria-current="false">CIPS</button>
+        </div>
+        <p class="sr-only" data-course-carousel-status aria-live="polite"></p>
+      </div>
+    </section>
+  </div>
+</section>
+
+<section class="section" data-home-reveal>
+  <div class="container">
+    <div class="section-heading">
+      <div>
+        <p class="eyebrow">A clear process</p>
+        <h2>From first question to completed order.</h2>
+      </div>
+      <p class="lead">No hidden stages. Your account gives you a record of the brief, updates and deliveries in one place.</p>
+    </div>
+    <div class="process-grid">
+      <div class="process-step">
+        <span class="step-number">01</span>
+        <h3>Share your brief</h3>
+        <p>Tell us your course, unit, deadline, word count and what you need help with.</p>
+      </div>
+      <div class="process-step">
+        <span class="step-number">02</span>
+        <h3>Review your quote</h3>
+        <p>See page count, price and timeline before you decide whether to proceed.</p>
+      </div>
+      <div class="process-step">
+        <span class="step-number">03</span>
+        <h3>Track the work</h3>
+        <p>Use your secure dashboard for messages, attached files, payments and progress.</p>
+      </div>
+      <div class="process-step">
+        <span class="step-number">04</span>
+        <h3>Receive and review</h3>
+        <p>Access your completed files, request a revision where applicable, and retain your order record.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section surface" data-home-reveal>
+  <div class="container review-layout">
+    <div class="rating-overview">
+      <p class="eyebrow">Learner feedback</p>
+      {% if review_count %}
+        <span class="rating-value">{{ average_rating|floatformat:1 }}</span>
+        <div class="stars" aria-label="{{ average_rating|floatformat:1 }} out of 5 stars">
+          <i data-lucide="star" aria-hidden="true"></i><i data-lucide="star" aria-hidden="true"></i><i data-lucide="star" aria-hidden="true"></i><i data-lucide="star" aria-hidden="true"></i><i data-lucide="star" aria-hidden="true"></i>
+        </div>
+        <p>From {{ review_count }} approved learner review{{ review_count|pluralize }} collected after completed orders.</p>
+      {% else %}
+        <span class="rating-value">--</span>
+        <p>Approved learner feedback will appear here after review.</p>
+      {% endif %}
+      <a class="text-link" href="{{ reviews_url|default:'/reviews/' }}">Read all reviews <i data-lucide="arrow-right" aria-hidden="true"></i></a>
+    </div>
+    <section class="review-carousel" data-review-carousel aria-label="Learner reviews">
+      {% if featured_reviews %}
+        {% for review in featured_reviews %}
+          <article class="review-slide {% if forloop.first %}active{% endif %}" aria-hidden="{% if forloop.first %}false{% else %}true{% endif %}">
+            <div class="review-author"><span class="avatar">{{ review.display_initials }}</span><div><strong>{{ review.display_name }}</strong></div></div>
+            <div class="stars" aria-label="{{ review.rating }} out of 5 stars">{% for _ in review.filled_star_range %}<i data-lucide="star" aria-hidden="true"></i>{% endfor %}{% for _ in review.empty_star_range %}<i class="stars__empty" data-lucide="star" aria-hidden="true"></i>{% endfor %}</div>
+            <h2 class="review-feedback-title">{{ review.feedback_title }}</h2>
+            <p class="review-quote">{{ review.body }}</p>
+            <p class="review-country"><i class="review-country__location" data-lucide="map-pin" aria-hidden="true"></i><span class="review-country__flag" aria-hidden="true">{{ review.country_flag }}</span><span class="review-country__name">{{ review.get_country_display }}</span><time class="review-country__date" datetime="{{ review.created_at|date:'c' }}">Posted {{ review.created_at|date:'j F Y' }}</time></p>
+          </article>
+        {% endfor %}
+      {% else %}
+        {% if review_count %}
+        <article class="review-slide active" aria-hidden="false">
+          <div class="stars" aria-label="5 out of 5 stars"><i data-lucide="star" aria-hidden="true"></i><i data-lucide="star" aria-hidden="true"></i><i data-lucide="star" aria-hidden="true"></i><i data-lucide="star" aria-hidden="true"></i><i data-lucide="star" aria-hidden="true"></i></div>
+          <p class="review-quote">&ldquo;The quote was clear and the portal made it easy to keep track of the files and messages for my Level 5 unit.&rdquo;</p>
+          <div class="review-author"><span class="avatar">LH</span><div><strong>Verified learner</strong><small>United Kingdom</small></div></div>
+        </article>
+        <article class="review-slide" aria-hidden="true">
+          <div class="stars" aria-label="5 out of 5 stars"><i data-lucide="star" aria-hidden="true"></i><i data-lucide="star" aria-hidden="true"></i><i data-lucide="star" aria-hidden="true"></i><i data-lucide="star" aria-hidden="true"></i><i data-lucide="star" aria-hidden="true"></i></div>
+          <p class="review-quote">&ldquo;I appreciated having the word count, pricing and deadline confirmed before I placed the order.&rdquo;</p>
+          <div class="review-author"><span class="avatar">AM</span><div><strong>Verified learner</strong><small>United Arab Emirates</small></div></div>
+        </article>
+        {% else %}
+          <article class="review-slide active" aria-hidden="false"><p class="review-quote">Approved learner feedback will appear here after completed orders are reviewed.</p></article>
+        {% endif %}
+      {% endif %}
+      <div class="carousel-controls">
+        <p class="carousel-position" data-carousel-position aria-live="polite"></p>
+        <button class="icon-button" type="button" data-carousel-prev aria-label="Previous review"><i data-lucide="arrow-left" aria-hidden="true"></i></button>
+        <button class="icon-button" type="button" data-carousel-next aria-label="Next review"><i data-lucide="arrow-right" aria-hidden="true"></i></button>
+      </div>
+    </section>
+  </div>
+</section>
+
+<section class="stat-band" data-home-reveal>
+  <div class="container stat-grid">
+    <div class="stat"><strong>275</strong><span>words per standard page</span></div>
+    <div class="stat"><strong>&pound;12 | &euro;14 | $16</strong><span>per 275-word page</span></div>
+    <div class="stat"><strong>Worldwide</strong><span>learner support</span></div>
+    <div class="stat"><strong>1</strong><span>secure dashboard for every order</span></div>
+  </div>
+</section>
+
+<section class="cta-band" data-home-reveal>
+  <div class="container cta-inner">
+    <div>
+      <h2>Know the scope and price before you begin.</h2>
+      <p>Send a short brief for a no-obligation quote or enter your order details when you are ready to continue.</p>
+    </div>
+    <div class="cta-actions">
+      <a class="button button-light" href="{{ quote_url|default:'/messages/quote/' }}">Request a quote <i data-lucide="message-square-text" aria-hidden="true"></i></a>
+      <a class="button button-secondary" href="{{ order_url|default:'/place-order/' }}">Place an order <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+    </div>
+  </div>
+</section>
+{% endblock %}

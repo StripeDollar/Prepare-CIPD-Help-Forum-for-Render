@@ -1,0 +1,11 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Complaints{% endblock %}
+{% block dashboard_heading %}Complaints{% endblock %}
+{% block dashboard_subheading %}Track service concerns and administrator responses in one place.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'communications:complaint_create' as create_url %}
+  <div class="dashboard-page-heading"><div><h2>My complaints</h2><p>Each concern is retained with its status and any recorded response.</p></div><div class="dashboard-page-heading__actions"><a class="btn btn--primary" href="{{ create_url }}"><i data-lucide="message-square-warning"></i>Raise a complaint</a></div></div>
+  <section class="dashboard-panel"><div class="table-wrap"><table class="dashboard-table"><thead><tr><th>Reference</th><th>Order</th><th>Subject</th><th>Status</th><th>Updated</th></tr></thead><tbody>{% for complaint in complaints %}{% if complaint.order %}{% url 'orders:detail' complaint.order.order_number as order_url %}{% endif %}<tr><td class="dashboard-table__title">{{ complaint.complaint_number }}</td><td>{% if complaint.order %}<a class="dashboard-table__title" href="{{ order_url|default:'#' }}">{{ complaint.order.order_number }}</a>{% else %}<span class="text-muted">General</span>{% endif %}</td><td>{{ complaint.subject }}</td><td><span class="status-badge status-badge--{% if complaint.status == 'resolved' or complaint.status == 'closed' %}completed{% elif complaint.status == 'in_review' %}review{% else %}pending{% endif %}">{{ complaint.get_status_display }}</span></td><td>{{ complaint.updated_at|date:'d M Y, H:i' }}</td></tr><tr class="complaint-response-row"><td colspan="5"><div class="complaint-response"><strong>Response</strong><span>{{ complaint.admin_response|default:'Awaiting an administrator response.'|linebreaksbr }}</span></div></td></tr>{% empty %}<tr><td colspan="5"><div class="empty-state"><div><span class="empty-state__icon"><i data-lucide="message-square-warning"></i></span><h3>No complaints recorded</h3><p>Raise a complaint here if you need a formal response about a service or order.</p><a class="btn btn--primary" href="{{ create_url }}">Raise a complaint</a></div></div></td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

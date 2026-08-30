@@ -1,0 +1,61 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Messages{% endblock %}
+{% block dashboard_heading %}Messages{% endblock %}
+{% block dashboard_subheading %}Keep order conversations and support updates in one secure place.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'communications:list' as messages_url %}
+  {% url 'communications:detail' conversation.pk as conversation_url %}
+  <section class="message-layout" aria-label="Messages">
+    <aside class="conversation-list" data-conversation-list>
+      <header class="conversation-list__header">
+        <h2>Messages</h2>
+        <form class="dashboard-search conversation-list__search" method="get" action="{{ messages_url|default:'' }}" role="search"><label class="visually-hidden" for="conversation-search">Search conversations</label><i data-lucide="search"></i><input id="conversation-search" name="q" value="{{ request.GET.q|default:'' }}" placeholder="Search messages"></form>
+      </header>
+      <div class="conversation-list__body">
+        {% for item in conversations %}
+          {% url 'communications:detail' item.pk as item_url %}
+          <a class="conversation{% if item.pk == conversation.pk %} is-active{% endif %}" data-conversation data-conversation-name="{{ item.subject|default:'Support conversation' }}" href="{{ item_url|default:'#' }}">
+            <span class="conversation__avatar">{{ item.created_by.first_name|default:'S'|slice:':1' }}{{ item.created_by.last_name|default:'T'|slice:':1' }}</span>
+            <span class="conversation__body"><span class="conversation__name">{{ item.subject|default:'Support conversation' }}</span><span class="conversation__snippet">{% if item.order %}Order {{ item.order.order_number }}{% else %}Open conversation{% endif %}</span></span>
+            <span>{% if item.last_message_at %}<span class="conversation__time">{{ item.last_message_at|date:'H:i' }}</span>{% endif %}</span>
+          </a>
+        {% empty %}
+          <div class="empty-state"><div><span class="empty-state__icon"><i data-lucide="messages-square"></i></span><h3>No conversations</h3><p>Start a support conversation to ask about an order, payment, or deadline.</p></div></div>
+        {% endfor %}
+      </div>
+    </aside>
+
+    <section class="message-thread">
+      <header class="message-thread__header">
+        <button class="icon-button message-thread__back" type="button" aria-label="Show conversations" data-message-back><i data-lucide="arrow-left"></i></button>
+        <span class="conversation__avatar">{{ conversation.created_by.first_name|default:'S'|slice:':1' }}{{ conversation.created_by.last_name|default:'T'|slice:':1' }}</span>
+        <span class="message-thread__person"><strong data-active-conversation-name>{{ conversation.subject|default:'Support conversation' }}</strong><span>Available for messages</span></span>
+        <span class="message-thread__actions"><button class="icon-button" type="button" aria-label="Search this conversation" title="Search conversation"><i data-lucide="search"></i></button><button class="icon-button" type="button" aria-label="Conversation details" title="Conversation details"><i data-lucide="info"></i></button></span>
+      </header>
+
+      <div class="message-thread__body" aria-live="polite">
+        {% if conversation.created_at %}<span class="message-date">{{ conversation.created_at|date:'d M Y' }}</span>{% else %}<span class="message-date">Today</span>{% endif %}
+        {% for message in messages %}
+          <div class="message-bubble{% if message.is_mine or message.sender == user %} message-bubble--sent{% endif %}">
+            <p>{{ message.body|linebreaksbr }}</p>
+            {% if message.attachment %}{% url 'communications:attachment' message.pk as attachment_url %}<a class="message-file" href="{{ attachment_url|default:'#' }}"><i data-lucide="paperclip"></i><span>{{ message.original_filename|default:'Attachment' }}</span></a>{% endif %}
+            <time>{{ message.created_at|date:'H:i' }}</time>
+          </div>
+        {% empty %}
+          <div class="empty-state"><div><span class="empty-state__icon"><i data-lucide="message-circle"></i></span><h3>Select a conversation</h3><p>Messages and attachments are displayed here once a conversation is open.</p></div></div>
+        {% endfor %}
+      </div>
+
+      <form class="message-thread__composer" method="post" action="{{ conversation_url|default:'' }}" enctype="multipart/form-data">
+        {% csrf_token %}
+        <label class="icon-button" for="message-file" aria-label="Attach a file" title="Attach a file"><i data-lucide="paperclip"></i></label>
+        <input class="visually-hidden" id="message-file" name="attachment" type="file">
+        <label class="visually-hidden" for="message-body">Message</label>
+        <textarea id="message-body" name="body" data-message-composer placeholder="Write a message" required></textarea>
+        <button class="btn btn--primary" type="submit" aria-label="Send message" title="Send message"><i data-lucide="send"></i><span class="hide-mobile">Send</span></button>
+      </form>
+    </section>
+  </section>
+{% endblock %}

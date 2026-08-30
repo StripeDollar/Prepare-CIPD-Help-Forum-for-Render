@@ -1,0 +1,1149 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+from django.contrib import messages
+from django.core.exceptions import PermissionDenied
+from django.http import FileResponse, Http404
+from django.db import transaction
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.views.decorators.http import require_http_methods, require_POST
+
+from accounts.models import UserRole
+from accounts.permissions import role_required
+from audit.services import log_event
+from catalog.models import CourseLevel, CourseUnit
+
+from .forms import (
+    AdminOrderEditForm,
+    AdminOrderForm,
+    ClientAttachmentForm,
+    ClientOrderEditForm,
+    ExternalPaymentConfirmationForm,
+    OrderCancellationForm,
+    OrderAssignmentForm,
+    OrderForm,
+    OrderSearchForm,
+    OrderStatusForm,
+    OrderUploadForm,
+    PricingConfigurationForm,
+    RevisionProcessForm,
+    RevisionRequestForm,
+)
+from .models import (
+    PUBLIC_ORDER_UPLOAD_SESSION_KEY,
+    Order,
+    OrderAttachment,
+    OrderSubmission,
+    PricingConfiguration,
+    PublicOrderUpload,
+    PublicOrderUploadBatch,
+    PublicOrderUploadUnavailable,
+    RevisionRequest,
+    format_currency,
+)
+
+
+# Only formats that browsers render safely and natively are served inline.
+# Office documents and archives deliberately use the download response instead.
+ATTACHMENT_PREVIEW_CONTENT_TYPES = {
+    ".pdf": "application/pdf",
+    ".txt": "text/plain; charset=utf-8",
+    ".csv": "text/csv; charset=utf-8",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".gif": "image/gif",
+    ".webp": "image/webp",
+    ".bmp": "image/bmp",
+}
+
+ATTACHMENT_FILE_TYPE_LABELS = {
+    ".pdf": "PDF document",
+    ".doc": "Word document",
+    ".docx": "Word document",
+    ".xls": "Excel spreadsheet",
+    ".xlsx": "Excel spreadsheet",
+    ".ods": "OpenDocument spreadsheet",
+    ".ppt": "PowerPoint presentation",
+    ".pptx": "PowerPoint presentation",
+    ".odp": "OpenDocument presentation",
+    ".odt": "OpenDocument text document",
+    ".txt": "Text document",
+    ".csv": "CSV file",
+    ".rtf": "Rich text document",
+    ".png": "PNG image",
+    ".jpg": "JPEG image",
+    ".jpeg": "JPEG image",
+    ".gif": "GIF image",
+    ".webp": "WebP image",
+    ".bmp": "Bitmap image",
+    ".tif": "TIFF image",
+    ".tiff": "TIFF image",
+    ".zip": "ZIP archive",
+}
+
+DELIVERABLE_ATTACHMENT_KINDS = frozenset(
+    {
+        OrderAttachment.AttachmentKind.COMPLETED_WORK,
+        OrderAttachment.AttachmentKind.REVISION,
+    }
+)
+
+
+def _latest_non_draft_submission(order):
+    """Return the most recent deliverable batch, with a stable tie-breaker."""
+
+    return (
+        order.submissions.exclude(kind=OrderSubmission.SubmissionKind.DRAFT)
+        .order_by("-submitted_at", "-pk")
+        .first()
+    )
+
+
+def _allowed_writer_submission_attachment_kinds(order):
+    """Return work types the assigned writer may submit in the current state.
+
+    A later batch never overwrites an earlier one.  Once a delivery is awaiting
+    review or has already been delivered, a writer may submit a correction only
+    in the same completed/revised category as the latest delivery batch.
+    """
+
+    draft = OrderAttachment.AttachmentKind.DRAFT
+    completed = OrderAttachment.AttachmentKind.COMPLETED_WORK
+    revision = OrderAttachment.AttachmentKind.REVISION
+
+    if order.status == Order.Status.ASSIGNED:
+        return frozenset({draft})
+    if order.status == Order.Status.IN_PROGRESS:
+        return frozenset({draft, completed})
+    if order.status == Order.Status.REVISION:
+        return frozenset({draft, revision})
+    if order.status not in {Order.Status.AWAITING_REVIEW, Order.Status.COMPLETED}:
+        return frozenset()
+
+    latest = _latest_non_draft_submission(order)
+    if latest is None:
+        return frozenset()
+    if latest.kind == OrderSubmission.SubmissionKind.COMPLETED:
+        return frozenset({completed})
+    if latest.kind == OrderSubmission.SubmissionKind.REVISED:
+        return frozenset({revision})
+    return frozenset()
+
+
+def _writer_can_submit_work(user, order):
+    """Whether this user can add a new work batch without changing history."""
+
+    return bool(
+        user.role == UserRole.WRITER
+        and order.assigned_writer_id == user.pk
+        and _allowed_writer_submission_attachment_kinds(order)
+    )
+
+
+def _attachment_filename(attachment):
+    return attachment.original_filename or Path(attachment.file.name).name or "attachment"
+
+
+def _attachment_extension(attachment):
+    return Path(_attachment_filename(attachment)).suffix.lower()
+
+
+def _attachment_preview_content_type(attachment):
+    return ATTACHMENT_PREVIEW_CONTENT_TYPES.get(_attachment_extension(attachment))
+
+
+def _attachment_file_type_label(attachment):
+    extension = _attachment_extension(attachment)
+    label = ATTACHMENT_FILE_TYPE_LABELS.get(extension, "File")
+    return f"{label} ({extension.upper()})" if extension else label
+
+
+def _attachment_is_delivered_to_client(attachment):
+    """Return whether this writer file has reached the client workspace."""
+
+    return bool(
+        attachment.kind in DELIVERABLE_ATTACHMENT_KINDS
+        and attachment.submission_id
+        and attachment.submission.delivered_at
+    )
+
+
+def _can_access_order(user, order):
+    return bool(
+        user.is_administrator
+        or order.client_id == user.pk
+        or order.assigned_writer_id == user.pk
+        or (
+            user.role == UserRole.WRITER
+            and order.status == Order.Status.AVAILABLE
+            and order.payment_status == Order.PaymentStatus.PAID
+            and order.writer_rate_per_page is not None
+            and order.writer_rate_per_page > 0
+            and user.is_writer_approved
+        )
+    )
+
+
+def _get_accessible_order(request, order_number):
+    order = get_object_or_404(
+        Order.objects.select_related("client", "assigned_writer", "course_level", "unit").prefetch_related(
+            "attachments__submission", "payments", "submissions", "revision_requests"
+        ),
+        order_number=order_number,
+    )
+    if not _can_access_order(request.user, order):
+        raise PermissionDenied("You cannot access this order.")
+    return order
+
+
+def _can_access_attachment(user, order, attachment):
+    """Use the same delivery controls for previews and downloaded files."""
+
+    if user.is_administrator:
+        return True
+    if user.role == UserRole.CLIENT:
+        return bool(
+            attachment.uploaded_by_id == user.pk
+            or _attachment_is_delivered_to_client(attachment)
+        )
+    return bool(user.role == UserRole.WRITER and order.assigned_writer_id == user.pk)
+
+
+def _get_accessible_attachment(request, order_number, attachment_id):
+    order = _get_accessible_order(request, order_number)
+    attachment = get_object_or_404(OrderAttachment, pk=attachment_id, order=order)
+    if not _can_access_attachment(request.user, order, attachment):
+        raise PermissionDenied("This file is not available to your account.")
+    return order, attachment
+
+
+def _attachment_file_response(attachment, *, as_attachment, content_type=None):
+    """Return a private file response without trusting an uploaded MIME type."""
+
+    try:
+        file_handle = attachment.file.open("rb")
+    except (FileNotFoundError, OSError) as exc:
+        raise Http404("The attachment file is no longer available.") from exc
+
+    response_kwargs = {
+        "as_attachment": as_attachment,
+        "filename": _attachment_filename(attachment),
+    }
+    if content_type:
+        response_kwargs["content_type"] = content_type
+    response = FileResponse(file_handle, **response_kwargs)
+    response["X-Content-Type-Options"] = "nosniff"
+    response["Cache-Control"] = "private, no-store"
+    return response
+
+
+def _has_processing_payment(order):
+    return order.payments.filter(status="processing").exists()
+
+
+def _can_confirm_external_payment(order):
+    """Whether an administrator may safely reconcile this unpaid brief."""
+
+    return bool(
+        order.status == Order.Status.DRAFT
+        and order.payment_status == Order.PaymentStatus.PENDING
+        and not order.assigned_writer_id
+        and not order.payments.exists()
+    )
+
+
+def _client_can_edit_order(order, *, has_processing_payment=None):
+    if has_processing_payment is None:
+        has_processing_payment = _has_processing_payment(order)
+    return bool(
+        order.status in {Order.Status.DRAFT, Order.Status.PAYMENT_PENDING}
+        and order.payment_status == Order.PaymentStatus.PENDING
+        and not has_processing_payment
+    )
+
+
+def _client_can_cancel_order(order, *, has_processing_payment=None):
+    if has_processing_payment is None:
+        has_processing_payment = _has_processing_payment(order)
+    return bool(
+        order.status in {Order.Status.DRAFT, Order.Status.PAYMENT_PENDING, Order.Status.AVAILABLE}
+        and order.assigned_writer_id is None
+        and not has_processing_payment
+    )
+
+
+@role_required(UserRole.CLIENT, UserRole.WRITER)
+def order_list(request):
+    if request.user.is_administrator:
+        orders = Order.objects.all()
+    elif request.user.role == UserRole.CLIENT:
+        orders = Order.objects.for_client(request.user)
+    else:
+        assigned_orders = Order.objects.filter(assigned_writer=request.user)
+        available_orders = Order.objects.available_to_writers() if request.user.is_writer_approved else Order.objects.none()
+        orders = assigned_orders | available_orders
+    form = OrderSearchForm(request.GET or None)
+    if form.is_valid():
+        if form.cleaned_data["order_number"]:
+            orders = orders.filter(order_number__iexact=form.cleaned_data["order_number"])
+        if form.cleaned_data["status"]:
+            orders = orders.filter(status=form.cleaned_data["status"])
+        if form.cleaned_data["course_type"]:
+            orders = orders.filter(course_level__provider=form.cleaned_data["course_type"])
+        if form.cleaned_data["payment"]:
+            orders = orders.filter(payment_status=form.cleaned_data["payment"])
+            if request.user.role == UserRole.CLIENT and form.cleaned_data["payment"] == Order.PaymentStatus.PENDING:
+                orders = orders.filter(status__in=[Order.Status.DRAFT, Order.Status.PAYMENT_PENDING])
+    return render(
+        request,
+        "dashboard/orders.html",
+        {"orders": orders.select_related("client", "assigned_writer", "course_level", "unit"), "search_form": form, "order_statuses": Order.Status.choices},
+    )
+
+
+@role_required(UserRole.CLIENT)
+@require_http_methods(["GET", "POST"])
+def order_create(request):
+    if request.user.is_administrator:
+        return redirect("orders:admin_create")
+    draft = request.session.get("pending_order_draft", {})
+    initial = {
+        key: draft[key]
+        for key in ("assignment_title", "assignment_description", "word_count", "deadline", "referencing_style", "priority")
+        if draft.get(key)
+    }
+    course_level = None
+    draft_level = draft.get("course_level", "")
+    if str(draft_level).isdigit():
+        course_level = CourseLevel.objects.filter(pk=draft_level, is_active=True).first()
+    if course_level is None:
+        # Keep drafts made before the level-ID picker deployable.
+        provider = draft.get("course_type")
+        level_match = __import__("re").search(r"(\d+)$", str(draft_level))
+        if provider and level_match:
+            course_level = CourseLevel.objects.filter(
+                provider=provider,
+                level=int(level_match.group(1)),
+                is_active=True,
+            ).first()
+    if course_level:
+        initial["course_level"] = course_level.pk
+        unit = None
+        draft_unit = draft.get("unit", "")
+        if str(draft_unit).isdigit():
+            unit = CourseUnit.objects.filter(pk=draft_unit, course_level=course_level, is_active=True).first()
+        if unit is None and draft.get("unit_code"):
+            unit = CourseUnit.objects.filter(
+                course_level=course_level,
+                code__iexact=draft.get("unit_code", ""),
+                is_active=True,
+            ).first()
+        if unit:
+            initial["unit"] = unit.pk
+        else:
+            initial["manual_unit_code"] = draft.get("manual_unit_code") or draft.get("unit_code", "")
+            initial["manual_unit_name"] = draft.get("manual_unit_name") or draft.get("unit_name", "")
+    upload_batch_token = request.session.get(PUBLIC_ORDER_UPLOAD_SESSION_KEY)
+    staged_upload_count = 0
+    if draft and upload_batch_token:
+        staged_upload_count = PublicOrderUpload.objects.filter(
+            batch__token=upload_batch_token,
+            batch__expires_at__gt=timezone.now(),
+        ).count()
+
+    form = OrderForm(request.POST or None, request.FILES or None, client=request.user, initial=initial)
+    if request.method == "POST" and form.is_valid():
+        try:
+            with transaction.atomic():
+                order = form.save()
+                if draft and upload_batch_token:
+                    PublicOrderUploadBatch.attach_to_order(
+                        token=upload_batch_token,
+                        order=order,
+                        uploaded_by=request.user,
+                    )
+        except PublicOrderUploadUnavailable as error:
+            form.add_error(None, str(error))
+        else:
+            request.session.pop("pending_order_draft", None)
+            request.session.pop(PUBLIC_ORDER_UPLOAD_SESSION_KEY, None)
+            request.session.modified = True
+            log_event(request, "order.created", order, {"order_number": order.order_number})
+            messages.success(request, f"Order {order.order_number} was created. Review the quote before payment.")
+            return redirect("orders:detail", order_number=order.order_number)
+    if request.method == "GET" and draft:
+        if staged_upload_count:
+            file_label = "file" if staged_upload_count == 1 else "files"
+            messages.info(
+                request,
+                f"Your saved brief and {staged_upload_count} supporting {file_label} have been added. Confirm the course and unit before submitting.",
+            )
+        else:
+            messages.info(request, "Your saved brief has been added where possible. Confirm the course and unit before submitting.")
+    return render(
+        request,
+        "dashboard/order_form.html",
+        {"form": form, "pricing": form.pricing, "staged_upload_count": staged_upload_count},
+    )
+
+
+@role_required(UserRole.ADMIN)
+@require_http_methods(["GET", "POST"])
+def admin_order_create(request):
+    """Create a client-owned order and optionally confirm a manual payment."""
+    form = AdminOrderForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        order = form.save()
+        if order.payment_status == Order.PaymentStatus.PAID:
+            # A manual record keeps back-office orders visible in finance reports
+            # and gives the selected client the same receipt/invoice trail.
+            from payments.models import Payment
+
+            payment = Payment.objects.create(
+                order=order,
+                client=order.client,
+                provider=Payment.Provider.MANUAL,
+                amount=order.total_price,
+                currency=order.currency,
+            )
+            payment.mark_succeeded(f"manual-{order.pk}-{payment.pk}", {"source": "admin_order_create"})
+            order.refresh_from_db()
+        log_event(
+            request,
+            "order.admin_created",
+            order,
+            {"client_id": order.client_id, "available": order.status == Order.Status.AVAILABLE},
+        )
+        messages.success(request, f"Order {order.order_number} was created for {order.client.full_name or order.client.email}.")
+        return redirect("orders:detail", order_number=order.order_number)
+    return render(request, "orders/admin_order_form.html", {"form": form, "pricing": form.pricing, "mode": "create"})
+
+
+@role_required(UserRole.ADMIN)
+@require_http_methods(["GET", "POST"])
+def admin_order_edit(request, order_number):
+    order = get_object_or_404(Order, order_number=order_number)
+    form = AdminOrderEditForm(request.POST or None, instance=order)
+    if request.method == "POST" and form.is_valid():
+        order = form.save()
+        log_event(request, "order.edited", order, {"order_number": order.order_number})
+        messages.success(request, "Order details updated.")
+        return redirect("orders:detail", order_number=order.order_number)
+    return render(request, "orders/admin_order_form.html", {"form": form, "order": order, "mode": "edit"})
+
+
+@role_required(UserRole.CLIENT)
+@require_http_methods(["GET", "POST"])
+def client_order_edit(request, order_number):
+    """Let a client correct an unpaid brief before a provider checkout starts."""
+
+    if request.user.role != UserRole.CLIENT:
+        raise PermissionDenied("Only the client who owns an order can edit its brief.")
+
+    order = get_object_or_404(Order.objects.for_client(request.user), order_number=order_number)
+    if request.method == "POST":
+        updated = False
+        with transaction.atomic():
+            order = get_object_or_404(Order.objects.select_for_update().for_client(request.user), pk=order.pk)
+            if not _client_can_edit_order(order):
+                raise PermissionDenied("Only unpaid orders without an active checkout can be edited.")
+            form = ClientOrderEditForm(request.POST, request.FILES, instance=order, client=request.user)
+            if form.is_valid():
+                order = form.save()
+                updated = True
+        if updated:
+            log_event(request, "order.client_edited", order, {"order_number": order.order_number})
+            messages.success(request, "Your unpaid order brief has been updated. Review the revised total before payment.")
+            return redirect("orders:detail", order_number=order.order_number)
+    else:
+        if not _client_can_edit_order(order):
+            raise PermissionDenied("Only unpaid orders without an active checkout can be edited.")
+        form = ClientOrderEditForm(instance=order, client=request.user)
+    return render(request, "orders/client_order_form.html", {"form": form, "order": order})
+
+
+def _render_order_detail(request, order, *, external_payment_confirmation_form=None):
+    """Render a detail page for a loaded, access-checked order."""
+
+    attachments = list(order.attachments.all())
+    has_processing_payment = _has_processing_payment(order)
+    has_payment_record = bool(order.payments.all())
+    is_order_client = request.user.role == UserRole.CLIENT and order.client_id == request.user.pk
+    writer_can_submit_work = _writer_can_submit_work(request.user, order)
+    writer_has_prior_submission = bool(
+        request.user.role == UserRole.WRITER
+        and order.assigned_writer_id == request.user.pk
+        and order.submissions.exists()
+    )
+    # Keep the page list and the preview/download endpoints on exactly the
+    # same visibility policy.  A delivered file remains accessible even if
+    # the parent order later enters another revision.
+    visible_attachments = [
+        attachment for attachment in attachments if _can_access_attachment(request.user, order, attachment)
+    ]
+    for attachment in visible_attachments:
+        # These presentation fields are derived from the trusted filename,
+        # never the MIME type provided by the uploader.
+        attachment.is_previewable = _attachment_preview_content_type(attachment) is not None
+        attachment.file_type_label = _attachment_file_type_label(attachment)
+    order_events = [
+        {"title": "Order created", "description": "The client submitted the assignment brief.", "created_at": order.created_at, "is_complete": True},
+        {
+            "title": "Payment",
+            "description": "Payment confirmed." if order.payment_status == Order.PaymentStatus.PAID else "Payment is pending.",
+            "created_at": next((payment.paid_at for payment in order.payments.all() if payment.paid_at), None),
+            "is_complete": order.payment_status == Order.PaymentStatus.PAID,
+            "is_current": order.payment_status == Order.PaymentStatus.PENDING,
+        },
+        {
+            "title": "Writer allocation",
+            "description": "A writer is assigned." if order.assigned_writer_id else "Awaiting writer allocation.",
+            "created_at": order.assigned_at,
+            "is_complete": bool(order.assigned_writer_id),
+            "is_current": order.status in {Order.Status.AVAILABLE, Order.Status.ASSIGNED},
+        },
+        {
+            "title": "Delivery",
+            "description": "Completed work is available." if order.status == Order.Status.COMPLETED else "Work is in progress.",
+            "created_at": order.completed_at,
+            "is_complete": order.status == Order.Status.COMPLETED,
+            "is_current": order.status in {Order.Status.IN_PROGRESS, Order.Status.AWAITING_REVIEW, Order.Status.REVISION},
+        },
+    ]
+    return render(
+        request,
+        "dashboard/order_detail.html",
+        {
+            "order": order,
+            "order_events": order_events,
+            "visible_attachments": visible_attachments,
+            "writer_can_submit_work": writer_can_submit_work,
+            "writer_has_prior_submission": writer_has_prior_submission,
+            "has_processing_payment": has_processing_payment,
+            "client_can_edit_order": is_order_client and _client_can_edit_order(order, has_processing_payment=has_processing_payment),
+            "client_can_cancel_order": is_order_client and _client_can_cancel_order(order, has_processing_payment=has_processing_payment),
+            "client_can_delete_order": bool(
+                is_order_client
+                and order.status in {Order.Status.DRAFT, Order.Status.PAYMENT_PENDING}
+                and order.payment_status == Order.PaymentStatus.PENDING
+                and not has_payment_record
+            ),
+            "can_confirm_external_payment": bool(
+                request.user.is_administrator and _can_confirm_external_payment(order)
+            ),
+            "external_payment_confirmation_form": (
+                external_payment_confirmation_form
+                if request.user.is_administrator and _can_confirm_external_payment(order)
+                else None
+            ),
+        },
+    )
+
+
+@role_required(UserRole.CLIENT, UserRole.WRITER)
+def order_detail(request, order_number):
+    order = _get_accessible_order(request, order_number)
+    form = ExternalPaymentConfirmationForm(order=order) if _can_confirm_external_payment(order) else None
+    return _render_order_detail(request, order, external_payment_confirmation_form=form)
+
+
+@role_required(UserRole.ADMIN)
+@require_POST
+def confirm_external_payment(request, order_number):
+    """Record an administrator-verified external payment for a draft order."""
+
+    order = get_object_or_404(
+        Order.objects.select_related("client", "assigned_writer", "course_level", "unit").prefetch_related(
+            "attachments", "payments", "submissions", "revision_requests"
+        ),
+        order_number=order_number,
+    )
+    form = ExternalPaymentConfirmationForm(request.POST, order=order)
+    if not form.is_valid():
+        return _render_order_detail(request, order, external_payment_confirmation_form=form)
+
+    from payments.models import Payment
+
+    try:
+        # Keep the financial state change and its audit trail in one outer
+        # transaction. Payment.confirm_external_payment takes the order row
+        # lock and performs its own nested atomic work.
+        with transaction.atomic():
+            payment = Payment.confirm_external_payment(
+                order_id=order.pk,
+                actor=request.user,
+                provider_reference=form.cleaned_data["external_payment_reference"],
+                confirmation_note=form.cleaned_data["confirmation_note"],
+                currency=form.cleaned_data["currency"],
+            )
+            log_event(
+                request,
+                "order.external_payment_confirmed",
+                payment.order,
+                {
+                    "payment_id": payment.pk,
+                    "amount": str(payment.amount),
+                    "provider": payment.provider,
+                    "currency": payment.currency,
+                },
+            )
+    except ValueError as exc:
+        form.add_error(None, str(exc))
+        messages.error(request, str(exc))
+        order.refresh_from_db()
+        return _render_order_detail(request, order, external_payment_confirmation_form=form)
+
+    from payments.notifications import send_payment_confirmation_once
+
+    send_payment_confirmation_once(payment)
+    messages.success(request, "External payment confirmed. The order is now paid and available.")
+    return redirect("orders:detail", order_number=payment.order.order_number)
+
+
+@role_required(UserRole.ADMIN)
+@require_http_methods(["GET", "POST"])
+def assign_order(request, order_number):
+    order = get_object_or_404(Order, order_number=order_number)
+    form = OrderAssignmentForm(request.POST or None, instance=order)
+    if request.method == "POST" and form.is_valid():
+        order = form.save()
+        log_event(request, "order.assigned", order, {"writer_id": order.assigned_writer_id})
+        messages.success(request, "Writer assigned.")
+        return redirect("orders:detail", order_number=order.order_number)
+    return render(request, "orders/order_assign.html", {"form": form, "order": order})
+
+
+@role_required(UserRole.WRITER)
+@require_POST
+def take_order(request, order_number):
+    if not request.user.is_writer_approved or not request.user.is_email_verified:
+        raise PermissionDenied("Writer approval and email verification are required before taking orders.")
+    order = get_object_or_404(Order, order_number=order_number)
+    try:
+        order.take_by(request.user)
+    except ValueError as exc:
+        messages.error(request, str(exc))
+    else:
+        log_event(request, "order.taken", order, {"writer_id": request.user.pk})
+        messages.success(request, "Order accepted.")
+    return redirect("orders:detail", order_number=order.order_number)
+
+
+@role_required(UserRole.WRITER)
+@require_POST
+def decline_order(request, order_number):
+    order = _get_accessible_order(request, order_number)
+    if order.assigned_writer_id != request.user.pk or order.status != Order.Status.ASSIGNED:
+        raise PermissionDenied("Only the assigned writer may decline this order before work begins.")
+    order.assigned_writer = None
+    order.assigned_at = None
+    order.status = Order.Status.AVAILABLE
+    order.save(update_fields=["assigned_writer", "assigned_at", "status", "updated_at"])
+    log_event(request, "order.declined", order, {"writer_id": request.user.pk})
+    messages.success(request, "Order declined and returned to the available queue.")
+    return redirect("orders:list")
+
+
+@role_required(UserRole.WRITER)
+@require_POST
+def accept_assignment(request, order_number):
+    """Explicitly accept an admin-assigned order and begin work."""
+
+    with transaction.atomic():
+        order = get_object_or_404(Order.objects.select_for_update(), order_number=order_number)
+        if order.assigned_writer_id != request.user.pk or order.status != Order.Status.ASSIGNED:
+            raise PermissionDenied("Only your assigned, unstarted order can be accepted.")
+        order.status = Order.Status.IN_PROGRESS
+        if request.user.profile.submission_workflow in Order.DeliveryWorkflow.values:
+            order.delivery_workflow = request.user.profile.submission_workflow
+        order.save(update_fields=["status", "delivery_workflow", "updated_at"])
+    log_event(request, "order.assignment_accepted", order, {"writer_id": request.user.pk})
+    messages.success(request, "Order accepted and moved to in progress.")
+    return redirect("orders:detail", order_number=order.order_number)
+
+
+@role_required(UserRole.WRITER)
+@require_POST
+def take_revision(request, order_number):
+    """Record that the assigned writer has taken ownership of an open revision."""
+
+    with transaction.atomic():
+        order = get_object_or_404(Order.objects.select_for_update(), order_number=order_number)
+        if order.assigned_writer_id != request.user.pk or order.status != Order.Status.REVISION:
+            raise PermissionDenied("Only the assigned writer can take this revision.")
+        revision = (
+            RevisionRequest.objects.select_for_update()
+            .filter(order=order, status__in=[RevisionRequest.Status.OPEN, RevisionRequest.Status.IN_PROGRESS])
+            .order_by("created_at")
+            .first()
+        )
+        if revision is None:
+            messages.info(request, "This revision is already in progress or resolved.")
+            return redirect("orders:detail", order_number=order.order_number)
+        if revision.status == RevisionRequest.Status.OPEN:
+            revision.status = RevisionRequest.Status.IN_PROGRESS
+            revision.save(update_fields=["status"])
+    log_event(request, "order.revision_taken", order, {"revision_id": revision.pk})
+    messages.success(request, "Revision accepted. Upload the revised work when it is ready.")
+    return redirect("orders:detail", order_number=order.order_number)
+
+
+@role_required(UserRole.CLIENT, UserRole.WRITER)
+@require_http_methods(["GET", "POST"])
+def update_order_status(request, order_number):
+    order = _get_accessible_order(request, order_number)
+    form = OrderStatusForm(request.POST or None, order=order, actor=request.user)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        log_event(request, "order.status_changed", order, {"status": order.status})
+        messages.success(request, "Order status updated.")
+        return redirect("orders:detail", order_number=order.order_number)
+    return render(request, "orders/order_status_form.html", {"form": form, "order": order})
+
+
+@role_required(UserRole.ADMIN)
+@require_POST
+def approve_submission(request, order_number):
+    """Approve the latest writer delivery and expose it to the client."""
+    order = get_object_or_404(
+        Order.objects.prefetch_related("submissions", "attachments"),
+        order_number=order_number,
+    )
+    if order.status != Order.Status.AWAITING_REVIEW:
+        messages.error(request, "This order is not awaiting administrator review.")
+        return redirect("orders:detail", order_number=order.order_number)
+    submission = _latest_non_draft_submission(order)
+    deliverable_exists = submission and submission.attachments.filter(
+        kind__in=[OrderAttachment.AttachmentKind.COMPLETED_WORK, OrderAttachment.AttachmentKind.REVISION]
+    ).exists()
+    if not submission or not deliverable_exists:
+        messages.error(request, "A completed writer submission and deliverable file are required before approval.")
+        return redirect("orders:detail", order_number=order.order_number)
+    now = timezone.now()
+    submission.delivered_at = now
+    submission.reviewed_at = now
+    submission.reviewed_by = request.user
+    submission.save(update_fields=["delivered_at", "reviewed_at", "reviewed_by"])
+    order.status = Order.Status.COMPLETED
+    order.completed_at = now
+    order.save(update_fields=["status", "completed_at", "updated_at"])
+    from payments.models import WriterPayout
+
+    WriterPayout.ensure_for_order(order)
+    if submission.kind == OrderSubmission.SubmissionKind.REVISED:
+        order.revision_requests.exclude(
+            status__in=[RevisionRequest.Status.RESOLVED, RevisionRequest.Status.DECLINED]
+        ).update(
+            status=RevisionRequest.Status.RESOLVED,
+            resolution_note="Revised work approved and delivered.",
+            resolved_by=request.user,
+            resolved_at=now,
+        )
+    log_event(request, "order.submission_approved", order, {"submission_id": submission.pk})
+    messages.success(request, "Submission approved and delivered to the client workspace.")
+    return redirect("orders:detail", order_number=order.order_number)
+
+
+@role_required(UserRole.ADMIN)
+@require_http_methods(["GET", "POST"])
+def process_revision(request, order_number):
+    order = get_object_or_404(Order.objects.prefetch_related("revision_requests", "attachments"), order_number=order_number)
+    open_revisions = order.revision_requests.exclude(
+        status__in=[RevisionRequest.Status.RESOLVED, RevisionRequest.Status.DECLINED]
+    )
+    if not open_revisions.exists():
+        messages.info(request, "There are no active revision requests for this order.")
+        return redirect("orders:detail", order_number=order.order_number)
+    form = RevisionProcessForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        action = form.cleaned_data["action"]
+        note = form.cleaned_data["note"]
+        now = timezone.now()
+        if action == "in_progress":
+            if not order.assigned_writer_id:
+                form.add_error(None, "Assign a writer before sending a revision for work.")
+            else:
+                open_revisions.update(status=RevisionRequest.Status.IN_PROGRESS, resolution_note=note)
+                order.status = Order.Status.REVISION
+                order.save(update_fields=["status", "updated_at"])
+                log_event(request, "order.revision_started", order, {"note": note})
+                messages.success(request, "Revision request sent to the assigned writer.")
+                return redirect("orders:detail", order_number=order.order_number)
+        elif action == "deliver":
+            revision_submission = (
+                order.submissions.filter(
+                    kind=OrderSubmission.SubmissionKind.REVISED,
+                    attachments__kind=OrderAttachment.AttachmentKind.REVISION,
+                )
+                .order_by("-submitted_at", "-pk")
+                .first()
+            )
+            if revision_submission is None:
+                form.add_error(None, "Upload a revised work file before delivering the revision.")
+            else:
+                revision_submission.delivered_at = now
+                revision_submission.reviewed_at = now
+                revision_submission.reviewed_by = request.user
+                revision_submission.save(update_fields=["delivered_at", "reviewed_at", "reviewed_by"])
+                open_revisions.update(
+                    status=RevisionRequest.Status.RESOLVED,
+                    resolution_note=note,
+                    resolved_by=request.user,
+                    resolved_at=now,
+                )
+                order.status = Order.Status.COMPLETED
+                order.completed_at = now
+                order.save(update_fields=["status", "completed_at", "updated_at"])
+                from payments.models import WriterPayout
+
+                WriterPayout.ensure_for_order(order)
+                log_event(request, "order.revision_delivered", order, {"note": note})
+                messages.success(request, "Revised work approved and delivered to the client.")
+                return redirect("orders:detail", order_number=order.order_number)
+        else:
+            open_revisions.update(
+                status=RevisionRequest.Status.DECLINED,
+                resolution_note=note,
+                resolved_by=request.user,
+                resolved_at=now,
+            )
+            order.status = Order.Status.COMPLETED
+            order.save(update_fields=["status", "updated_at"])
+            from payments.models import WriterPayout
+
+            WriterPayout.ensure_for_order(order)
+            log_event(request, "order.revision_declined", order, {"note": note})
+            messages.success(request, "Revision request declined; the original delivery remains available.")
+            return redirect("orders:detail", order_number=order.order_number)
+    return render(
+        request,
+        "orders/revision_process.html",
+        {"form": form, "order": order, "revision_requests": open_revisions},
+    )
+
+
+@role_required(UserRole.ADMIN)
+@require_http_methods(["GET", "POST"])
+def cancel_order(request, order_number):
+    order = get_object_or_404(Order, order_number=order_number)
+    if order.status == Order.Status.COMPLETED:
+        messages.error(request, "Completed orders cannot be cancelled. Process a refund separately if required.")
+        return redirect("orders:detail", order_number=order.order_number)
+    if order.status == Order.Status.CANCELLED:
+        messages.info(request, "This order is already cancelled.")
+        return redirect("orders:detail", order_number=order.order_number)
+    form = OrderCancellationForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        order.status = Order.Status.CANCELLED
+        order.cancellation_reason = form.cleaned_data["reason"]
+        order.cancelled_at = timezone.now()
+        order.save(update_fields=["status", "cancellation_reason", "cancelled_at", "updated_at"])
+        log_event(request, "order.cancelled", order, {"reason": order.cancellation_reason})
+        messages.success(request, "Order cancelled. Use the payments area to record any applicable refund.")
+        return redirect("orders:detail", order_number=order.order_number)
+    return render(request, "orders/order_cancel.html", {"form": form, "order": order})
+
+
+@role_required(UserRole.CLIENT)
+@require_http_methods(["GET", "POST"])
+def client_cancel_order(request, order_number):
+    """Record a client cancellation before a writer has begun work.
+
+    A client cannot cancel active work from the browser because that can affect
+    a writer and may require a provider-confirmed refund.  Those requests stay
+    with the administrator workflow instead.
+    """
+
+    if request.user.role != UserRole.CLIENT:
+        raise PermissionDenied("Only the client who owns an order can cancel it.")
+
+    order = get_object_or_404(Order.objects.for_client(request.user), order_number=order_number)
+    if not _client_can_cancel_order(order):
+        raise PermissionDenied("This order is already active. Contact support to request a cancellation.")
+
+    form = OrderCancellationForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        with transaction.atomic():
+            order = Order.objects.select_for_update().get(pk=order.pk)
+            if not _client_can_cancel_order(order):
+                raise PermissionDenied("This order can no longer be cancelled from your account.")
+            order.status = Order.Status.CANCELLED
+            order.cancellation_reason = form.cleaned_data["reason"]
+            order.cancelled_at = timezone.now()
+            order.save(update_fields=["status", "cancellation_reason", "cancelled_at", "updated_at"])
+        log_event(request, "order.client_cancelled", order, {"order_number": order.order_number})
+        messages.success(
+            request,
+            "Order cancellation recorded. If payment was completed, an administrator will review any eligible refund separately.",
+        )
+        return redirect("orders:detail", order_number=order.order_number)
+    return render(request, "orders/client_order_cancel.html", {"form": form, "order": order})
+
+
+@role_required(UserRole.WRITER)
+@require_http_methods(["GET", "POST"])
+def upload_submission(request, order_number):
+    order = _get_accessible_order(request, order_number)
+    allowed_kinds = _allowed_writer_submission_attachment_kinds(order)
+    if order.assigned_writer_id != request.user.pk:
+        raise PermissionDenied("Only the assigned writer can submit work.")
+    if not allowed_kinds:
+        raise PermissionDenied("Work can only be uploaded for an assigned order that is still open for submission.")
+    is_resubmission = order.submissions.exists()
+    form = OrderUploadForm(
+        request.POST or None,
+        request.FILES or None,
+        allowed_kinds=allowed_kinds,
+    )
+    if request.method == "POST" and form.is_valid():
+        attachment_kind = form.cleaned_data["kind"]
+        submission_kind = {
+            OrderAttachment.AttachmentKind.DRAFT: OrderSubmission.SubmissionKind.DRAFT,
+            OrderAttachment.AttachmentKind.COMPLETED_WORK: OrderSubmission.SubmissionKind.COMPLETED,
+            OrderAttachment.AttachmentKind.REVISION: OrderSubmission.SubmissionKind.REVISED,
+        }[attachment_kind]
+        with transaction.atomic():
+            # Recheck the mutable assignment state under a row lock before
+            # accepting a batch so concurrent actions cannot submit stale work.
+            order = Order.objects.select_for_update().get(pk=order.pk)
+            if order.assigned_writer_id != request.user.pk:
+                raise PermissionDenied("Only the assigned writer can submit work.")
+            locked_allowed_kinds = _allowed_writer_submission_attachment_kinds(order)
+            if attachment_kind not in locked_allowed_kinds:
+                raise PermissionDenied("This work type is not available for the order's current submission state.")
+            is_resubmission = order.submissions.exists()
+
+            submission = OrderSubmission.objects.create(
+                order=order,
+                submitted_by=request.user,
+                kind=submission_kind,
+                note=form.cleaned_data["note"],
+            )
+            attachments = [
+                OrderAttachment.objects.create(
+                    order=order,
+                    submission=submission,
+                    uploaded_by=request.user,
+                    kind=attachment_kind,
+                    file=upload,
+                )
+                for upload in form.cleaned_data["files"]
+            ]
+
+            if submission_kind == OrderSubmission.SubmissionKind.DRAFT:
+                event_name = "order.draft_uploaded"
+                event_data = {
+                    "submission_id": submission.pk,
+                    "attachment_ids": [attachment.pk for attachment in attachments],
+                    "attachment_count": len(attachments),
+                    "is_resubmission": is_resubmission,
+                }
+                success_message = (
+                    "Updated draft files uploaded. The order remains in progress."
+                    if is_resubmission
+                    else "Assignment draft files uploaded. The order remains in progress."
+                )
+            elif order.delivery_workflow == Order.DeliveryWorkflow.DIRECT_CLIENT:
+                order.status = Order.Status.COMPLETED
+                order.completed_at = timezone.now()
+                submission.delivered_at = order.completed_at
+                submission.save(update_fields=["delivered_at"])
+                if submission_kind == OrderSubmission.SubmissionKind.REVISED:
+                    order.revision_requests.exclude(
+                        status__in=[RevisionRequest.Status.RESOLVED, RevisionRequest.Status.DECLINED]
+                    ).update(
+                        status=RevisionRequest.Status.RESOLVED,
+                        resolution_note="Revised work delivered directly to the client.",
+                        resolved_by=request.user,
+                        resolved_at=order.completed_at,
+                    )
+                event_name = "order.submitted"
+                event_data = {
+                    "submission_id": submission.pk,
+                    "attachment_ids": [attachment.pk for attachment in attachments],
+                    "attachment_count": len(attachments),
+                    "is_resubmission": is_resubmission,
+                }
+                success_message = (
+                    "Your updated work has been delivered to the client."
+                    if is_resubmission
+                    else "Your work has been delivered to the client."
+                )
+            else:
+                order.status = Order.Status.AWAITING_REVIEW
+                event_name = "order.submitted"
+                event_data = {
+                    "submission_id": submission.pk,
+                    "attachment_ids": [attachment.pk for attachment in attachments],
+                    "attachment_count": len(attachments),
+                    "is_resubmission": is_resubmission,
+                }
+                success_message = (
+                    "Your updated work files have been submitted for review."
+                    if is_resubmission
+                    else "Your work files have been submitted for review."
+                )
+
+            if submission_kind != OrderSubmission.SubmissionKind.DRAFT:
+                order.save(update_fields=["status", "completed_at", "updated_at"])
+                if order.status == Order.Status.COMPLETED:
+                    from payments.models import WriterPayout
+
+                    WriterPayout.ensure_for_order(order)
+
+        log_event(request, event_name, order, event_data)
+        messages.success(request, success_message)
+        return redirect("orders:detail", order_number=order.order_number)
+    return render(
+        request,
+        "orders/order_upload.html",
+        {"form": form, "order": order, "is_resubmission": is_resubmission},
+    )
+
+
+@role_required(UserRole.CLIENT)
+@require_http_methods(["GET", "POST"])
+def upload_client_attachment(request, order_number):
+    order = _get_accessible_order(request, order_number)
+    if order.client_id != request.user.pk:
+        raise PermissionDenied("Only the client may add brief files.")
+    form = ClientAttachmentForm(request.POST or None, request.FILES or None)
+    if request.method == "POST" and form.is_valid():
+        OrderAttachment.objects.create(
+            order=order,
+            uploaded_by=request.user,
+            kind=form.cleaned_data["kind"],
+            file=form.cleaned_data["file"],
+        )
+        messages.success(request, "File uploaded.")
+        return redirect("orders:detail", order_number=order.order_number)
+    return render(request, "orders/client_attachment_form.html", {"form": form, "order": order})
+
+
+@role_required(UserRole.CLIENT)
+@require_http_methods(["GET", "POST"])
+def request_revision(request, order_number):
+    order = _get_accessible_order(request, order_number)
+    if order.client_id != request.user.pk:
+        raise PermissionDenied("Only the client may request a revision.")
+    if order.status != Order.Status.COMPLETED:
+        raise PermissionDenied("A revision can be requested only after completed work has been delivered.")
+    form = RevisionRequestForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        revision = form.save(commit=False)
+        revision.order = order
+        revision.requested_by = request.user
+        revision.save()
+        order.status = Order.Status.REVISION
+        order.save(update_fields=["status", "updated_at"])
+        log_event(request, "order.revision_requested", order, {"revision_id": revision.pk})
+        messages.success(request, "Your revision request was sent.")
+        return redirect("orders:detail", order_number=order.order_number)
+    return render(request, "orders/revision_request.html", {"form": form, "order": order})
+
+
+@role_required(UserRole.CLIENT, UserRole.WRITER)
+@require_http_methods(["GET", "HEAD"])
+def preview_attachment(request, order_number, attachment_id):
+    """Open browser-native document formats inline, otherwise download safely."""
+
+    _order, attachment = _get_accessible_attachment(request, order_number, attachment_id)
+    preview_content_type = _attachment_preview_content_type(attachment)
+    return _attachment_file_response(
+        attachment,
+        as_attachment=preview_content_type is None,
+        content_type=preview_content_type,
+    )
+
+
+@role_required(UserRole.CLIENT, UserRole.WRITER)
+@require_http_methods(["GET", "HEAD"])
+def download_attachment(request, order_number, attachment_id):
+    _order, attachment = _get_accessible_attachment(request, order_number, attachment_id)
+    return _attachment_file_response(attachment, as_attachment=True)
+
+
+@role_required(UserRole.CLIENT)
+@require_POST
+def delete_draft_order(request, order_number):
+    order = _get_accessible_order(request, order_number)
+    if order.client_id != request.user.pk or order.status not in {Order.Status.DRAFT, Order.Status.PAYMENT_PENDING}:
+        raise PermissionDenied("This order cannot be deleted.")
+    if order.payment_status != Order.PaymentStatus.PENDING:
+        raise PermissionDenied("Paid orders must be cancelled through support.")
+    with transaction.atomic():
+        order = get_object_or_404(Order.objects.select_for_update().for_client(request.user), pk=order.pk)
+        if order.status not in {Order.Status.DRAFT, Order.Status.PAYMENT_PENDING} or order.payment_status != Order.PaymentStatus.PENDING:
+            raise PermissionDenied("This order can no longer be deleted.")
+        if order.payments.exists():
+            messages.info(request, "A payment record exists for this order. Use the cancellation flow so the financial history is retained.")
+            return redirect("orders:detail", order_number=order.order_number)
+        order_number_value = order.order_number
+        order.delete()
+    log_event(request, "order.deleted", None, {"order_number": order_number_value})
+    messages.success(request, "Order deleted.")
+    return redirect("orders:list")
+
+
+def quote_calculator(request):
+    """Public, non-persistent price preview. Order creation still requires login."""
+    word_count = request.GET.get("word_count")
+    pricing = PricingConfiguration.current()
+    currency = str(request.GET.get("currency") or Order.Currency.GBP).upper()
+    if currency not in Order.Currency.values:
+        currency = Order.Currency.GBP
+        quote_error = "Choose GBP, EUR, or USD."
+    else:
+        quote_error = ""
+    context = {
+        "pricing": pricing,
+        "currency": currency,
+        "order_currency_choices": Order.Currency.choices,
+        "currency_rates": pricing.currency_rates(0),
+        "price_per_page": pricing.price_for(currency),
+        "quote_rate_display": format_currency(pricing.price_for(currency), currency),
+        "quote_total_display": format_currency(0, currency),
+    }
+    if quote_error:
+        context["quote_error"] = quote_error
+    if word_count:
+        try:
+            word_count_int = int(word_count)
+            context["page_count"], context["total_price"] = Order.calculate_pricing(
+                word_count_int,
+                pricing.words_per_page,
+                pricing.price_for(currency),
+            )
+            context["currency_rates"] = pricing.currency_rates(context["page_count"])
+            context["quote_total_display"] = format_currency(context["total_price"], currency)
+        except (TypeError, ValueError):
+            context["quote_error"] = "Enter a positive whole-word count."
+    return render(request, "orders/quote_calculator.html", context)
+
+
+@role_required(UserRole.ADMIN)
+@require_http_methods(["GET", "POST"])
+def pricing_settings(request):
+    pricing = PricingConfiguration.current()
+    form = PricingConfigurationForm(request.POST or None, instance=pricing)
+    if request.method == "POST" and form.is_valid():
+        pricing = form.save(commit=False)
+        pricing.updated_by = request.user
+        pricing.save()
+        log_event(
+            request,
+            "pricing.updated",
+            pricing,
+            {
+                "words_per_page": pricing.words_per_page,
+                "gbp_price_per_page": str(pricing.gbp_price_per_page),
+                "eur_price_per_page": str(pricing.eur_price_per_page),
+                "usd_price_per_page": str(pricing.usd_price_per_page),
+            },
+        )
+        messages.success(request, "Pricing settings updated. Existing orders keep their recorded price snapshots.")
+        return redirect("orders:pricing_settings")
+    return render(request, "orders/pricing_settings.html", {"form": form, "pricing": pricing})

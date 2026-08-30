@@ -1,0 +1,65 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Record refund{% endblock %}
+{% block dashboard_heading %}Record refund{% endblock %}
+{% block dashboard_subheading %}Reconcile a provider-confirmed refund against the payment ledger.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'payments:detail' payment.pk as payment_url %}
+  <div class="dashboard-page-heading">
+    <div>
+      <a class="btn btn--text" href="{{ payment_url }}"><i data-lucide="arrow-left"></i>Back to payment</a>
+      <h2 style="margin-top: 14px;">Record verified refund</h2>
+      <p>{{ payment.invoice_number }} for {{ payment.order.order_number }}. This records a refund already completed by the original payment provider; it does not initiate a refund through Stripe or Paystack.</p>
+    </div>
+  </div>
+
+  <div class="form-layout">
+    <section class="dashboard-panel">
+      <div class="dashboard-panel__body">
+        <form method="post">
+          {% csrf_token %}
+          {% if form.non_field_errors %}<div class="alert alert--error">{{ form.non_field_errors }}</div>{% endif %}
+          <div class="form-grid">
+            <div class="field">
+              {{ form.amount.label_tag }}
+              {{ form.amount }}
+              {% if form.amount.help_text %}<span class="field__help">{{ form.amount.help_text }}</span>{% endif %}
+              {% for error in form.amount.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+            </div>
+            <div class="field">
+              {{ form.provider_reference.label_tag }}
+              {{ form.provider_reference }}
+              <span class="field__help">Use the unique refund reference supplied by the payment provider.</span>
+              {% for error in form.provider_reference.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+            </div>
+            <div class="field field--span-all">
+              {{ form.reason.label_tag }}
+              {{ form.reason }}
+              {% for error in form.reason.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+            </div>
+            <div class="field field--span-all">
+              <label class="checkbox-row">{{ form.confirmation }}<span>{{ form.confirmation.label }}</span></label>
+              {% for error in form.confirmation.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+            </div>
+          </div>
+          <div style="display: flex; gap: 8px; justify-content: flex-end; margin-top: 20px;">
+            <a class="btn" href="{{ payment_url }}">Cancel</a>
+            <button class="btn btn--danger" type="submit"><i data-lucide="rotate-ccw"></i>Record refund</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <aside class="dashboard-panel price-summary">
+      <header class="dashboard-panel__header"><div><h3>Payment balance</h3><p>Amounts in {{ payment.currency }}.</p></div></header>
+      <div class="dashboard-panel__body">
+        <div class="price-summary__rows">
+          <div class="price-summary__row"><span>Original payment</span><strong>{{ payment.display_amount }}</strong></div>
+          <div class="price-summary__row"><span>Previously refunded</span><strong>{{ payment.display_refunded_amount }}</strong></div>
+        </div>
+        <div class="price-summary__total"><span>Remaining refundable</span><strong>{{ payment.display_refundable_amount }}</strong></div>
+      </div>
+    </aside>
+  </div>
+{% endblock %}

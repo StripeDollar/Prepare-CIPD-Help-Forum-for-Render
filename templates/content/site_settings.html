@@ -1,0 +1,50 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Website settings{% endblock %}
+{% block dashboard_role_label %}Administration{% endblock %}
+{% block dashboard_heading %}Website settings{% endblock %}
+{% block dashboard_subheading %}Update public contact details and social media destinations.{% endblock %}
+
+{% block dashboard_content %}
+  <div class="dashboard-page-heading">
+    <div><h2>Website settings</h2><p>Manage public homepage, services, contact, and social content.</p></div>
+  </div>
+  <section class="dashboard-panel" style="max-width:920px;">
+    <div class="dashboard-panel__body">
+      <form method="post">
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="alert alert--error">{{ form.non_field_errors }}</div>{% endif %}
+        <div class="form-section" style="margin-top:0; padding-top:0; border-top:0;">
+          <h3 class="form-section__heading">Website identity</h3>
+          <div class="form-grid"><div class="field field--span-all">{{ form.business_name.label_tag }}{{ form.business_name }}{% for error in form.business_name.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div></div>
+        </div>
+        <div class="form-section">
+          <h3 class="form-section__heading">Homepage hero</h3>
+          <div class="form-grid">
+            <div class="field field--span-all">{{ form.homepage_hero_title.label_tag }}{{ form.homepage_hero_title }}{% for error in form.homepage_hero_title.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>
+            <div class="field field--span-all">{{ form.homepage_hero_copy.label_tag }}{{ form.homepage_hero_copy }}{% for error in form.homepage_hero_copy.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>
+          </div>
+        </div>
+        <div class="form-section">
+          <h3 class="form-section__heading">Services introduction</h3>
+          <div class="form-grid">
+            <div class="field field--span-all">{{ form.services_intro_title.label_tag }}{{ form.services_intro_title }}{% for error in form.services_intro_title.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>
+            <div class="field field--span-all">{{ form.services_intro_copy.label_tag }}{{ form.services_intro_copy }}{% for error in form.services_intro_copy.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>
+          </div>
+        </div>
+        <div class="form-section">
+          <h3 class="form-section__heading">Contact and social links</h3>
+          <div class="form-grid">
+            <div class="field">{{ form.contact_email.label_tag }}{{ form.contact_email }}{% for error in form.contact_email.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>
+            <div class="field">{{ form.phone_number.label_tag }}{{ form.phone_number }}{% for error in form.phone_number.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>
+            <div class="field">{{ form.whatsapp_number.label_tag }}{{ form.whatsapp_number }}{% for error in form.whatsapp_number.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>
+            <div class="field">{{ form.facebook_url.label_tag }}{{ form.facebook_url }}{% for error in form.facebook_url.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>
+            <div class="field">{{ form.linkedin_url.label_tag }}{{ form.linkedin_url }}{% for error in form.linkedin_url.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>
+            <div class="field">{{ form.x_url.label_tag }}{{ form.x_url }}{% for error in form.x_url.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>
+          </div>
+        </div>
+        <div style="display:flex; justify-content:flex-end; margin-top:20px;"><button class="btn btn--primary" type="submit"><i data-lucide="save"></i>Save website settings</button></div>
+      </form>
+    </div>
+  </section>
+{% endblock %}

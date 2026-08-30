@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+
+{% block title %}Verify Your Email | CIPD Help Forum{% endblock %}
+{% block body_class %}auth-page{% endblock %}
+
+{% block content %}
+<div class="auth-layout">
+  <aside class="auth-aside">
+    <p class="eyebrow">Account verification</p>
+    <h1>One final step before access is activated.</h1>
+    <p>Enter the time-limited verification code sent to your email address. It helps keep every account and order secure.</p>
+  </aside>
+  <section class="auth-panel">
+    <form class="auth-form" action="{{ verification_action|default:'/verify-email/' }}" method="post">
+      {% csrf_token %}
+      <a class="brand" href="{{ home_url|default:'/' }}"><span class="brand-mark" aria-hidden="true">C</span><span class="brand-name">CIPD Help <strong>Forum</strong></span></a>
+      <h1>Verify your email</h1>
+      <p>Enter the verification code sent to <strong>{{ verification_email|default:"your email address" }}</strong>.</p>
+      <div class="field"><label for="verification-code">Verification code</label><input id="verification-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" required></div>
+      <button class="button button-primary" type="submit">Verify account <i data-lucide="badge-check" aria-hidden="true"></i></button>
+      <p class="auth-switch">Did not receive it? <a class="auth-link" href="{{ resend_verification_url|default:'#' }}">Send a new code</a></p>
+    </form>
+  </section>
+</div>
+{% endblock %}

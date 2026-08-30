@@ -1,0 +1,57 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Leave a review{% endblock %}
+{% block dashboard_heading %}Leave a review{% endblock %}
+{% block dashboard_subheading %}Share feedback about the completed order.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'orders:detail' order.order_number as order_url %}
+  <div class="dashboard-page-heading">
+    <div>
+      <a class="btn btn--text" href="{{ order_url }}"><i data-lucide="arrow-left"></i>Back to order</a>
+      <h2 style="margin-top:14px;">Review {{ order.order_number }}</h2>
+      <p>{{ order.assignment_title }}</p>
+    </div>
+  </div>
+
+  <section class="dashboard-panel" style="max-width:760px;">
+    <div class="dashboard-panel__body">
+      <form method="post">
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="alert alert--error">{{ form.non_field_errors }}</div>{% endif %}
+        <div class="form-grid">
+          <div class="field field--span-all">
+            <fieldset class="review-rating" data-star-rating>
+              <legend id="review-rating-label" class="review-rating__legend">{{ form.rating.label }}</legend>
+              {{ form.rating.as_hidden }}
+              <div class="review-rating__stars" role="radiogroup" aria-labelledby="review-rating-label">
+                {% for value in "12345" %}
+                  <button class="review-rating__star" type="button" data-rating-value="{{ value }}" role="radio" aria-checked="false" aria-label="Rate {{ value }} out of 5 stars"><i data-lucide="star" aria-hidden="true"></i><span class="visually-hidden">{{ value }} out of 5 stars</span></button>
+                {% endfor %}
+              </div>
+            </fieldset>
+            {% for error in form.rating.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+          </div>
+          <div class="field">
+            {{ form.feedback_title.label_tag }}
+            {{ form.feedback_title }}
+            {% for error in form.feedback_title.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+          </div>
+          <div class="field field--span-all">
+            {{ form.body.label_tag }}
+            {{ form.body }}
+            {% for error in form.body.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+          </div>
+        </div>
+        <div class="form-section">
+          <label class="checkbox-row">{{ form.anonymise_client }}<span><strong style="display:block; color:#162033;">Show me as a verified client</strong>Keep my name private if this review is published.</span></label>
+          {% for error in form.anonymise_client.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+        </div>
+        <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:20px;">
+          <a class="btn" href="{{ order_url }}">Cancel</a>
+          <button class="btn btn--primary" type="submit"><i data-lucide="star"></i>Submit review</button>
+        </div>
+      </form>
+    </div>
+  </section>
+{% endblock %}

@@ -1,0 +1,22 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Cancel {{ order.order_number }}{% endblock %}
+{% block dashboard_role_label %}Administration{% endblock %}
+{% block dashboard_heading %}Cancel order{% endblock %}
+{% block dashboard_subheading %}Record the reason before removing this assignment from operational queues.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'orders:detail' order.order_number as order_url %}
+  <div class="dashboard-page-heading"><div><a class="btn btn--text" href="{{ order_url }}"><i data-lucide="arrow-left"></i>Back to order</a><h2 style="margin-top:14px;">Cancel {{ order.order_number }}</h2><p>This stops assignment and delivery activity. Paid orders may still need a separately recorded refund.</p></div></div>
+  <section class="dashboard-panel" style="max-width:760px;">
+    <div class="dashboard-panel__body">
+      <div class="alert alert--warning"><i data-lucide="triangle-alert"></i><span>Cancellation is an operational record. Include enough detail for the client and finance team to understand what happened.</span></div>
+      <form method="post">
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="alert alert--error">{{ form.non_field_errors }}</div>{% endif %}
+        <div class="field">{{ form.reason.label_tag }}{{ form.reason }}{% for error in form.reason.errors %}<span class="field__help text-danger">{{ error }}</span>{% endfor %}</div>
+        <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:20px;"><a class="btn" href="{{ order_url }}">Keep order</a><button class="btn btn--danger" type="submit"><i data-lucide="ban"></i>Cancel order</button></div>
+      </form>
+    </div>
+  </section>
+{% endblock %}

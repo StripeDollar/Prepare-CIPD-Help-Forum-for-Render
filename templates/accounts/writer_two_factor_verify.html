@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+
+{% block title %}Confirm sign in | CIPD Help Forum{% endblock %}
+
+{% block content %}
+<main class="auth-page">
+  <section class="auth-card" aria-labelledby="two-factor-heading">
+    <div class="auth-card__header">
+      <h1 id="two-factor-heading">Confirm sign in</h1>
+      <p>Enter the six-digit code sent to your verified email address. The code expires in {{ code_ttl_minutes }} minutes.</p>
+    </div>
+    <form method="post" novalidate>
+      {% csrf_token %}
+      {% if form.non_field_errors %}<div class="alert alert--error">{{ form.non_field_errors }}</div>{% endif %}
+      <div class="field">
+        {{ form.code.label_tag }}
+        {{ form.code }}
+        {% for error in form.code.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+      </div>
+      <button class="btn btn--primary" type="submit">Confirm sign in</button>
+    </form>
+    <form method="post" action="{% url 'accounts:resend_writer_two_factor_code' %}" style="margin-top: 12px;">
+      {% csrf_token %}
+      <button class="btn btn--text" type="submit">Send a new code</button>
+    </form>
+  </section>
+</main>
+{% endblock %}

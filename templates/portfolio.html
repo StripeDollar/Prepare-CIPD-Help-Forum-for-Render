@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+
+{% block title %}Portfolio | CIPD Help Forum{% endblock %}
+
+{% block content %}
+<section class="page-hero">
+  <div class="container">
+    <p class="breadcrumbs"><a href="{{ home_url|default:'/' }}">Home</a><i data-lucide="chevron-right" aria-hidden="true"></i><span>Portfolio</span></p>
+    <p class="eyebrow">Portfolio</p>
+    <h1>Explore examples by course, level and unit.</h1>
+    <p class="lead">A selection of anonymised portfolio material, organised so you can see the scope of work supported across professional study routes.</p>
+  </div>
+</section>
+
+<section class="section canvas">
+  <div class="container">
+    <div class="portfolio-filter" data-portfolio-filter aria-label="Filter portfolio">
+      <button type="button" class="filter-chip active" data-filter="all">All examples</button>
+      <button type="button" class="filter-chip" data-filter="cipd">CIPD</button>
+      <button type="button" class="filter-chip" data-filter="cmi">CMI</button>
+      <button type="button" class="filter-chip" data-filter="cips">CIPS</button>
+    </div>
+    <div class="portfolio-grid">
+      {% if portfolio_items %}
+        {% for item in portfolio_items %}
+          <article class="portfolio-card" data-portfolio-card data-category="{{ item.course_level.provider|lower }}">
+            <div class="document-preview"><div class="document-paper"><div class="doc-bar"></div><div class="doc-line"></div><div class="doc-line short"></div><div class="doc-line"></div><div class="doc-line"></div><div class="doc-line short"></div></div></div>
+            <div class="portfolio-card-content"><div class="portfolio-meta"><span>{{ item.course_level.provider }}</span><span>Level {{ item.course_level.level }}</span><span>{{ item.unit_display }}</span></div><h2>{{ item.assignment_title }}</h2><p>{{ item.description|truncatechars:130 }}</p><button type="button" class="text-link" data-open-document data-document-title="{{ item.assignment_title }}">Preview example <i data-lucide="arrow-up-right" aria-hidden="true"></i></button></div>
+          </article>
+        {% endfor %}
+      {% else %}
+        <article class="portfolio-card" data-portfolio-card data-category="cipd">
+          <div class="document-preview"><div class="document-paper"><div class="doc-bar"></div><div class="doc-line"></div><div class="doc-line short"></div><div class="doc-line"></div><div class="doc-line"></div></div></div>
+          <div class="portfolio-card-content"><div class="portfolio-meta"><span>CIPD</span><span>Level 5</span><span>Unit brief</span></div><h2>People practice assignment example</h2><p>An anonymised example showing a structured professional practice assignment scope.</p><button type="button" class="text-link" data-open-document data-document-title="CIPD Level 5 example">Preview example <i data-lucide="arrow-up-right" aria-hidden="true"></i></button></div>
+        </article>
+        <article class="portfolio-card" data-portfolio-card data-category="cmi">
+          <div class="document-preview"><div class="document-paper"><div class="doc-bar"></div><div class="doc-line short"></div><div class="doc-line"></div><div class="doc-line"></div><div class="doc-line short"></div></div></div>
+          <div class="portfolio-card-content"><div class="portfolio-meta"><span>CMI</span><span>Level 5</span><span>Management</span></div><h2>Management practice report example</h2><p>An anonymised illustration of an applied management report structure and evidence flow.</p><button type="button" class="text-link" data-open-document data-document-title="CMI Level 5 example">Preview example <i data-lucide="arrow-up-right" aria-hidden="true"></i></button></div>
+        </article>
+        <article class="portfolio-card" data-portfolio-card data-category="cips">
+          <div class="document-preview"><div class="document-paper"><div class="doc-bar"></div><div class="doc-line"></div><div class="doc-line"></div><div class="doc-line short"></div><div class="doc-line"></div></div></div>
+          <div class="portfolio-card-content"><div class="portfolio-meta"><span>CIPS</span><span>Level 4</span><span>Supply</span></div><h2>Procurement analysis example</h2><p>An anonymised example illustrating an applied procurement and supply research brief.</p><button type="button" class="text-link" data-open-document data-document-title="CIPS Level 4 example">Preview example <i data-lucide="arrow-up-right" aria-hidden="true"></i></button></div>
+        </article>
+      {% endif %}
+    </div>
+    <div class="notice" style="margin-top:26px;"><i data-lucide="lock-keyhole" aria-hidden="true"></i><span>Portfolio previews are anonymised and provided for reference. Preview tools discourage downloading, printing and text selection; they do not replace secure handling of private work.</span></div>
+  </div>
+</section>
+
+<div class="document-modal" data-document-modal aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="document-modal-title">
+  <div class="document-modal-panel">
+    <div class="document-modal-header"><h2 id="document-modal-title" data-document-title>Portfolio preview</h2><button class="icon-button" type="button" data-close-document aria-label="Close preview"><i data-lucide="x" aria-hidden="true"></i></button></div>
+    <div class="document-viewer" oncontextmenu="return false;">
+      <article class="viewer-page">
+        <h3>Academic Assignment Preview</h3>
+        <p>This protected preview represents the format of an anonymised portfolio document. Full downloadable source materials are not made available in this public viewer.</p>
+        <p>Portfolio items are grouped by course provider, level and unit to demonstrate the kinds of briefs supported through the platform.</p>
+        <p>For a quote based on your own brief, use the quote request form and include your exact unit code, required word count and deadline.</p>
+      </article>
+    </div>
+  </div>
+</div>
+{% endblock %}

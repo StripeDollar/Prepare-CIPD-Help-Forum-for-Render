@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+
+{% block title %}About | CIPD Help Forum{% endblock %}
+
+{% block content %}
+<section class="page-hero">
+  <div class="container">
+    <p class="breadcrumbs"><a href="{{ home_url|default:'/' }}">Home</a><i data-lucide="chevron-right" aria-hidden="true"></i><span>About</span></p>
+    <p class="eyebrow">About CIPD Help Forum</p>
+    <h1>Independent support for learners doing serious professional study.</h1>
+    <p class="lead">We bring a clear, structured service to people balancing professional qualifications with work, life and demanding deadlines.</p>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container split-layout">
+    <div>
+      <p class="eyebrow">Why we exist</p>
+      <h2>Professional learning deserves a practical support system.</h2>
+      <p class="lead">CIPD Help Forum was created for learners who need dependable academic writing support around complex course briefs, unit specifications and fixed assessment dates.</p>
+      <p>We use a transparent process: you share the details, receive a quote based on scope, and can follow every update from a secure dashboard. Our service is built to keep communication, files and payments organised from first enquiry to final delivery.</p>
+      <div class="notice"><i data-lucide="info" aria-hidden="true"></i><span>We are an independent service and are not affiliated with, approved by, or endorsed by CIPD, CMI or CIPS.</span></div>
+    </div>
+    <div class="media-frame">
+      <img src="https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=1000&q=85" alt="Learners discussing notes during a study session">
+      <div class="image-note">Course-aware support, responsive communication and a clear order trail.</div>
+    </div>
+  </div>
+</section>
+
+<section class="section canvas">
+  <div class="container">
+    <div class="section-heading">
+      <div>
+        <p class="eyebrow">Our principles</p>
+        <h2>Designed for trust at every step.</h2>
+      </div>
+    </div>
+    <div class="card-grid">
+      <article class="info-card">
+        <span class="card-icon"><i data-lucide="scan-search" aria-hidden="true"></i></span>
+        <h3>Clarity first</h3>
+        <p>We make the scope, pricing basis and next action visible before an order is placed.</p>
+      </article>
+      <article class="info-card">
+        <span class="card-icon"><i data-lucide="lock-keyhole" aria-hidden="true"></i></span>
+        <h3>Confidential by design</h3>
+        <p>Briefs, personal details and uploaded files belong in a protected account, not an email chain.</p>
+      </article>
+      <article class="info-card">
+        <span class="card-icon"><i data-lucide="message-square-heart" aria-hidden="true"></i></span>
+        <h3>Human support</h3>
+        <p>Questions do not disappear into an automated process. Our team is available by message, email and WhatsApp.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container split-layout">
+    <div>
+      <p class="eyebrow">Learner focus</p>
+      <h2>Serving professional learners across multiple regions.</h2>
+      <p class="lead">Our enquiry and account flows support learners around the world.</p>
+      <ul class="check-list">
+        <li><i data-lucide="check" aria-hidden="true"></i><span>Country selection and international phone number fields built into registration and quotes.</span></li>
+        <li><i data-lucide="check" aria-hidden="true"></i><span>Pricing shown in pounds sterling before payment.</span></li>
+        <li><i data-lucide="check" aria-hidden="true"></i><span>Order communication kept in one account regardless of location.</span></li>
+      </ul>
+    </div>
+    <div class="value-list">
+      <div class="value-item"><strong>CIPD</strong><span>Levels 3, 5 and 7</span></div>
+      <div class="value-item"><strong>CMI</strong><span>Levels 2 through 8</span></div>
+      <div class="value-item"><strong>CIPS</strong><span>Levels 2 through 6</span></div>
+      <div class="value-item"><strong>Support</strong><span>Quote, order and account care</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="cta-band">
+  <div class="container cta-inner">
+    <div><h2>Start with a brief, not a commitment.</h2><p>Tell us what you are working on and we will return a clear, no-obligation quote.</p></div>
+    <div class="cta-actions"><a class="button button-light" href="{{ quote_url|default:'/messages/quote/' }}">Request a quote <i data-lucide="arrow-up-right" aria-hidden="true"></i></a></div>
+  </div>
+</section>
+{% endblock %}

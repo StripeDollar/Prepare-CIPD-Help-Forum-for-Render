@@ -1,0 +1,80 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}{% if mode == 'edit' %}Edit order{% else %}Create order{% endif %}{% endblock %}
+{% block dashboard_role_label %}Administration{% endblock %}
+{% block dashboard_heading %}{% if mode == 'edit' %}Edit order{% else %}Create an order{% endif %}{% endblock %}
+{% block dashboard_subheading %}Set the client, assignment brief, deadline, and delivery workflow from the operations workspace.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'orders:list' as orders_url %}
+  {% if order %}{% url 'orders:detail' order.order_number as order_url %}{% endif %}
+  <div class="dashboard-page-heading">
+    <div>
+      <a class="btn btn--text" href="{{ order_url|default:orders_url }}"><i data-lucide="arrow-left"></i>Back</a>
+      <h2 style="margin-top: 14px;">{% if mode == 'edit' %}Edit {{ order.order_number }}{% else %}Create a client order{% endif %}</h2>
+      <p>{% if mode == 'edit' %}Update the brief and operational notes without changing the client owner or payment record.{% else %}Choose a verified client. Mark the order available only after an offline payment has been confirmed.{% endif %}</p>
+    </div>
+  </div>
+
+  <form method="post">
+    {% csrf_token %}
+    <div class="form-layout">
+      <section class="dashboard-panel">
+        <div class="dashboard-panel__body">
+          {% if form.non_field_errors %}<div class="alert alert--error"><i data-lucide="circle-alert"></i><span>{{ form.non_field_errors }}</span></div>{% endif %}
+
+          <section class="form-section" style="padding-top: 0; margin-top: 0; border-top: 0;">
+            <h3 class="form-section__heading">Client and course</h3>
+            <div class="form-grid">
+              {% if form.client %}
+                <div class="field field--span-all">
+                  {{ form.client.label_tag }}{{ form.client }}
+                  {% for error in form.client.errors %}<span class="field__help text-danger">{{ error }}</span>{% endfor %}
+                </div>
+              {% else %}
+                <div class="field field--span-all"><span class="detail-list__label">Client</span><strong class="detail-list__value">{{ order.client.full_name|default:order.client.email }}</strong></div>
+              {% endif %}
+              {% include "orders/_course_unit_picker.html" with picker_catalogue_id="admin-order-course-unit-catalogue" %}
+            </div>
+            {{ form.course_unit_picker_data|json_script:"admin-order-course-unit-catalogue" }}
+          </section>
+
+          <section class="form-section">
+            <h3 class="form-section__heading">Assignment brief</h3>
+            <div class="form-grid">
+              <div class="field field--span-all">{{ form.assignment_title.label_tag }}{{ form.assignment_title }}{% for error in form.assignment_title.errors %}<span class="field__help text-danger">{{ error }}</span>{% endfor %}</div>
+              <div class="field field--span-all">{{ form.assignment_description.label_tag }}{{ form.assignment_description }}{% for error in form.assignment_description.errors %}<span class="field__help text-danger">{{ error }}</span>{% endfor %}</div>
+              <div class="field">{{ form.word_count.label_tag }}{{ form.word_count }}{% for error in form.word_count.errors %}<span class="field__help text-danger">{{ error }}</span>{% endfor %}</div>
+              {% if form.currency %}<div class="field">{{ form.currency.label_tag }}{{ form.currency }}<span class="field__help">{{ form.currency.help_text }}</span>{% for error in form.currency.errors %}<span class="field__help text-danger">{{ error }}</span>{% endfor %}</div>{% endif %}
+              <div class="field">{{ form.referencing_style.label_tag }}{{ form.referencing_style }}{% for error in form.referencing_style.errors %}<span class="field__help text-danger">{{ error }}</span>{% endfor %}</div>
+              <div class="field">{{ form.deadline.label_tag }}{{ form.deadline }}{% for error in form.deadline.errors %}<span class="field__help text-danger">{{ error }}</span>{% endfor %}</div>
+              <div class="field">{{ form.priority.label_tag }}{{ form.priority }}{% for error in form.priority.errors %}<span class="field__help text-danger">{{ error }}</span>{% endfor %}</div>
+              <div class="field">{{ form.writer_rate_per_page.label_tag }}{{ form.writer_rate_per_page }}{% for error in form.writer_rate_per_page.errors %}<span class="field__help text-danger">{{ error }}</span>{% endfor %}</div>
+              <div class="field field--span-all">{{ form.delivery_workflow.label_tag }}{{ form.delivery_workflow }}{% for error in form.delivery_workflow.errors %}<span class="field__help text-danger">{{ error }}</span>{% endfor %}</div>
+            </div>
+          </section>
+
+          <section class="form-section">
+            <h3 class="form-section__heading">Internal notes</h3>
+            <div class="field">{{ form.admin_notes.label_tag }}{{ form.admin_notes }}{% for error in form.admin_notes.errors %}<span class="field__help text-danger">{{ error }}</span>{% endfor %}</div>
+          </section>
+        </div>
+      </section>
+
+      <aside class="dashboard-panel price-summary">
+        <header class="dashboard-panel__header"><div><h3>Order handling</h3><p>Confirm the initial operational state.</p></div></header>
+        <div class="dashboard-panel__body">
+          {% if mode == 'create' %}
+            <label class="checkbox-row">{{ form.make_available }}<span><strong style="display:block; color:#162033;">{{ form.make_available.label }}</strong>{{ form.make_available.help_text }}</span></label>
+            {% for error in form.make_available.errors %}<span class="field__help text-danger">{{ error }}</span>{% endfor %}
+            <p class="price-summary__note">Available orders create a manual payment record, receipt, and invoice for the selected client. Leave this clear to create an unpaid order.</p>
+          {% else %}
+            <div class="detail-list"><div><span class="detail-list__label">Current status</span><strong class="detail-list__value">{{ order.get_status_display }}</strong></div><div><span class="detail-list__label">Payment</span><strong class="detail-list__value">{{ order.get_payment_status_display }}</strong></div><div><span class="detail-list__label">Total</span><strong class="detail-list__value">{{ order.display_total }}</strong></div></div>
+            <p class="price-summary__note">Use the assignment, review, revision, cancellation, and payment actions on the order detail page to change workflow state.</p>
+          {% endif %}
+        </div>
+        <footer class="dashboard-panel__footer"><a class="btn" href="{{ order_url|default:orders_url }}">Cancel</a><button class="btn btn--primary" type="submit"><i data-lucide="save"></i>{% if mode == 'edit' %}Save changes{% else %}Create order{% endif %}</button></footer>
+      </aside>
+    </div>
+  </form>
+{% endblock %}

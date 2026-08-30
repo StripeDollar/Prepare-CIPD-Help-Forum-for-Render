@@ -1,0 +1,25 @@
+<div class="course-unit-picker" data-course-unit-picker data-catalogue-id="{{ picker_catalogue_id }}">
+  <div class="course-unit-picker__grid">
+    <div class="field">
+      {{ form.course_level.label_tag }}
+      {{ form.course_level }}
+      {% for error in form.course_level.errors %}<span class="field__help text-danger">{{ error }}</span>{% endfor %}
+    </div>
+
+    <div class="field">
+      <label for="{{ form.manual_unit_name.id_for_label }}">Unit</label>
+      {{ form.manual_unit_name }}
+      <datalist id="{{ picker_catalogue_id }}-unit-suggestions" data-course-unit-suggestions></datalist>
+      <span class="field__help">Select a suggested unit or type the unit exactly as it appears in your course materials.</span>
+      {% for error in form.manual_unit_name.errors %}<span class="field__help text-danger">{{ error }}</span>{% endfor %}
+    </div>
+  </div>
+
+  <div data-catalogue-unit-field hidden aria-hidden="true">
+    {{ form.unit }}
+  </div>
+  <div hidden aria-hidden="true">{{ form.manual_unit_code }}</div>
+
+  {% for error in form.unit.errors %}<span class="field__help text-danger" data-course-unit-error>{{ error }}</span>{% endfor %}
+  <p class="course-unit-picker__status" data-course-unit-status aria-live="polite"></p>
+</div>

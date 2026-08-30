@@ -1,0 +1,17 @@
+{% extends "payments/_document_base.html" %}
+{% block document_title %}Receipt {{ payment.receipt_number }}{% endblock %}
+{% block document_reference %}<h2>Payment receipt</h2><p>{{ payment.receipt_number }}</p>{% endblock %}
+{% block document_content %}
+  <h2 style="margin-top: 30px;">Payment confirmed</h2>
+  <p class="muted">This receipt confirms payment for the order below.</p>
+  <table>
+    <tr><th>Receipt number</th><td>{{ payment.receipt_number }}</td></tr>
+    <tr><th>Invoice number</th><td>{{ payment.invoice_number }}</td></tr>
+    <tr><th>Order</th><td>{{ payment.order.order_number }} - {{ payment.order.assignment_title }}</td></tr>
+    <tr><th>Client</th><td>{{ payment.client.full_name }} ({{ payment.client.email }})</td></tr>
+    <tr><th>Payment provider</th><td>{{ payment.provider_label }}</td></tr>
+    <tr><th>Provider reference</th><td>{{ payment.provider_reference }}</td></tr>
+    <tr><th>Paid at</th><td>{{ payment.paid_at|date:'d M Y, H:i T' }}</td></tr>
+  </table>
+  <p class="total">Amount received: {{ payment.display_amount }}</p>
+{% endblock %}

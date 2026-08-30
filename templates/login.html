@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+
+{% block title %}Log in | CIPD Help Forum{% endblock %}
+{% block body_class %}auth-page{% endblock %}
+
+{% block content %}
+<div class="auth-layout">
+  <aside class="auth-aside">
+    <p class="eyebrow">Your secure account</p>
+    <h1>Every order, message and file in one place.</h1>
+    <p>Sign in to manage your active assignments, payment history, completed work and support messages.</p>
+    <div class="auth-features">
+      <span><i data-lucide="lock-keyhole" aria-hidden="true"></i> Protected account access</span>
+      <span><i data-lucide="folder-lock" aria-hidden="true"></i> Secure order documents</span>
+      <span><i data-lucide="bell-ring" aria-hidden="true"></i> Status notifications</span>
+    </div>
+  </aside>
+  <section class="auth-panel">
+    <form class="auth-form" action="{{ login_action|default:'/accounts/login/' }}" method="post">
+      {% csrf_token %}
+      <a class="brand" href="{{ home_url|default:'/' }}"><span class="brand-mark" aria-hidden="true">C</span><span class="brand-name">CIPD Help <strong>Forum</strong></span></a>
+      <h1>Welcome back</h1>
+      <p>Enter your account details to continue.</p>
+      {% if form.non_field_errors %}<div class="notice">{{ form.non_field_errors }}</div>{% endif %}
+      <div class="field"><label for="login-email">Email address</label><input id="login-email" name="email" type="email" value="{{ form.email.value|default:'' }}" autocomplete="email" required></div>
+      <div class="field">
+        <label for="login-password">Password</label>
+        <div class="password-field"><input id="login-password" name="password" type="password" autocomplete="current-password" required><button class="icon-button password-toggle" type="button" aria-label="Show password" data-password-toggle><i data-lucide="eye" aria-hidden="true"></i></button></div>
+      </div>
+      <div class="auth-form-actions">
+        <label class="checkbox-field"><input name="remember_me" type="checkbox"><span>Remember me</span></label>
+        <a class="auth-link" href="{{ forgot_password_url|default:'/accounts/password-reset/' }}">Forgot password?</a>
+      </div>
+      {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+      <button class="button button-primary" type="submit">Log in <i data-lucide="log-in" aria-hidden="true"></i></button>
+      <p class="auth-switch">New to CIPD Help Forum? <a class="auth-link" href="{{ register_url|default:'/register/' }}">Choose an account type</a></p>
+    </form>
+  </section>
+</div>
+{% endblock %}

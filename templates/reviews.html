@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+
+{% block title %}Learner Reviews | CIPD Help Forum{% endblock %}
+
+{% block content %}
+<section class="page-hero">
+  <div class="container">
+    <p class="breadcrumbs"><a href="{% url 'home' %}">Home</a><i data-lucide="chevron-right" aria-hidden="true"></i><span>Reviews</span></p>
+    <p class="eyebrow">Learner reviews</p>
+    <h1>Feedback from learners who have used the service.</h1>
+    <p class="lead">Reviews are collected after completed orders and may be displayed with a first name, initial or anonymised identity for privacy.</p>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <div class="review-layout">
+      <div class="rating-overview">
+        <p class="eyebrow">Overall feedback</p>
+        {% if review_count %}
+          <span class="rating-value">{{ average_rating|floatformat:1 }}</span>
+          <div class="stars" aria-label="{{ average_rating|floatformat:1 }} out of 5 stars"><i data-lucide="star" aria-hidden="true"></i><i data-lucide="star" aria-hidden="true"></i><i data-lucide="star" aria-hidden="true"></i><i data-lucide="star" aria-hidden="true"></i><i data-lucide="star" aria-hidden="true"></i></div>
+          <p>Based on {{ review_count }} approved learner review{{ review_count|pluralize }} submitted following completed work.</p>
+        {% else %}
+          <span class="rating-value">--</span>
+          <p>There are no approved learner reviews yet.</p>
+        {% endif %}
+        <a class="button button-secondary" href="{% url 'place_order' %}">Start your order <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+      </div>
+      <div class="review-carousel" data-review-carousel aria-label="Learner reviews">
+        {% if featured_reviews %}
+          {% for review in featured_reviews %}
+            <article class="review-slide {% if forloop.first %}active{% endif %}" aria-hidden="{% if forloop.first %}false{% else %}true{% endif %}">
+              <div class="review-author"><span class="avatar">{{ review.display_initials }}</span><div><strong>{{ review.display_name }}</strong></div></div>
+              <div class="stars" aria-label="{{ review.rating }} out of 5 stars">{% for _ in review.filled_star_range %}<i data-lucide="star" aria-hidden="true"></i>{% endfor %}{% for _ in review.empty_star_range %}<i class="stars__empty" data-lucide="star" aria-hidden="true"></i>{% endfor %}</div>
+              <h2 class="review-feedback-title">{{ review.feedback_title }}</h2>
+              <p class="review-quote">{{ review.body }}</p>
+              <p class="review-country"><i class="review-country__location" data-lucide="map-pin" aria-hidden="true"></i><span class="review-country__flag" aria-hidden="true">{{ review.country_flag }}</span><span class="review-country__name">{{ review.get_country_display }}</span><time class="review-country__date" datetime="{{ review.created_at|date:'c' }}">Posted {{ review.created_at|date:'j F Y' }}</time></p>
+            </article>
+          {% endfor %}
+        {% else %}
+          <article class="review-slide active" aria-hidden="false"><p class="review-quote">Approved learner feedback will appear here after completed orders are reviewed.</p></article>
+        {% endif %}
+        <div class="carousel-controls"><button class="icon-button" type="button" data-carousel-prev aria-label="Previous review"><i data-lucide="arrow-left" aria-hidden="true"></i></button><button class="icon-button" type="button" data-carousel-next aria-label="Next review"><i data-lucide="arrow-right" aria-hidden="true"></i></button></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section canvas">
+  <div class="container">
+    <div class="section-heading"><div><p class="eyebrow">Recent feedback</p><h2>What learners value about the process.</h2></div></div>
+    <div class="card-grid">
+      {% if reviews %}
+        {% for review in reviews %}
+          <article class="info-card review-card"><div class="review-author"><span class="avatar">{{ review.display_initials }}</span><div><strong>{{ review.display_name }}</strong></div></div><div class="stars" aria-label="{{ review.rating }} out of 5 stars">{% for _ in review.filled_star_range %}<i data-lucide="star" aria-hidden="true"></i>{% endfor %}{% for _ in review.empty_star_range %}<i class="stars__empty" data-lucide="star" aria-hidden="true"></i>{% endfor %}</div><h2 class="review-feedback-title">{{ review.feedback_title }}</h2><p class="review-quote">{{ review.body }}</p><p class="review-country"><i class="review-country__location" data-lucide="map-pin" aria-hidden="true"></i><span class="review-country__flag" aria-hidden="true">{{ review.country_flag }}</span><span class="review-country__name">{{ review.get_country_display }}</span><time class="review-country__date" datetime="{{ review.created_at|date:'c' }}">Posted {{ review.created_at|date:'j F Y' }}</time></p></article>
+        {% endfor %}
+      {% else %}
+        <article class="info-card"><p>There is no approved learner feedback to display yet.</p></article>
+      {% endif %}
+    </div>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+
+{% block title %}Services | CIPD Help Forum{% endblock %}
+{% block nav_services %}active{% endblock %}
+
+{% block content %}
+<section class="page-hero">
+  <div class="container">
+    <p class="breadcrumbs"><a href="{{ home_url|default:'/' }}">Home</a><i data-lucide="chevron-right" aria-hidden="true"></i><span>Services</span></p>
+    <p class="eyebrow">Writing service</p>
+    <h1>{{ services_intro_title|default:"Course-aware writing support, from quotation to delivery." }}</h1>
+    <p class="lead">{{ services_intro_copy|default:"A practical service for CIPD, CMI and CIPS learners who need an organised, confidential way to scope and manage academic work." }}</p>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <div class="section-heading">
+      <div><p class="eyebrow">What we support</p><h2>Built around the details of your assignment.</h2></div>
+      <p class="lead">Select the service that fits your brief, then tell us the course, level, unit and deadline.</p>
+    </div>
+    <div class="service-card-grid">
+      <article class="service-card">
+        <span class="card-icon"><i data-lucide="file-pen-line" aria-hidden="true"></i></span>
+        <div><h3>Assignment writing support</h3><p>Structured support for course assignments, assessments and reports based on the unit brief you provide.</p></div>
+      </article>
+      <article class="service-card">
+        <span class="card-icon"><i data-lucide="list-checks" aria-hidden="true"></i></span>
+        <div><h3>Unit-aware briefing</h3><p>Tell us the exact unit code and learning outcomes so your request starts with the right scope.</p></div>
+      </article>
+      <article class="service-card">
+        <span class="card-icon"><i data-lucide="book-marked" aria-hidden="true"></i></span>
+        <div><h3>Referencing support</h3><p>Specify your required referencing style, including Harvard, when you submit your order details.</p></div>
+      </article>
+      <article class="service-card">
+        <span class="card-icon"><i data-lucide="refresh-cw" aria-hidden="true"></i></span>
+        <div><h3>Revision requests</h3><p>Keep the original order number and revision history together for clear follow-up and tracking.</p></div>
+      </article>
+      <article class="service-card">
+        <span class="card-icon"><i data-lucide="folder-up" aria-hidden="true"></i></span>
+        <div><h3>Secure file exchange</h3><p>Attach briefs and supporting files to your request, then access completed files in your account.</p></div>
+      </article>
+      <article class="service-card">
+        <span class="card-icon"><i data-lucide="messages-square" aria-hidden="true"></i></span>
+        <div><h3>Order communication</h3><p>Use dashboard messages to discuss your quote, clarification requests and order progress in one place.</p></div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="section canvas">
+  <div class="container split-layout">
+    <div class="media-frame">
+      <img src="https://images.unsplash.com/photo-1457369804613-52c61a468e7d?auto=format&fit=crop&w=1000&q=85" alt="Open notebook and pen prepared for academic work">
+      <div class="image-note">A clear brief gives you a clearer quote and smoother order process.</div>
+    </div>
+    <div>
+      <p class="eyebrow">Transparent pricing</p>
+      <h2>See your calculation before checkout.</h2>
+      <p class="lead">Our rates are £12, €14, or $16 per 275-word page. Choose your payment currency at checkout to see the matching total.</p>
+      <ul class="check-list">
+        <li><i data-lucide="check" aria-hidden="true"></i><span>1 page is calculated as 275 words.</span></li>
+        <li><i data-lucide="check" aria-hidden="true"></i><span>Page estimates are rounded to one decimal place where needed.</span></li>
+        <li><i data-lucide="check" aria-hidden="true"></i><span>Your confirmed calculation is retained with the order.</span></li>
+      </ul>
+      <a class="button button-primary" href="{{ quote_url|default:'/messages/quote/' }}">Calculate a quote <i data-lucide="calculator" aria-hidden="true"></i></a>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <div class="section-heading"><div><p class="eyebrow">Order journey</p><h2>A straight route from request to completion.</h2></div></div>
+    <div class="process-grid">
+      <div class="process-step"><span class="step-number">01</span><h3>Request</h3><p>Submit the course, unit, word count, deadline and files for a quote or order.</p></div>
+      <div class="process-step"><span class="step-number">02</span><h3>Confirm</h3><p>Create an account or log in to retain a secure record of your request and payment.</p></div>
+      <div class="process-step"><span class="step-number">03</span><h3>Manage</h3><p>Follow updates, messages, payment status and delivery dates from your dashboard.</p></div>
+      <div class="process-step"><span class="step-number">04</span><h3>Review</h3><p>Download completed files, manage revisions, then rate your order when it is complete.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="cta-band">
+  <div class="container cta-inner">
+    <div><h2>Need to check the scope first?</h2><p>Send your course and word count. We will return a clear estimate before you create an order.</p></div>
+    <div class="cta-actions"><a class="button button-light" href="{{ quote_url|default:'/messages/quote/' }}">Request a quote <i data-lucide="message-square-text" aria-hidden="true"></i></a><a class="button button-secondary" href="{{ order_url|default:'/place-order/' }}">Place an order <i data-lucide="arrow-up-right" aria-hidden="true"></i></a></div>
+  </div>
+</section>
+{% endblock %}

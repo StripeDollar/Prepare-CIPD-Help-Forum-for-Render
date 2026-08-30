@@ -1,0 +1,11 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Cancel order{% endblock %}
+{% block dashboard_heading %}Cancel order{% endblock %}
+{% block dashboard_subheading %}Record a cancellation before work has begun or a checkout is in progress.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'orders:detail' order.order_number as order_url %}
+  <div class="dashboard-page-heading"><div><a class="btn btn--text" href="{{ order_url }}"><i data-lucide="arrow-left"></i>Back to order</a><h2 style="margin-top:14px;">Cancel {{ order.order_number }}</h2><p>This records the cancellation in your order history.</p></div></div>
+  <section class="dashboard-panel" style="max-width:780px;"><div class="dashboard-panel__body"><div class="alert alert--warning"><i data-lucide="triangle-alert"></i><span>Completed payments are not refunded automatically. Any eligible refund is reviewed and recorded separately by the administrator.</span></div><form method="post" style="margin-top:18px;">{% csrf_token %}{% if form.non_field_errors %}<div class="alert alert--error">{{ form.non_field_errors }}</div>{% endif %}<div class="field">{{ form.reason.label_tag }}{{ form.reason }}<span class="field__help">Include enough detail for support to understand the cancellation request.</span>{% for error in form.reason.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:20px;"><a class="btn" href="{{ order_url }}">Keep order</a><button class="btn btn--danger" type="submit"><i data-lucide="ban"></i>Cancel order</button></div></form></div></section>
+{% endblock %}

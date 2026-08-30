@@ -1,0 +1,660 @@
+(() => {
+  "use strict";
+
+  const root = document.documentElement;
+  const bySelector = (selector, scope = document) => Array.from(scope.querySelectorAll(selector));
+
+  const renderIcons = () => {
+    if (window.lucide && typeof window.lucide.createIcons === "function") {
+      window.lucide.createIcons();
+    }
+  };
+  const iconElement = (name) => {
+    const icon = document.createElement("i");
+    icon.setAttribute("data-lucide", name);
+    icon.setAttribute("aria-hidden", "true");
+    return icon;
+  };
+
+  const setTheme = (theme) => {
+    root.dataset.theme = theme;
+    localStorage.setItem("cipd-help-theme", theme);
+    bySelector("[data-theme-toggle]").forEach((button) => {
+      const isDark = theme === "dark";
+      button.setAttribute("aria-label", isDark ? "Use light mode" : "Use dark mode");
+      button.setAttribute("title", isDark ? "Use light mode" : "Use dark mode");
+      const icon = button.querySelector("svg");
+      if (icon) {
+        icon.replaceWith(iconElement(isDark ? "sun" : "moon"));
+      }
+    });
+    renderIcons();
+  };
+
+  const savedTheme = localStorage.getItem("cipd-help-theme");
+  if (savedTheme === "dark" || savedTheme === "light") {
+    root.dataset.theme = savedTheme;
+  } else if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
+    root.dataset.theme = "dark";
+  }
+
+  bySelector("[data-theme-toggle]").forEach((button) => {
+    button.addEventListener("click", () => setTheme(root.dataset.theme === "dark" ? "light" : "dark"));
+  });
+
+  const header = document.querySelector("[data-header]");
+  const updateHeader = () => {
+    if (header) header.classList.toggle("is-scrolled", window.scrollY > 8);
+  };
+  updateHeader();
+  window.addEventListener("scroll", updateHeader, { passive: true });
+
+  const menuToggle = document.querySelector("[data-menu-toggle]");
+  const primaryNav = document.querySelector("[data-primary-nav]");
+  const closeMobileMenu = (restoreFocus = false) => {
+    if (!menuToggle || !primaryNav || !primaryNav.classList.contains("open")) return;
+    primaryNav.classList.remove("open");
+    document.body.classList.remove("menu-open");
+    menuToggle.setAttribute("aria-expanded", "false");
+    menuToggle.setAttribute("aria-label", "Open menu");
+    const currentIcon = menuToggle.querySelector("svg");
+    if (currentIcon) {
+      currentIcon.replaceWith(iconElement("menu"));
+      renderIcons();
+    }
+    if (restoreFocus) menuToggle.focus();
+  };
+  if (menuToggle && primaryNav) {
+    menuToggle.addEventListener("click", () => {
+      const isOpen = primaryNav.classList.toggle("open");
+      document.body.classList.toggle("menu-open", isOpen);
+      menuToggle.setAttribute("aria-expanded", String(isOpen));
+      menuToggle.setAttribute("aria-label", isOpen ? "Close menu" : "Open menu");
+      const currentIcon = menuToggle.querySelector("svg");
+      if (currentIcon) {
+        currentIcon.replaceWith(iconElement(isOpen ? "x" : "menu"));
+        renderIcons();
+      }
+    });
+    bySelector("a", primaryNav).forEach((link) => {
+      link.addEventListener("click", () => closeMobileMenu());
+    });
+  }
+
+  const closeDropdowns = () => {
+    bySelector(".nav-dropdown.open").forEach((dropdown) => {
+      dropdown.classList.remove("open");
+      const toggle = dropdown.querySelector("[data-dropdown-toggle]");
+      if (toggle) toggle.setAttribute("aria-expanded", "false");
+    });
+  };
+  bySelector("[data-dropdown-toggle]").forEach((button) => {
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const parent = button.closest(".nav-dropdown");
+      const open = parent.classList.toggle("open");
+      button.setAttribute("aria-expanded", String(open));
+      bySelector(".nav-dropdown").filter((dropdown) => dropdown !== parent).forEach((dropdown) => {
+        dropdown.classList.remove("open");
+        const toggle = dropdown.querySelector("[data-dropdown-toggle]");
+        if (toggle) toggle.setAttribute("aria-expanded", "false");
+      });
+    });
+  });
+  document.addEventListener("click", (event) => {
+    if (!event.target.closest(".nav-dropdown")) closeDropdowns();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    closeDropdowns();
+    closeMobileMenu(true);
+  });
+
+  bySelector(".flash-dismiss").forEach((button) => {
+    button.addEventListener("click", () => button.closest(".flash-message")?.remove());
+  });
+
+  bySelector("[data-accordion]").forEach((accordion) => {
+    bySelector(".accordion-trigger", accordion).forEach((button) => {
+      button.addEventListener("click", () => {
+        const item = button.closest(".accordion-item");
+        const isOpen = item.classList.toggle("open");
+        button.setAttribute("aria-expanded", String(isOpen));
+        if (accordion.dataset.multiple !== "true") {
+          bySelector(".accordion-item.open", accordion).filter((entry) => entry !== item).forEach((entry) => {
+            entry.classList.remove("open");
+            entry.querySelector(".accordion-trigger")?.setAttribute("aria-expanded", "false");
+          });
+        }
+      });
+    });
+  });
+
+  bySelector("[data-review-carousel]").forEach((carousel) => {
+    const slides = bySelector(".review-slide", carousel);
+    const position = carousel.querySelector("[data-carousel-position]");
+    let index = slides.findIndex((slide) => slide.classList.contains("active"));
+    if (index < 0) index = 0;
+    const showSlide = (nextIndex) => {
+      index = (nextIndex + slides.length) % slides.length;
+      slides.forEach((slide, slideIndex) => {
+        slide.classList.toggle("active", slideIndex === index);
+        slide.setAttribute("aria-hidden", String(slideIndex !== index));
+      });
+      if (position) position.textContent = `${index + 1} of ${slides.length}`;
+    };
+    bySelector("[data-carousel-prev]", carousel).forEach((button) => button.addEventListener("click", () => showSlide(index - 1)));
+    bySelector("[data-carousel-next]", carousel).forEach((button) => button.addEventListener("click", () => showSlide(index + 1)));
+    carousel.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        showSlide(index - 1);
+      }
+      if (event.key === "ArrowRight") {
+        event.preventDefault();
+        showSlide(index + 1);
+      }
+    });
+    showSlide(index);
+  });
+
+  const initHomeExperience = () => {
+    const home = document.querySelector(".home-page");
+    if (!home) return;
+
+    const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    home.classList.add("is-home-enhanced");
+
+    const bindImageMotion = (element, prefix, distance) => {
+      if (!element || reducedMotion || !window.matchMedia || !window.matchMedia("(min-width: 861px)").matches) return;
+      element.addEventListener("pointermove", (event) => {
+        if (event.pointerType && event.pointerType !== "mouse") return;
+        const bounds = element.getBoundingClientRect();
+        const x = ((event.clientX - bounds.left) / bounds.width - 0.5) * distance;
+        const y = ((event.clientY - bounds.top) / bounds.height - 0.5) * distance;
+        element.style.setProperty(`--${prefix}-x`, `${x.toFixed(2)}px`);
+        element.style.setProperty(`--${prefix}-y`, `${y.toFixed(2)}px`);
+      });
+      element.addEventListener("pointerleave", () => {
+        element.style.setProperty(`--${prefix}-x`, "0px");
+        element.style.setProperty(`--${prefix}-y`, "0px");
+      });
+    };
+
+    bindImageMotion(home.querySelector("[data-home-hero]"), "hero", 14);
+    bySelector("[data-home-image-motion]", home).forEach((frame) => bindImageMotion(frame, "image", 8));
+
+    const courseCarousel = home.querySelector("[data-home-course-carousel]");
+    if (courseCarousel) {
+      const viewport = courseCarousel.querySelector("[data-course-carousel-viewport]");
+      const track = courseCarousel.querySelector("[data-course-carousel-track]");
+      const slides = bySelector("[data-course-slide]", courseCarousel);
+      const controls = courseCarousel.querySelector("[data-course-carousel-controls]");
+      const previousButton = courseCarousel.querySelector("[data-course-carousel-prev]");
+      const nextButton = courseCarousel.querySelector("[data-course-carousel-next]");
+      const toggleButton = courseCarousel.querySelector("[data-course-carousel-toggle]");
+      const position = courseCarousel.querySelector("[data-course-carousel-position]");
+      const status = courseCarousel.querySelector("[data-course-carousel-status]");
+      const selectors = bySelector("[data-course-carousel-select]", courseCarousel);
+
+      if (viewport && track && slides.length) {
+        const focusableSelector = "a, button, input, select, textarea, [tabindex]";
+        let index = 0;
+        let intervalId = null;
+        let manuallyPaused = reducedMotion;
+        let pointerInside = false;
+        let focusInside = false;
+        let carouselVisible = true;
+        let touchStartX = null;
+
+        const setSlideFocusable = (slide, active) => {
+          if ("inert" in slide) {
+            slide.inert = !active;
+            return;
+          }
+          bySelector(focusableSelector, slide).forEach((element) => {
+            if (active) {
+              if (element.dataset.carouselTabindex !== undefined) {
+                const previousTabindex = element.dataset.carouselTabindex;
+                if (previousTabindex) element.setAttribute("tabindex", previousTabindex);
+                else element.removeAttribute("tabindex");
+                delete element.dataset.carouselTabindex;
+              }
+              return;
+            }
+            if (element.dataset.carouselTabindex === undefined) {
+              element.dataset.carouselTabindex = element.getAttribute("tabindex") || "";
+            }
+            element.setAttribute("tabindex", "-1");
+          });
+        };
+
+        const replaceToggleIcon = (name) => {
+          if (!toggleButton) return;
+          const currentIcon = toggleButton.querySelector("svg, i");
+          if (currentIcon) currentIcon.replaceWith(iconElement(name));
+          else toggleButton.prepend(iconElement(name));
+          renderIcons();
+        };
+
+        const updatePauseControl = () => {
+          if (!toggleButton) return;
+          const paused = manuallyPaused;
+          toggleButton.hidden = reducedMotion;
+          toggleButton.setAttribute("aria-pressed", String(paused));
+          toggleButton.setAttribute("aria-label", paused ? "Resume automatic course slideshow" : "Pause automatic course slideshow");
+          toggleButton.setAttribute("title", paused ? "Resume automatic course slideshow" : "Pause automatic course slideshow");
+          replaceToggleIcon(paused ? "play" : "pause");
+        };
+
+        const stopAutoplay = () => {
+          if (intervalId !== null) {
+            window.clearInterval(intervalId);
+            intervalId = null;
+          }
+        };
+
+        const syncAutoplay = () => {
+          stopAutoplay();
+          if (reducedMotion || manuallyPaused || pointerInside || focusInside || !carouselVisible || document.hidden) return;
+          intervalId = window.setInterval(() => goToSlide(index + 1), 6500);
+        };
+
+        const goToSlide = (nextIndex, announceChange = false) => {
+          index = (nextIndex + slides.length) % slides.length;
+          track.style.transform = `translate3d(-${index * 100}%, 0, 0)`;
+          slides.forEach((slide, slideIndex) => {
+            const active = slideIndex === index;
+            slide.classList.toggle("is-active", active);
+            slide.setAttribute("aria-hidden", String(!active));
+            setSlideFocusable(slide, active);
+          });
+          selectors.forEach((selector, selectorIndex) => {
+            const active = selectorIndex === index;
+            selector.classList.toggle("is-active", active);
+            selector.setAttribute("aria-current", String(active));
+          });
+          if (position) position.textContent = `${index + 1} of ${slides.length}`;
+          if (announceChange && status) status.textContent = `${slides[index].dataset.courseLabel || "Course"} support, slide ${index + 1} of ${slides.length}.`;
+        };
+
+        courseCarousel.classList.add("is-enhanced");
+        if (controls) controls.hidden = false;
+        goToSlide(0);
+        updatePauseControl();
+
+        previousButton?.addEventListener("click", () => {
+          goToSlide(index - 1, true);
+          syncAutoplay();
+        });
+        nextButton?.addEventListener("click", () => {
+          goToSlide(index + 1, true);
+          syncAutoplay();
+        });
+        toggleButton?.addEventListener("click", () => {
+          manuallyPaused = !manuallyPaused;
+          updatePauseControl();
+          syncAutoplay();
+        });
+        selectors.forEach((selector) => {
+          selector.addEventListener("click", () => {
+            goToSlide(Number(selector.dataset.courseCarouselSelect || 0), true);
+            syncAutoplay();
+          });
+        });
+
+        viewport.addEventListener("keydown", (event) => {
+          let nextIndex = null;
+          if (event.key === "ArrowLeft") nextIndex = index - 1;
+          if (event.key === "ArrowRight") nextIndex = index + 1;
+          if (event.key === "Home") nextIndex = 0;
+          if (event.key === "End") nextIndex = slides.length - 1;
+          if (nextIndex === null) return;
+          event.preventDefault();
+          goToSlide(nextIndex, true);
+          viewport.focus();
+          syncAutoplay();
+        });
+
+        viewport.addEventListener("pointerdown", (event) => {
+          if (event.pointerType === "touch") touchStartX = event.clientX;
+        });
+        viewport.addEventListener("pointerup", (event) => {
+          if (touchStartX === null || event.pointerType !== "touch") return;
+          const distance = event.clientX - touchStartX;
+          touchStartX = null;
+          if (Math.abs(distance) < 42) return;
+          goToSlide(distance > 0 ? index - 1 : index + 1, true);
+          syncAutoplay();
+        });
+        viewport.addEventListener("pointercancel", () => { touchStartX = null; });
+
+        courseCarousel.addEventListener("pointerenter", () => {
+          pointerInside = true;
+          syncAutoplay();
+        });
+        courseCarousel.addEventListener("pointerleave", () => {
+          pointerInside = false;
+          syncAutoplay();
+        });
+        courseCarousel.addEventListener("focusin", () => {
+          focusInside = true;
+          syncAutoplay();
+        });
+        courseCarousel.addEventListener("focusout", () => {
+          window.setTimeout(() => {
+            focusInside = courseCarousel.contains(document.activeElement);
+            syncAutoplay();
+          }, 0);
+        });
+        document.addEventListener("visibilitychange", syncAutoplay);
+
+        if ("IntersectionObserver" in window) {
+          const carouselObserver = new IntersectionObserver((entries) => {
+            carouselVisible = entries.some((entry) => entry.isIntersecting);
+            syncAutoplay();
+          }, { threshold: 0.2 });
+          carouselObserver.observe(courseCarousel);
+        }
+        syncAutoplay();
+      }
+    }
+
+    const countElements = bySelector("[data-home-count]", home);
+    const completeCount = (element) => {
+      const target = Number(element.dataset.countTo || 0);
+      const suffix = element.dataset.countSuffix || "";
+      element.textContent = `${target}${suffix}`;
+    };
+    const animateCount = (element) => {
+      const target = Number(element.dataset.countTo || 0);
+      const suffix = element.dataset.countSuffix || "";
+      const startedAt = performance.now();
+      const duration = 700;
+      const update = (now) => {
+        const progress = Math.min((now - startedAt) / duration, 1);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        element.textContent = `${Math.round(target * eased)}${suffix}`;
+        if (progress < 1) requestAnimationFrame(update);
+      };
+      requestAnimationFrame(update);
+    };
+
+    const revealElements = bySelector("[data-home-reveal]", home);
+    if (reducedMotion || !("IntersectionObserver" in window)) {
+      countElements.forEach(completeCount);
+      revealElements.forEach((element) => element.classList.add("is-visible"));
+      return;
+    }
+
+    const revealObserver = new IntersectionObserver((entries, observer) => {
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) return;
+        entry.target.classList.add("is-visible");
+        observer.unobserve(entry.target);
+      });
+    }, { threshold: 0.14 });
+    revealElements.forEach((element) => {
+      element.classList.add("home-reveal");
+      element.addEventListener("focusin", () => element.classList.add("is-visible"), { once: true });
+      revealObserver.observe(element);
+    });
+
+    const countObserver = new IntersectionObserver((entries, observer) => {
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) return;
+        animateCount(entry.target);
+        observer.unobserve(entry.target);
+      });
+    }, { threshold: 0.8 });
+    countElements.forEach((element) => countObserver.observe(element));
+  };
+
+  initHomeExperience();
+
+  bySelector("[data-price-calculator]").forEach((calculator) => {
+    const wordsInput = calculator.querySelector("[data-word-count]");
+    const pagesOutput = calculator.querySelector("[data-pages-output]");
+    const totalOutput = calculator.querySelector("[data-total-output]");
+    const rateOutput = calculator.querySelector("[data-rate-output]");
+    const currencySelect = calculator.querySelector("[data-price-currency]");
+    const ratesElement = calculator.dataset.currencyRatesId
+      ? document.getElementById(calculator.dataset.currencyRatesId)
+      : null;
+    let currencyRates = {};
+    if (ratesElement) {
+      try {
+        currencyRates = JSON.parse(ratesElement.textContent || "{}");
+      } catch (_error) {
+        currencyRates = {};
+      }
+    }
+    const wordsPerPage = Number(calculator.dataset.wordsPerPage || 275);
+
+    const selectedPricing = () => {
+      const currency = currencySelect?.value || "GBP";
+      const configured = currencyRates[currency] || {};
+      return {
+        rate: Number(configured.rate || calculator.dataset.pricePerPage || 12),
+        symbol: configured.symbol || "\u00a3",
+      };
+    };
+
+    const updatePrice = () => {
+      const words = Number(wordsInput?.value || 0);
+      const pages = words > 0 ? Math.round((words / wordsPerPage) * 10) / 10 : 0;
+      const pricing = selectedPricing();
+      const total = pages * pricing.rate;
+      if (pagesOutput) pagesOutput.textContent = pages.toFixed(pages % 1 ? 1 : 0);
+      if (rateOutput) rateOutput.textContent = pricing.symbol + pricing.rate.toFixed(2);
+      if (totalOutput) totalOutput.textContent = pricing.symbol + total.toFixed(2);
+      calculator.querySelector("[data-hidden-pages]")?.setAttribute("value", pages.toFixed(1));
+      calculator.querySelector("[data-hidden-total]")?.setAttribute("value", total.toFixed(2));
+    };
+    wordsInput?.addEventListener("input", updatePrice);
+    currencySelect?.addEventListener("change", updatePrice);
+    updatePrice();
+  });
+
+  bySelector("[data-file-input]").forEach((container) => {
+    const input = container.querySelector("input[type=file]");
+    const label = container.querySelector("[data-file-label]");
+    input?.addEventListener("change", () => {
+      if (!label) return;
+      const files = Array.from(input.files || []);
+      label.textContent = files.length ? files.map((file) => file.name).join(", ") : "Choose files or drag them here";
+    });
+  });
+
+  bySelector("[data-public-order-file-picker]").forEach((picker) => {
+    const input = picker.querySelector('input[type="file"]');
+    const target = document.querySelector(picker.dataset.fileList || "");
+    const count = document.querySelector(picker.dataset.fileCount || "");
+    if (!input || !target || !count) return;
+
+    let selectedFiles = [];
+    let canSynchronizeFileList = typeof window.DataTransfer === "function";
+    const canUseFormDataFallback = Boolean(input.form && input.name && window.FormDataEvent);
+    let useFormDataFallback = false;
+
+    input.setAttribute("aria-controls", target.id);
+    if (picker.dataset.fileHelp) input.setAttribute("aria-describedby", picker.dataset.fileHelp);
+
+    const inputFiles = () => Array.from(input.files || []);
+    const fileKey = (file) => [file.name, file.size, file.lastModified, file.type].join(":");
+    const fileExtension = (file) => {
+      const name = file.name || "";
+      const dotIndex = name.lastIndexOf(".");
+      return dotIndex < 0 ? "" : name.slice(dotIndex + 1).toUpperCase();
+    };
+    const fileSize = (bytes) => {
+      if (!bytes) return "0 B";
+      const units = ["B", "KB", "MB", "GB"];
+      const unitIndex = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
+      const value = Math.round((bytes / Math.pow(1024, unitIndex)) * 10) / 10;
+      return `${value} ${units[unitIndex]}`;
+    };
+    const fileType = (file) => {
+      const extension = fileExtension(file);
+      return extension ? `${extension} file` : (file.type || "File");
+    };
+    const syncInputFiles = () => {
+      if (!canSynchronizeFileList) {
+        useFormDataFallback = canUseFormDataFallback;
+        return false;
+      }
+      try {
+        const transfer = new window.DataTransfer();
+        selectedFiles.forEach((file) => transfer.items.add(file));
+        input.files = transfer.files;
+        useFormDataFallback = false;
+        return true;
+      } catch (error) {
+        canSynchronizeFileList = false;
+        useFormDataFallback = canUseFormDataFallback;
+        return false;
+      }
+    };
+    const renderSelection = () => {
+      count.textContent = selectedFiles.length
+        ? `${selectedFiles.length} ${selectedFiles.length === 1 ? "file" : "files"} ready to save`
+        : (count.dataset.emptyLabel || "No files added yet");
+      target.replaceChildren();
+      target.hidden = selectedFiles.length === 0;
+
+      selectedFiles.forEach((file, index) => {
+        const item = document.createElement("div");
+        const icon = iconElement("file-text");
+        const details = document.createElement("span");
+        const filename = document.createElement("strong");
+        const metadata = document.createElement("span");
+        const remove = document.createElement("button");
+
+        item.className = "public-order-file-picker__item";
+        item.setAttribute("role", "listitem");
+        details.className = "public-order-file-picker__details";
+        filename.className = "public-order-file-picker__name";
+        metadata.className = "public-order-file-picker__meta";
+        filename.textContent = file.name;
+        metadata.textContent = `${fileType(file)} | ${fileSize(file.size)}`;
+        details.append(filename, metadata);
+
+        remove.className = "public-order-file-picker__remove";
+        remove.type = "button";
+        remove.setAttribute("aria-label", `Remove ${file.name}`);
+        remove.setAttribute("title", `Remove ${file.name}`);
+        remove.setAttribute("aria-controls", target.id);
+        remove.append(iconElement("x"));
+
+        if (!canSynchronizeFileList && !canUseFormDataFallback) {
+          remove.disabled = true;
+          remove.setAttribute("aria-label", "Individual removal is unavailable in this browser. Choose files again to replace the selection.");
+          remove.setAttribute("title", "Choose files again to replace the selection.");
+        } else {
+          remove.addEventListener("click", () => {
+            const previousFiles = selectedFiles.slice();
+            selectedFiles.splice(index, 1);
+            if (!syncInputFiles() && !useFormDataFallback) selectedFiles = previousFiles;
+            renderSelection();
+          });
+        }
+
+        item.append(icon, details, remove);
+        target.append(item);
+      });
+      renderIcons();
+    };
+
+    input.addEventListener("change", () => {
+      const chosenFiles = inputFiles();
+      const mergedFiles = selectedFiles.slice();
+      chosenFiles.forEach((file) => {
+        if (!mergedFiles.some((selected) => fileKey(selected) === fileKey(file))) mergedFiles.push(file);
+      });
+      selectedFiles = mergedFiles;
+      if (!syncInputFiles() && !useFormDataFallback) selectedFiles = chosenFiles;
+      renderSelection();
+    });
+
+    if (canUseFormDataFallback) {
+      input.form.addEventListener("formdata", (event) => {
+        if (!useFormDataFallback || !event.formData) return;
+        event.formData.delete(input.name);
+        selectedFiles.forEach((file) => event.formData.append(input.name, file, file.name));
+      });
+    }
+
+    renderSelection();
+  });
+
+  bySelector("[data-password-toggle]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const input = button.parentElement?.querySelector("input");
+      if (!input) return;
+      const reveal = input.type === "password";
+      input.type = reveal ? "text" : "password";
+      button.setAttribute("aria-label", reveal ? "Hide password" : "Show password");
+      const icon = button.querySelector("svg");
+      if (icon) {
+        icon.replaceWith(iconElement(reveal ? "eye-off" : "eye"));
+        renderIcons();
+      }
+    });
+  });
+
+  bySelector("[data-password-input]").forEach((input) => {
+    const meter = input.parentElement?.parentElement?.querySelector("[data-password-strength]");
+    input.addEventListener("input", () => {
+      const value = input.value;
+      let score = 0;
+      if (value.length >= 12) score += 1;
+      if (/[a-z]/.test(value) && /[A-Z]/.test(value)) score += 1;
+      if (/\d/.test(value)) score += 1;
+      if (/[^A-Za-z0-9]/.test(value)) score += 1;
+      if (meter) meter.dataset.strength = String(score);
+    });
+  });
+
+  bySelector("[data-portfolio-filter]").forEach((filter) => {
+    const cards = bySelector("[data-portfolio-card]");
+    bySelector("button", filter).forEach((button) => {
+      button.addEventListener("click", () => {
+        const category = button.dataset.filter || "all";
+        bySelector("button", filter).forEach((entry) => entry.classList.toggle("active", entry === button));
+        cards.forEach((card) => {
+          card.hidden = category !== "all" && card.dataset.category !== category;
+        });
+      });
+    });
+  });
+
+  const modal = document.querySelector("[data-document-modal]");
+  bySelector("[data-open-document]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const title = button.dataset.documentTitle;
+      if (modal) {
+        modal.classList.add("open");
+        modal.setAttribute("aria-hidden", "false");
+        const heading = modal.querySelector("[data-document-title]");
+        if (heading && title) heading.textContent = title;
+        document.body.classList.add("menu-open");
+        modal.querySelector("[data-close-document]")?.focus();
+      }
+    });
+  });
+  const closeModal = () => {
+    if (!modal) return;
+    modal.classList.remove("open");
+    modal.setAttribute("aria-hidden", "true");
+    document.body.classList.remove("menu-open");
+  };
+  modal?.querySelector("[data-close-document]")?.addEventListener("click", closeModal);
+  modal?.addEventListener("click", (event) => {
+    if (event.target === modal) closeModal();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") closeModal();
+  });
+
+  renderIcons();
+})();

@@ -1,0 +1,60 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}{% if is_edit %}Edit portfolio item{% else %}New portfolio item{% endif %}{% endblock %}
+{% block dashboard_role_label %}Administration{% endblock %}
+{% block dashboard_heading %}{% if is_edit %}Edit portfolio item{% else %}New portfolio item{% endif %}{% endblock %}
+{% block dashboard_subheading %}Publish a redacted portfolio sample for prospective learners.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'content:portfolio_list' as portfolio_list_url %}
+  <div class="dashboard-page-heading">
+    <div>
+      <a class="btn btn--text" href="{{ portfolio_list_url }}"><i data-lucide="arrow-left"></i>Back to portfolio</a>
+      <h2 style="margin-top:14px;">{% if is_edit %}Edit portfolio item{% else %}Create portfolio item{% endif %}</h2>
+      <p>Add the course context, a short description, and a PDF preview.</p>
+    </div>
+  </div>
+
+  <section class="dashboard-panel" style="max-width:920px;">
+    <div class="dashboard-panel__body">
+      <form method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="alert alert--error">{{ form.non_field_errors }}</div>{% endif %}
+        <div class="form-grid">
+          {% include "orders/_course_unit_picker.html" with picker_catalogue_id="portfolio-course-unit-catalogue" %}
+          <div class="field field--span-all">
+            {{ form.assignment_title.label_tag }}
+            {{ form.assignment_title }}
+            {% for error in form.assignment_title.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+          </div>
+          <div class="field field--span-all">
+            {{ form.description.label_tag }}
+            {{ form.description }}
+            {% for error in form.description.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+          </div>
+          <div class="field">
+            {{ form.document.label_tag }}
+            {{ form.document }}
+            <span class="field__help">Portfolio previews accept PDF documents only.</span>
+            {% for error in form.document.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+          </div>
+          <div class="field">
+            {{ form.status.label_tag }}
+            {{ form.status }}
+            {% for error in form.status.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+          </div>
+          <div class="field">
+            {{ form.sort_order.label_tag }}
+            {{ form.sort_order }}
+            {% for error in form.sort_order.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+          </div>
+        </div>
+        {{ form.course_unit_picker_data|json_script:"portfolio-course-unit-catalogue" }}
+        <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:20px;">
+          <a class="btn" href="{{ portfolio_list_url }}">Cancel</a>
+          <button class="btn btn--primary" type="submit"><i data-lucide="save"></i>{% if is_edit %}Save changes{% else %}Save portfolio item{% endif %}</button>
+        </div>
+      </form>
+    </div>
+  </section>
+{% endblock %}

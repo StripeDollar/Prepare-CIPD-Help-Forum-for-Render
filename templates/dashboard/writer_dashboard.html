@@ -1,0 +1,175 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block body_class %}dashboard-page writer-dashboard{% endblock %}
+{% block dashboard_title %}Writer dashboard{% endblock %}
+{% block dashboard_role_label %}Writer workspace{% endblock %}
+{% block dashboard_heading %}Writer workspace{% endblock %}
+{% block dashboard_subheading %}Manage assignments, submissions, deadlines, and account settings from one focused workspace.{% endblock %}
+
+{% block dashboard_nav %}
+  {% url 'dashboard:writer' as writer_url %}
+  {% url 'orders:list' as orders_url %}
+  {% url 'communications:list' as messages_url %}
+  {% url 'accounts:profile' as profile_url %}
+  {% url 'payments:writer_payout_history' as payout_history_url %}
+  <div class="dashboard-nav__group">
+    <span class="dashboard-nav__label">Assignments</span>
+    <a class="dashboard-nav__link is-active" href="{{ writer_url|default:'#' }}"><i data-lucide="layout-dashboard"></i>Overview</a>
+    <a class="dashboard-nav__link" href="{{ orders_url|default:'#' }}?status=available"><i data-lucide="inbox"></i>Available orders{% if writer_metrics.available_orders %}<span class="dashboard-nav__badge">{{ writer_metrics.available_orders }}</span>{% endif %}</a>
+    <a class="dashboard-nav__link" href="{{ orders_url|default:'#' }}?status=assigned"><i data-lucide="clipboard-list"></i>Assigned orders</a>
+    <a class="dashboard-nav__link" href="{{ orders_url|default:'#' }}?status=in_progress"><i data-lucide="pen-line"></i>In progress{% if writer_metrics.in_progress %}<span class="dashboard-nav__badge">{{ writer_metrics.in_progress }}</span>{% endif %}</a>
+    <a class="dashboard-nav__link" href="{{ orders_url|default:'#' }}?status=revision"><i data-lucide="rotate-ccw"></i>Revisions{% if writer_metrics.revisions %}<span class="dashboard-nav__badge">{{ writer_metrics.revisions }}</span>{% endif %}</a>
+    <a class="dashboard-nav__link" href="{{ orders_url|default:'#' }}?status=completed"><i data-lucide="circle-check-big"></i>Completed orders</a>
+  </div>
+  <div class="dashboard-nav__group">
+    <span class="dashboard-nav__label">Delivery</span>
+    <a class="dashboard-nav__link" href="#writer-deadlines"><i data-lucide="calendar-clock"></i>Deadlines</a>
+    <a class="dashboard-nav__link" href="#writer-workflow"><i data-lucide="send"></i>Submission workflow</a>
+    <a class="dashboard-nav__link" href="{{ messages_url|default:'#' }}"><i data-lucide="messages-square"></i>Messages{% if unread_messages_count %}<span class="dashboard-nav__badge">{{ unread_messages_count }}</span>{% endif %}</a>
+  </div>
+  <div class="dashboard-nav__group">
+    <span class="dashboard-nav__label">Earnings</span>
+    <a class="dashboard-nav__link" href="{{ payout_history_url|default:'#writer-finance' }}"><i data-lucide="wallet-cards"></i>Funds and payouts</a>
+    <a class="dashboard-nav__link" href="#writer-performance"><i data-lucide="star"></i>Performance and reviews</a>
+  </div>
+  <div class="dashboard-nav__group">
+    <span class="dashboard-nav__label">Account</span>
+    <a class="dashboard-nav__link" href="{{ profile_url|default:'#' }}"><i data-lucide="user-round"></i>Account Profile Settings</a>
+  </div>
+{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'orders:list' as orders_url %}
+  {% url 'communications:list' as messages_url %}
+  {% url 'accounts:profile' as profile_url %}
+  {% url 'payments:writer_payout_history' as payout_history_url %}
+
+  <section class="writer-overview" aria-label="Writer account overview">
+    <div class="writer-overview__copy">
+      <span class="writer-overview__eyebrow"><i data-lucide="pen-tool"></i>Assignment desk</span>
+      <h2>Good {{ greeting|default:'day' }}, {{ user.first_name|default:'Writer' }}</h2>
+      <p>Review paid briefs, protect time around deadlines, and follow each order's confirmed delivery workflow.</p>
+    </div>
+    <div class="writer-overview__meta">
+      <span class="writer-overview__status {% if user.is_writer_approved %}writer-overview__status--ready{% endif %}"><i data-lucide="{% if user.is_writer_approved %}badge-check{% else %}clock-3{% endif %}"></i>{% if user.is_writer_approved %}Approved for assignments{% else %}Awaiting approval{% endif %}</span>
+      <div class="writer-overview__actions">
+        <a class="btn btn--light" href="{{ orders_url|default:'#' }}?status=available"><i data-lucide="search"></i>Browse work</a>
+        <a class="btn writer-overview__primary-action" href="{{ orders_url|default:'#' }}?status=in_progress"><i data-lucide="clipboard-check"></i>My active work</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="dashboard-grid dashboard-grid--stats writer-stat-grid" aria-label="Writer assignment metrics">
+    <article class="stat-card writer-stat-card writer-stat-card--available"><span class="stat-card__icon"><i data-lucide="inbox"></i></span><span><span class="stat-card__label">Available orders</span><strong class="stat-card__value">{{ writer_metrics.available_orders|default:0 }}</strong><span class="stat-card__trend stat-card__trend--neutral">Paid briefs open to approved writers</span></span></article>
+    <article class="stat-card writer-stat-card writer-stat-card--active"><span class="stat-card__icon stat-card__icon--green"><i data-lucide="pen-line"></i></span><span><span class="stat-card__label">Active workload</span><strong class="stat-card__value">{{ writer_metrics.assigned|default:0 }}</strong><span class="stat-card__trend stat-card__trend--neutral">{{ writer_metrics.in_progress|default:0 }} currently in progress</span></span></article>
+    <article class="stat-card writer-stat-card writer-stat-card--revision"><span class="stat-card__icon stat-card__icon--amber"><i data-lucide="rotate-ccw"></i></span><span><span class="stat-card__label">Revisions</span><strong class="stat-card__value">{{ writer_metrics.revisions|default:0 }}</strong><span class="stat-card__trend stat-card__trend--neutral">Review feedback and update work promptly</span></span></article>
+    <article class="stat-card writer-stat-card writer-stat-card--complete"><span class="stat-card__icon stat-card__icon--green"><i data-lucide="circle-check-big"></i></span><span><span class="stat-card__label">Completed orders</span><strong class="stat-card__value">{{ performance.completed|default:0 }}</strong><span class="stat-card__trend stat-card__trend--neutral">Delivered work in your assignment history</span></span></article>
+  </section>
+
+  <section class="dashboard-grid dashboard-grid--two writer-section-gap">
+    <article class="dashboard-panel">
+      <header class="dashboard-panel__header">
+        <div><h3>Assigned work</h3><p>Open an order to read the brief, download files, update progress, or submit work.</p></div>
+        <a class="btn btn--text" href="{{ orders_url|default:'#' }}?status=in_progress">View in-progress<i data-lucide="arrow-right"></i></a>
+      </header>
+      <div class="table-wrap">
+        <table class="dashboard-table">
+          <thead><tr><th>Order</th><th>Deadline</th><th>Status</th><th><span class="visually-hidden">Open order</span></th></tr></thead>
+          <tbody>
+            {% for order in assigned_orders %}
+              {% url 'orders:detail' order.order_number as order_url %}
+              <tr>
+                <td><a class="dashboard-table__title" href="{{ order_url|default:'#' }}">{{ order.order_number|default:order.pk }}</a><span class="dashboard-table__meta">{{ order.course_level.provider|default:'Course' }} {{ order.course_level|default:'' }}{% if order.unit_code %} | {{ order.unit_code }}{% endif %}</span></td>
+                <td><time datetime="{{ order.deadline|date:'c' }}">{{ order.deadline|date:'d M, H:i'|default:'Not set' }}</time></td>
+                <td><span class="status-badge status-badge--{{ order.status|default:'progress'|lower }}">{{ order.get_status_display|default:order.status|default:'Assigned' }}</span></td>
+                <td><a class="btn btn--sm" href="{{ order_url|default:'#' }}">Open</a></td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="4"><div class="empty-state"><div><span class="empty-state__icon"><i data-lucide="pen-line"></i></span><h3>No assigned work</h3><p>Accepted and administrator-assigned orders will appear here.</p><a class="btn btn--primary" href="{{ orders_url|default:'#' }}?status=available">Browse available orders</a></div></div></td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </article>
+
+    <article class="dashboard-panel" id="writer-deadlines">
+      <header class="dashboard-panel__header"><div><h3>Upcoming deadlines</h3><p>Keep the next delivery window visible while planning your workload.</p></div></header>
+      <div class="dashboard-panel__body">
+        <div class="deadline-list writer-deadline-list">
+          {% for order in assigned_orders|slice:':4' %}
+            {% url 'orders:detail' order.order_number as order_url %}
+            <div class="deadline-item"><span class="deadline-item__date">{{ order.deadline|date:'d M'|default:'--' }}</span><span class="deadline-item__content"><a class="deadline-item__title" href="{{ order_url|default:'#' }}">{{ order.order_number|default:order.pk }} {{ order.assignment_title|default:'Assignment' }}</a><span class="deadline-item__meta">Due {{ order.deadline|date:'d M Y, H:i'|default:'not set' }}</span></span><span class="status-badge status-badge--{{ order.status|default:'progress'|lower }}">{{ order.get_status_display|default:order.status|default:'Active' }}</span></div>
+          {% empty %}
+            <div class="empty-state"><div><span class="empty-state__icon"><i data-lucide="calendar-clock"></i></span><h3>No upcoming deadlines</h3><p>Deadlines appear here when an assignment is allocated to you.</p></div></div>
+          {% endfor %}
+        </div>
+      </div>
+    </article>
+  </section>
+
+  <section class="dashboard-grid dashboard-grid--two writer-section-gap">
+    <article class="dashboard-panel">
+      <header class="dashboard-panel__header"><div><h3>Available opportunities</h3><p>Review paid briefs before accepting work into your queue.</p></div><a class="btn btn--text" href="{{ orders_url|default:'#' }}?status=available">Browse all<i data-lucide="arrow-right"></i></a></header>
+      <div class="dashboard-panel__body">
+        <div class="deadline-list writer-opportunity-list">
+          {% for order in available_orders|slice:':3' %}
+            {% url 'orders:detail' order.order_number as order_url %}
+            <div class="deadline-item"><span class="deadline-item__date">{{ order.page_count|default:'-' }} pg</span><span class="deadline-item__content"><a class="deadline-item__title" href="{{ order_url|default:'#' }}">{{ order.course_level.provider|default:'Course' }} {{ order.course_level|default:'' }}: {{ order.assignment_title|default:'Assignment brief' }}</a><span class="deadline-item__meta">Due {{ order.deadline|date:'d M, H:i'|default:'not set' }}{% if order.writer_rate_per_page %} | Rate GBP {{ order.writer_rate_per_page }} per page{% endif %}</span></span><a class="btn btn--sm" href="{{ order_url|default:'#' }}">Review</a></div>
+          {% empty %}
+            <div class="empty-state"><div><span class="empty-state__icon"><i data-lucide="inbox"></i></span><h3>No available orders right now</h3><p>Paid work is listed here when it is ready for an approved writer to accept.</p><a class="btn btn--primary" href="{{ orders_url|default:'#' }}?status=available">Refresh list</a></div></div>
+          {% endfor %}
+        </div>
+      </div>
+    </article>
+
+    <article class="dashboard-panel" id="writer-workflow">
+      <header class="dashboard-panel__header"><div><h3>Submission workflow</h3><p>Your saved choice is applied when you accept an assignment and then recorded on that order.</p></div><a class="btn btn--text" href="{{ profile_url|default:'#' }}#profile-details">Change<i data-lucide="arrow-up-right"></i></a></header>
+      <div class="dashboard-panel__body">
+        <div class="writer-workflow-card">
+          <span class="writer-workflow-card__icon"><i data-lucide="{% if writer_settings.submission_workflow == 'direct_client' %}send{% else %}shield-check{% endif %}"></i></span>
+          <div>
+            <strong>{{ writer_settings.get_submission_workflow_display|default:'Upload work to Admin' }}</strong>
+            {% if writer_settings.submission_workflow == 'direct_client' %}
+              <p>Newly accepted work is delivered directly to the client. Existing assignments retain their recorded delivery route.</p>
+            {% else %}
+              <p>Newly accepted work is sent to an administrator for review. Existing assignments retain their recorded delivery route.</p>
+            {% endif %}
+          </div>
+        </div>
+        <div class="writer-checklist">
+          <span><i data-lucide="file-down"></i>Download the client files from the order workspace.</span>
+          <span><i data-lucide="upload"></i>Upload completed work, revised work, or a draft from the same order.</span>
+          <span><i data-lucide="message-square"></i>Use Messages to discuss questions with the administrator.</span>
+        </div>
+      </div>
+    </article>
+  </section>
+
+  <section class="dashboard-grid dashboard-grid--two writer-section-gap">
+    <article class="dashboard-panel" id="writer-finance">
+      <header class="dashboard-panel__header"><div><h3>Funds and payouts</h3><p>Available balance and reconciled payout status for completed work.</p></div><a class="btn btn--text" href="{{ payout_history_url|default:'#' }}">View history<i data-lucide="arrow-right"></i></a></header>
+      <div class="dashboard-panel__body">
+        <div class="writer-funds">
+          <div class="writer-funds__item writer-funds__item--available"><span>Available balance</span><strong>GBP {{ writer_finance.pending|default:'0.00' }}</strong><small>Available Funds</small></div>
+          <div class="writer-funds__item writer-funds__item--paid"><span>Paid out</span><strong>GBP {{ writer_finance.paid|default:'0.00' }}</strong><small>Reconciled transfer</small></div>
+          <div class="writer-funds__item writer-funds__item--hold"><span>On hold</span><strong>GBP {{ writer_finance.on_hold|default:'0.00' }}</strong></div>
+        </div>
+        <p class="writer-panel-note"><i data-lucide="info"></i>Available Balance is completed work ready for payout. Paid Out is recorded only after an administrator reconciles an external transfer.</p>
+      </div>
+    </article>
+
+    <article class="dashboard-panel" id="writer-performance">
+      <header class="dashboard-panel__header"><div><h3>Performance and reviews</h3><p>Delivery history and client feedback.</p></div></header>
+      <div class="dashboard-panel__body">
+        <div class="writer-performance-grid">
+          <div><span>Completed</span><strong>{{ performance.completed|default:0 }}</strong></div>
+          <div><span>On-time rate</span><strong>{{ performance.on_time_rate|default:'--' }}</strong></div>
+          <div><span>Rating</span><strong>{% if performance.rating == '--' %}No ratings{% else %}{{ performance.rating }}{% endif %}</strong></div>
+        </div>
+        <p class="writer-panel-note"><i data-lucide="chart-no-axes-combined"></i>Performance is calculated from completed assignments and their deadlines.</p>
+      </div>
+    </article>
+
+  </section>
+
+{% endblock %}

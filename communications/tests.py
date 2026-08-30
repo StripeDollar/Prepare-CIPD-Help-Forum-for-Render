@@ -1,0 +1,282 @@
+from unittest.mock import patch
+
+from django.core import mail
+from django.test import TestCase, override_settings
+from django.urls import reverse
+
+from accounts.models import Country, User, UserRole
+
+from .models import Complaint, ContactRequest, Conversation, Message, QuoteRequest
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class AdministrationCommunicationTests(TestCase):
+    def setUp(self):
+        self.admin = self.create_user("admin-comms@example.test", UserRole.ADMIN, is_staff=True, is_superuser=True)
+        self.client_user = self.create_user("client-comms@example.test", UserRole.CLIENT)
+        self.quote = QuoteRequest.objects.create(
+            first_name="Amina",
+            last_name="Njoroge",
+            email="amina@example.test",
+            phone_number="+254712345678",
+            country="KE",
+            word_count=1200,
+            course_interest="CIPD",
+            message="Please provide a quote.",
+        )
+        self.contact = ContactRequest.objects.create(
+            name="Sam Client",
+            email="sam@example.test",
+            subject="Account support",
+            message="I need assistance with my client account.",
+        )
+
+    def create_user(self, email, role, **kwargs):
+        return User.objects.create_user(
+            email=email,
+            password="Strong!Pass123",
+            first_name="Support",
+            last_name=role.title(),
+            phone_number=f"+447700{User.objects.count() + 700000:06d}",
+            country=Country.UNITED_KINGDOM,
+            role=role,
+            is_email_verified=True,
+            **kwargs,
+        )
+
+    def test_admin_can_manage_quote_and_contact_enquiries(self):
+        self.client.force_login(self.admin)
+
+        quote_response = self.client.post(
+            reverse("communications:quote_request_manage", args=[self.quote.pk]),
+            {"status": QuoteRequest.Status.CONTACTED, "admin_response": "Your tailored quote is ready."},
+        )
+        contact_response = self.client.post(
+            reverse("communications:contact_request_manage", args=[self.contact.pk]),
+            {"status": ContactRequest.Status.IN_PROGRESS, "admin_response": "We are reviewing your account."},
+        )
+
+        self.assertEqual(quote_response.status_code, 302)
+        self.assertEqual(contact_response.status_code, 302)
+        self.quote.refresh_from_db()
+        self.contact.refresh_from_db()
+        self.assertEqual(self.quote.status, QuoteRequest.Status.CONTACTED)
+        self.assertEqual(self.contact.status, ContactRequest.Status.IN_PROGRESS)
+        self.assertIsNotNone(self.quote.responded_at)
+        self.assertIsNotNone(self.contact.responded_at)
+
+    def test_admin_can_open_a_conversation_with_a_client(self):
+        self.client.force_login(self.admin)
+
+        response = self.client.post(
+            reverse("communications:start"),
+            {"recipient": self.client_user.pk, "subject": "Client account support"},
+        )
+
+        self.assertEqual(response.status_code, 302)
+        conversation = Conversation.objects.get(subject="Client account support")
+        self.assertTrue(conversation.participants.filter(pk=self.admin.pk).exists())
+        self.assertTrue(conversation.participants.filter(pk=self.client_user.pk).exists())
+
+    def test_client_cannot_open_admin_enquiry_queues(self):
+        self.client.force_login(self.client_user)
+
+        response = self.client.get(reverse("communications:quote_request_list"))
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_client_can_start_a_conversation_with_an_administrator(self):
+        self.client.force_login(self.client_user)
+
+        response = self.client.post(
+            reverse("communications:start"),
+            {"recipient": self.admin.pk, "subject": "Order support"},
+        )
+
+        self.assertEqual(response.status_code, 302)
+        conversation = Conversation.objects.get(subject="Order support")
+        self.assertTrue(conversation.participants.filter(pk=self.client_user.pk).exists())
+        self.assertTrue(conversation.participants.filter(pk=self.admin.pk).exists())
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class ClientComplaintTests(TestCase):
+    def setUp(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from catalog.models import CourseLevel, CourseUnit
+        from orders.models import Order
+
+        self.admin = self.create_user("complaint-admin@example.test", UserRole.ADMIN, "+447700902001", is_staff=True, is_superuser=True)
+        self.client_user = self.create_user("complaint-client@example.test", UserRole.CLIENT, "+447700902002")
+        self.other_client = self.create_user("complaint-other@example.test", UserRole.CLIENT, "+447700902003")
+        level = CourseLevel.objects.create(provider="CIPD", level=5)
+        unit = CourseUnit.objects.create(course_level=level, code="5CO01", name="Organisational performance")
+        self.order = Order.objects.create(
+            client=self.client_user,
+            course_level=level,
+            unit=unit,
+            assignment_title="Client complaint order",
+            assignment_description="A detailed assessment brief.",
+            word_count=275,
+            referencing_style="Harvard",
+            deadline=timezone.now() + timedelta(days=5),
+        )
+        self.other_order = Order.objects.create(
+            client=self.other_client,
+            course_level=level,
+            unit=unit,
+            assignment_title="Other client order",
+            assignment_description="A detailed assessment brief.",
+            word_count=275,
+            referencing_style="Harvard",
+            deadline=timezone.now() + timedelta(days=5),
+        )
+
+    def create_user(self, email, role, phone_number, **kwargs):
+        return User.objects.create_user(
+            email=email,
+            password="Strong!Pass123",
+            first_name="Complaint",
+            last_name=role.title(),
+            phone_number=phone_number,
+            country=Country.UNITED_KINGDOM,
+            role=role,
+            is_email_verified=True,
+            **kwargs,
+        )
+
+    def test_client_complaint_is_scoped_to_owned_order_and_visible_in_history(self):
+        self.client.force_login(self.client_user)
+
+        response = self.client.post(
+            reverse("communications:complaint_create_for_order", args=[self.order.order_number]),
+            {"subject": "Delivery concern", "details": "Please review the planned delivery date."},
+        )
+
+        self.assertRedirects(response, reverse("communications:complaint_list"), fetch_redirect_response=False)
+        complaint = Complaint.objects.get()
+        self.assertEqual(complaint.client, self.client_user)
+        self.assertEqual(complaint.order, self.order)
+        self.assertTrue(complaint.complaint_number.startswith("CMP-"))
+        history = self.client.get(reverse("communications:complaint_list"))
+        self.assertEqual(list(history.context["complaints"]), [complaint])
+
+    def test_client_cannot_attach_a_complaint_to_another_clients_order(self):
+        self.client.force_login(self.client_user)
+
+        form_rejection = self.client.post(
+            reverse("communications:complaint_create"),
+            {
+                "order": self.other_order.pk,
+                "subject": "Improper reference",
+                "details": "This must not be linked to another client order.",
+            },
+        )
+        fixed_route_rejection = self.client.get(
+            reverse("communications:complaint_create_for_order", args=[self.other_order.order_number])
+        )
+
+        self.assertEqual(form_rejection.status_code, 200)
+        self.assertEqual(fixed_route_rejection.status_code, 404)
+        self.assertFalse(Complaint.objects.exists())
+
+    def test_admin_can_record_a_response_and_client_history_remains_isolated(self):
+        complaint = Complaint.objects.create(
+            client=self.client_user,
+            order=self.order,
+            subject="Payment concern",
+            details="Please explain the outstanding amount.",
+        )
+        other_complaint = Complaint.objects.create(
+            client=self.other_client,
+            order=self.other_order,
+            subject="Other concern",
+            details="This belongs to another client.",
+        )
+        self.client.force_login(self.admin)
+
+        response = self.client.post(
+            reverse("communications:complaint_manage", args=[complaint.pk]),
+            {"status": Complaint.Status.RESOLVED, "admin_response": "The payment record has been reviewed."},
+        )
+
+        self.assertRedirects(response, reverse("communications:complaint_manage", args=[complaint.pk]), fetch_redirect_response=False)
+        complaint.refresh_from_db()
+        self.assertEqual(complaint.status, Complaint.Status.RESOLVED)
+        self.assertEqual(complaint.responded_by, self.admin)
+        self.assertIsNotNone(complaint.responded_at)
+
+        self.client.force_login(self.client_user)
+        history = self.client.get(reverse("communications:complaint_list"))
+        self.assertEqual(list(history.context["complaints"]), [complaint])
+        self.assertNotIn(other_complaint, history.context["complaints"])
+
+
+@override_settings(SECURE_SSL_REDIRECT=False, EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+class MessageNotificationTests(TestCase):
+    def setUp(self):
+        self.admin = self.create_user("admin-notify@example.test", UserRole.ADMIN, is_staff=True, is_superuser=True)
+        self.writer = self.create_user(
+            "writer-notify@example.test",
+            UserRole.WRITER,
+            is_writer_approved=True,
+        )
+        self.conversation = Conversation.objects.create(created_by=self.admin, subject="Writer assignment")
+        self.conversation.participants.add(self.admin, self.writer)
+
+    def create_user(self, email, role, **kwargs):
+        return User.objects.create_user(
+            email=email,
+            password="Strong!Pass123",
+            first_name="Message",
+            last_name=role.title(),
+            phone_number=f"+447700{User.objects.count() + 800000:06d}",
+            country=Country.UNITED_KINGDOM,
+            role=role,
+            is_email_verified=True,
+            **kwargs,
+        )
+
+    def send_message(self, body="Private assignment detail: confidential source material"):
+        self.client.force_login(self.admin)
+        return self.client.post(
+            reverse("communications:detail", args=[self.conversation.pk]),
+            {"body": body},
+        )
+
+    def test_writer_with_message_email_preferences_receives_private_notice(self):
+        response = self.send_message()
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(len(mail.outbox), 1)
+        notification = mail.outbox[0]
+        self.assertEqual(notification.to, [self.writer.email])
+        self.assertIn("New CIPD Help Forum message available", notification.subject)
+        self.assertIn(reverse("dashboard"), notification.body)
+        self.assertNotIn("Private assignment detail", notification.body)
+        self.assertNotIn("confidential source material", notification.body)
+
+    def test_writer_with_either_notification_preference_disabled_receives_no_notice(self):
+        for field_name in ("notification_email", "notification_messages"):
+            with self.subTest(field_name=field_name):
+                setattr(self.writer.profile, field_name, False)
+                self.writer.profile.save(update_fields=[field_name])
+
+                response = self.send_message(body=f"Message with {field_name} disabled")
+
+                self.assertEqual(response.status_code, 302)
+                self.assertEqual(len(mail.outbox), 0)
+                setattr(self.writer.profile, field_name, True)
+                self.writer.profile.save(update_fields=[field_name])
+
+    @patch("communications.services.send_mail", side_effect=RuntimeError("mail backend unavailable"))
+    def test_message_is_saved_when_notification_delivery_fails(self, mocked_send_mail):
+        with self.assertLogs("communications.services", level="WARNING"):
+            response = self.send_message()
+
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(Message.objects.filter(conversation=self.conversation).exists())
+        mocked_send_mail.assert_called_once()

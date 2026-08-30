@@ -1,0 +1,112 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Checkout{% endblock %}
+{% block dashboard_heading %}Checkout{% endblock %}
+{% block dashboard_subheading %}Choose a secure payment method and one of its supported currencies.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'orders:detail' order.order_number as order_url %}
+  <div class="dashboard-page-heading">
+    <div>
+      <a class="btn btn--text" href="{{ order_url }}"><i data-lucide="arrow-left"></i>Back to order</a>
+      <h2 style="margin-top:14px;">Checkout for {{ order.order_number }}</h2>
+      <p>{{ order.assignment_title }}</p>
+    </div>
+  </div>
+
+  <div class="form-layout">
+    <section class="dashboard-panel">
+      <div class="dashboard-panel__body">
+        <form method="post">
+          {% csrf_token %}
+          {% if form.non_field_errors %}<div class="alert alert--error">{{ form.non_field_errors }}</div>{% endif %}
+          <div class="form-section" style="margin-top: 0; padding-top: 0; border-top: 0;">
+            <h3 class="form-section__heading">Payment method</h3>
+            <div class="form-grid">
+              <div class="field">
+                {{ form.provider.label_tag }}
+                {{ form.provider }}
+                <span class="field__help">Stripe (stripe.com) supports GBP, EUR, and USD. Paystack (paystack.com) supports USD only.</span>
+                {% for error in form.provider.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+              </div>
+              <div class="field">
+                {{ form.currency.label_tag }}
+                {{ form.currency }}
+                <span id="checkout-currency-help" class="field__help" aria-live="polite">Select a payment method to see its supported currencies.</span>
+                {% for error in form.currency.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+              </div>
+            </div>
+            <noscript><p class="field__help">Stripe accepts GBP, EUR, and USD. Paystack accepts USD only.</p></noscript>
+          </div>
+          <div class="alert" style="margin-top:18px;"><i data-lucide="lock-keyhole"></i><span>You will be redirected to the selected provider's secure checkout page.</span></div>
+          <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:20px;">
+            <a class="btn" href="{{ order_url }}">Cancel</a>
+            <button class="btn btn--primary" type="submit"><i data-lucide="credit-card"></i>Continue to payment</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <aside class="dashboard-panel price-summary">
+      <header class="dashboard-panel__header"><div><h3>Order summary</h3><p>Amount due for this order.</p></div></header>
+      <div class="dashboard-panel__body">
+        <div class="price-summary__rows">
+          <div class="price-summary__row"><span>Order</span><strong>{{ order.order_number }}</strong></div>
+          <div class="price-summary__row"><span>Word count</span><strong>{{ order.word_count }} words</strong></div>
+          <div class="price-summary__row"><span>Equivalent pages</span><strong>{{ order.page_count }}</strong></div>
+          <div class="price-summary__row"><span>Rate per page</span><strong data-checkout-rate>{{ order.display_rate }}</strong></div>
+        </div>
+        <div class="price-summary__total"><span>Total due</span><strong data-checkout-total>{{ order.display_total }}</strong></div>
+      </div>
+    </aside>
+  </div>
+  {{ form.provider_currency_options|json_script:"checkout-provider-currencies" }}
+  {{ currency_rates|json_script:"checkout-currency-rates" }}
+  <script>
+    (() => {
+      const providerSelect = document.querySelector("[data-checkout-provider]");
+      const currencySelect = document.querySelector("[data-checkout-currency]");
+      const help = document.getElementById("checkout-currency-help");
+      const rateOutput = document.querySelector("[data-checkout-rate]");
+      const totalOutput = document.querySelector("[data-checkout-total]");
+      const providersNode = document.getElementById("checkout-provider-currencies");
+      const ratesNode = document.getElementById("checkout-currency-rates");
+      if (!providerSelect || !currencySelect || !providersNode || !ratesNode) return;
+
+      const providerCurrencies = JSON.parse(providersNode.textContent || "{}");
+      const currencyRates = JSON.parse(ratesNode.textContent || "{}");
+      const currencyNames = {
+        GBP: "British pound (GBP \u00A3)",
+        EUR: "Euro (EUR \u20AC)",
+        USD: "US dollar (USD $)"
+      };
+
+      const refreshSummary = () => {
+        const rate = currencyRates[currencySelect.value];
+        if (!rate) return;
+        if (rateOutput) rateOutput.textContent = `${rate.symbol}${rate.rate} per page`;
+        if (totalOutput) totalOutput.textContent = `${rate.symbol}${rate.total}`;
+      };
+
+      const refreshCurrencies = () => {
+        const supported = providerCurrencies[providerSelect.value] || [];
+        const previousCurrency = currencySelect.value;
+        Array.from(currencySelect.options).forEach((option) => {
+          const supportedByProvider = supported.includes(option.value);
+          option.hidden = !supportedByProvider;
+          option.disabled = !supportedByProvider;
+        });
+        currencySelect.value = supported.includes(previousCurrency) ? previousCurrency : (supported[0] || "");
+        if (help) {
+          const currencyList = supported.map((currency) => currencyNames[currency] || currency).join(", ");
+          help.textContent = supported.length ? `Available with ${providerSelect.options[providerSelect.selectedIndex].text}: ${currencyList}.` : "No currencies are available for this payment method.";
+        }
+        refreshSummary();
+      };
+
+      providerSelect.addEventListener("change", refreshCurrencies);
+      currencySelect.addEventListener("change", refreshSummary);
+      refreshCurrencies();
+    })();
+  </script>
+{% endblock %}

@@ -1,0 +1,56 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Change phone number{% endblock %}
+{% block dashboard_heading %}Change phone number{% endblock %}
+{% block dashboard_subheading %}Confirm this sensitive update with your current password and an email authentication code.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'accounts:profile' as profile_url %}
+  <div class="dashboard-page-heading">
+    <div>
+      <a class="btn btn--text" href="{{ profile_url }}"><i data-lucide="arrow-left" aria-hidden="true"></i>Back to profile settings</a>
+      <h2 style="margin-top:14px;">Change phone number</h2>
+      <p>Your saved phone number will stay in place until you finish the authentication step.</p>
+    </div>
+  </div>
+
+  <section class="dashboard-panel" style="max-width:760px;">
+    <div class="dashboard-panel__body">
+      <div class="notice" style="margin-bottom:20px;">
+        <i data-lucide="mail-check" aria-hidden="true"></i>
+        <span>We will send a six-digit authentication code to your verified email address, {{ user.email }}. We do not send the code to the proposed phone number.</span>
+      </div>
+      <form method="post" novalidate>
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="alert alert--error">{{ form.non_field_errors }}</div>{% endif %}
+        <div class="form-grid">
+          <div class="field field--span-all">
+            {{ form.current_phone_number.label_tag }}
+            {{ form.current_phone_number }}
+            {% for error in form.current_phone_number.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+          </div>
+          <div class="field">
+            {{ form.new_phone_number.label_tag }}
+            {{ form.new_phone_number }}
+            {% if form.new_phone_number.help_text %}<span class="field__help">{{ form.new_phone_number.help_text }}</span>{% endif %}
+            {% for error in form.new_phone_number.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+          </div>
+          <div class="field">
+            {{ form.confirm_phone_number.label_tag }}
+            {{ form.confirm_phone_number }}
+            {% for error in form.confirm_phone_number.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+          </div>
+          <div class="field field--span-all">
+            {{ form.current_password.label_tag }}
+            {{ form.current_password }}
+            {% for error in form.current_password.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+          </div>
+        </div>
+        <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:20px;">
+          <a class="btn" href="{{ profile_url }}">Cancel</a>
+          <button class="btn btn--primary" type="submit"><i data-lucide="send"></i>Send authentication code</button>
+        </div>
+      </form>
+    </div>
+  </section>
+{% endblock %}

@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+
+{% block title %}{% block legal_title %}Legal information{% endblock %} | CIPD Help Forum{% endblock %}
+
+{% block content %}
+<section class="page-hero">
+  <div class="container">
+    <p class="breadcrumbs"><a href="{{ home_url|default:'/' }}">Home</a><i data-lucide="chevron-right" aria-hidden="true"></i><span>{% block legal_breadcrumb %}Legal information{% endblock %}</span></p>
+    <p class="eyebrow">Legal information</p>
+    <h1>{% block legal_heading %}Legal information{% endblock %}</h1>
+    <p class="lead">{% block legal_intro %}Please read the information below before using the website or placing an order.{% endblock %}</p>
+  </div>
+</section>
+<section class="section">
+  <div class="container legal-layout">
+    <nav class="legal-nav" aria-label="Legal pages">
+      <a href="{{ privacy_url|default:'/privacy-policy/' }}">Privacy Policy</a>
+      <a href="{{ terms_url|default:'/terms-and-conditions/' }}">Terms &amp; Conditions</a>
+      <a href="{{ refund_url|default:'/refund-policy/' }}">Refund Policy</a>
+    </nav>
+    <article class="legal-content">
+      <p class="updated">Last updated: {{ legal_last_updated|default:"August 2026" }}</p>
+      {% block legal_content %}{% endblock %}
+    </article>
+  </div>
+</section>
+{% endblock %}

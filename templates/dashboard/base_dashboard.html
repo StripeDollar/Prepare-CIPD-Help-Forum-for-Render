@@ -1,0 +1,167 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}{% block dashboard_title %}Dashboard{% endblock %} | CIPD Help Forum{% endblock %}
+
+{% block body_class %}dashboard-page{% if user.role == 'client' %} client-dashboard{% endif %}{% endblock %}
+
+{% block extra_head %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'dashboard.css' %}">
+{% endblock %}
+
+{% block content %}
+  {% url 'dashboard:client' as client_dashboard_url %}
+  {% url 'dashboard:admin' as admin_dashboard_url %}
+  {% url 'dashboard:writer' as writer_dashboard_url %}
+  {% url 'orders:list' as orders_url %}
+  {% url 'orders:create' as order_create_url %}
+  {% url 'orders:admin_create' as admin_order_create_url %}
+  {% url 'communications:list' as messages_url %}
+  {% url 'communications:complaint_list' as complaint_list_url %}
+  {% url 'communications:complaint_admin_list' as complaint_admin_list_url %}
+  {% url 'communications:quote_request_list' as quote_requests_url %}
+  {% url 'accounts:client_list' as client_list_url %}
+  {% url 'accounts:writer_list' as writer_list_url %}
+  {% url 'accounts:writer_create' as writer_create_url %}
+  {% url 'accounts:activity' as activity_url %}
+  {% url 'accounts:change_password' as change_password_url %}
+  {% url 'payments:list' as payments_url %}
+  {% url 'payments:report' as payment_report_url %}
+  {% url 'orders:pricing_settings' as pricing_settings_url %}
+  {% url 'content:admin_portfolio_list' as admin_portfolio_url %}
+  {% url 'content:admin_blog_list' as admin_blogs_url %}
+  {% url 'content:admin_reviews' as admin_reviews_url %}
+  {% url 'content:admin_faqs' as admin_faqs_url %}
+  {% url 'content:site_settings' as site_settings_url %}
+  {% url 'catalog:admin_levels' as course_levels_url %}
+  {% url 'accounts:profile' as settings_url %}
+  {% url 'accounts:logout' as logout_url %}
+  <div class="dashboard-shell">
+    <div class="dashboard-sidebar__scrim" data-dashboard-scrim></div>
+    <aside class="dashboard-sidebar" data-dashboard-sidebar aria-label="Dashboard navigation">
+      <a class="dashboard-brand" href="{% if user.is_administrator %}{{ admin_dashboard_url|default:'#' }}{% elif user.role == 'writer' %}{{ writer_dashboard_url|default:'#' }}{% else %}{{ client_dashboard_url|default:'#' }}{% endif %}">
+        <span class="dashboard-brand__mark"><i data-lucide="graduation-cap"></i></span>
+        <span>
+          <span class="dashboard-brand__name">CIPD Help Forum</span>
+          <span class="dashboard-brand__role">{% block dashboard_role_label %}Client workspace{% endblock %}</span>
+        </span>
+      </a>
+
+      <nav class="dashboard-nav">
+        {% block dashboard_nav %}
+          <div class="dashboard-nav__group">
+            <span class="dashboard-nav__label">Workspace</span>
+            {% if user.is_administrator %}
+              <a class="dashboard-nav__link" href="{{ admin_dashboard_url|default:'#' }}"><i data-lucide="layout-dashboard"></i>Overview</a>
+              <a class="dashboard-nav__link" href="{{ orders_url|default:'#' }}"><i data-lucide="clipboard-list"></i>All orders</a>
+              <a class="dashboard-nav__link" href="{{ admin_order_create_url|default:'#' }}"><i data-lucide="plus-circle"></i>Create order</a>
+            {% elif user.role == 'writer' %}
+              <a class="dashboard-nav__link" href="{{ writer_dashboard_url|default:'#' }}"><i data-lucide="layout-dashboard"></i>Overview</a>
+              <a class="dashboard-nav__link" href="{{ orders_url|default:'#' }}?status=available"><i data-lucide="inbox"></i>Available orders</a>
+              <a class="dashboard-nav__link" href="{{ orders_url|default:'#' }}?status=in_progress"><i data-lucide="pen-line"></i>My work</a>
+            {% else %}
+              <a class="dashboard-nav__link" href="{{ client_dashboard_url|default:'#' }}"><i data-lucide="layout-dashboard"></i>Overview</a>
+              <a class="dashboard-nav__link" href="{{ order_create_url|default:'#' }}"><i data-lucide="plus-circle"></i>New order</a>
+              <a class="dashboard-nav__link" href="{{ orders_url|default:'#' }}"><i data-lucide="clipboard-list"></i>My orders</a>
+            {% endif %}
+          </div>
+          {% if user.role == 'client' %}
+            <div class="dashboard-nav__group">
+              <span class="dashboard-nav__label">Support and payments</span>
+              <a class="dashboard-nav__link" href="{{ messages_url|default:'#' }}"><i data-lucide="messages-square"></i>Messages{% if unread_messages_count %}<span class="dashboard-nav__badge">{{ unread_messages_count }}</span>{% endif %}</a>
+              <a class="dashboard-nav__link" href="{{ payments_url|default:'#' }}"><i data-lucide="credit-card"></i>Payments</a>
+              <a class="dashboard-nav__link" href="{{ orders_url|default:'#' }}?status=completed"><i data-lucide="star"></i>Ratings and reviews</a>
+              <a class="dashboard-nav__link" href="{{ complaint_list_url|default:'#' }}"><i data-lucide="message-square-warning"></i>Complaints</a>
+            </div>
+            <div class="dashboard-nav__group">
+              <span class="dashboard-nav__label">Account</span>
+              <a class="dashboard-nav__link" href="{{ settings_url|default:'#' }}"><i data-lucide="user-round"></i>Profile settings</a>
+            </div>
+          {% else %}
+            <div class="dashboard-nav__group">
+              {% if user.is_administrator %}
+                <span class="dashboard-nav__label">People</span>
+                <a class="dashboard-nav__link" href="{{ client_list_url|default:'#' }}"><i data-lucide="users-round"></i>Clients</a>
+                <a class="dashboard-nav__link" href="{{ writer_list_url|default:'#' }}"><i data-lucide="pen-tool"></i>Writers</a>
+                <a class="dashboard-nav__link" href="{{ writer_create_url|default:'#' }}"><i data-lucide="user-plus"></i>Add writer</a>
+              {% endif %}
+            </div>
+            {% if user.is_administrator %}
+              <div class="dashboard-nav__group">
+                <span class="dashboard-nav__label">Finance</span>
+                <a class="dashboard-nav__link" href="{{ payments_url|default:'#' }}"><i data-lucide="credit-card"></i>Payments</a>
+                <a class="dashboard-nav__link" href="{{ payment_report_url|default:'#' }}"><i data-lucide="chart-no-axes-combined"></i>Revenue reports</a>
+                <a class="dashboard-nav__link" href="{{ pricing_settings_url|default:'#' }}"><i data-lucide="calculator"></i>Order pricing</a>
+              </div>
+              <div class="dashboard-nav__group">
+                <span class="dashboard-nav__label">Website</span>
+                <a class="dashboard-nav__link" href="{{ admin_portfolio_url|default:'#' }}"><i data-lucide="folder-kanban"></i>Portfolio</a>
+                <a class="dashboard-nav__link" href="{{ admin_reviews_url|default:'#' }}"><i data-lucide="star"></i>Reviews</a>
+                <a class="dashboard-nav__link" href="{{ admin_blogs_url|default:'#' }}"><i data-lucide="newspaper"></i>Blogs</a>
+                <a class="dashboard-nav__link" href="{{ course_levels_url|default:'#' }}"><i data-lucide="graduation-cap"></i>Courses and units</a>
+                <a class="dashboard-nav__link" href="{{ admin_faqs_url|default:'#' }}"><i data-lucide="circle-help"></i>FAQ</a>
+                <a class="dashboard-nav__link" href="{{ site_settings_url|default:'#' }}"><i data-lucide="globe-2"></i>Website settings</a>
+              </div>
+            {% endif %}
+            <div class="dashboard-nav__group">
+              <span class="dashboard-nav__label">Account</span>
+              <a class="dashboard-nav__link" href="{{ messages_url|default:'#' }}"><i data-lucide="messages-square"></i>Messages{% if unread_messages_count %}<span class="dashboard-nav__badge">{{ unread_messages_count }}</span>{% endif %}</a>
+              {% if user.is_administrator %}<a class="dashboard-nav__link" href="{{ quote_requests_url|default:'#' }}"><i data-lucide="file-question"></i>Quote requests</a>{% endif %}
+              {% if user.is_administrator %}<a class="dashboard-nav__link" href="{{ complaint_admin_list_url|default:'#' }}"><i data-lucide="message-square-warning"></i>Complaints</a>{% endif %}
+              {% if user.is_administrator %}<a class="dashboard-nav__link" href="{{ activity_url|default:'#' }}"><i data-lucide="bell-ring"></i>Notifications</a>{% endif %}
+              <a class="dashboard-nav__link" href="{{ settings_url|default:'#' }}"><i data-lucide="settings-2"></i>Settings</a>
+              <a class="dashboard-nav__link" href="{{ change_password_url|default:'#' }}"><i data-lucide="key-round"></i>Security</a>
+            </div>
+          {% endif %}
+        {% endblock %}
+      </nav>
+
+      <div class="dashboard-sidebar__footer">
+        <div class="dashboard-account">
+          <span class="dashboard-avatar">{{ user.first_name|default:'U'|slice:':1' }}{{ user.last_name|default:''|slice:':1' }}</span>
+          <span>
+            <span class="dashboard-account__name">{{ user.full_name|default:user.email|default:'Your account' }}</span>
+            <span class="dashboard-account__meta">{{ user_role_label|default:'Signed in' }}</span>
+          </span>
+        </div>
+        {% if logout_url %}
+          <form method="post" action="{{ logout_url }}">
+            {% csrf_token %}
+            <button class="dashboard-nav__link dashboard-nav__button" type="submit"><i data-lucide="log-out"></i>Sign out</button>
+          </form>
+        {% endif %}
+      </div>
+    </aside>
+
+    <main class="dashboard-main">
+      <header class="dashboard-header">
+        <button class="icon-button dashboard-menu-button" type="button" aria-label="Open navigation" aria-expanded="false" data-dashboard-menu>
+          <i data-lucide="menu"></i>
+        </button>
+        <div class="dashboard-header__title">
+          <h1>{% block dashboard_header %}{% block dashboard_heading %}Dashboard{% endblock %}{% endblock %}</h1>
+          <p>{% block dashboard_subheading %}Manage your CIPD Help Forum workspace.{% endblock %}</p>
+        </div>
+        <div class="dashboard-header__actions">
+          <form class="dashboard-search" method="get" action="{{ orders_url|default:'' }}" role="search">
+            <label class="visually-hidden" for="dashboard-global-search">Search orders</label>
+            <i data-lucide="search"></i>
+            <input id="dashboard-global-search" name="order_number" value="{{ request.GET.order_number|default:'' }}" placeholder="Search order number">
+          </form>
+          <a class="icon-button" href="{{ messages_url|default:'#' }}" aria-label="Messages" title="Messages"><i data-lucide="message-square"></i>{% if unread_messages_count %}<span class="icon-button__indicator"></span>{% endif %}</a>
+          <a class="icon-button" href="{{ settings_url|default:'#' }}" aria-label="Settings" title="Settings"><i data-lucide="settings"></i></a>
+        </div>
+      </header>
+
+      <div class="dashboard-content">
+        {% block dashboard_content %}{% endblock %}
+      </div>
+    </main>
+  </div>
+{% endblock %}
+
+{% block extra_js %}
+  {{ block.super }}
+  <script src="{% static 'dashboard.js' %}"></script>
+{% endblock %}

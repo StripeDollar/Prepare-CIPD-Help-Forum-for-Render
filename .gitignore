@@ -1,0 +1,33 @@
+# Python and Django
+__pycache__/
+*.py[cod]
+*.sqlite3
+*.log
+.coverage
+htmlcov/
+.pytest_cache/
+.mypy_cache/
+
+# Environments and secrets
+.venv/
+venv/
+.python/
+.tools/
+.env
+.env.*
+!.env.example
+
+# Django runtime files
+media/
+staticfiles/
+
+# Editors and operating systems
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini
+
+# Build artifacts
+dist/
+build/
+*.egg-info/

@@ -1,0 +1,20 @@
+{% extends "legal_base.html" %}
+
+{% block legal_title %}Refund Policy{% endblock %}
+{% block legal_breadcrumb %}Refund Policy{% endblock %}
+{% block legal_heading %}Refund Policy{% endblock %}
+{% block legal_intro %}How refund requests are considered for payments made through CIPD Help Forum.{% endblock %}
+{% block legal_content %}
+<h2>Requesting a refund</h2>
+<p>To request a refund, contact support with your order number, payment reference and a clear description of the issue. Requests are reviewed against the agreed scope, order status, work already completed and any applicable payment-provider requirements.</p>
+<h2>Before work begins</h2>
+<p>If an order is cancelled before work has started, the request will be reviewed for a refund in accordance with the circumstances and any transaction fees that cannot be recovered.</p>
+<h2>After work has started</h2>
+<p>Where work has begun, refund eligibility may be reduced to reflect completed work, delivered materials, time reserved for an agreed deadline and any changes requested after confirmation. A revision process may be offered where it is appropriate.</p>
+<h2>Non-refundable circumstances</h2>
+<p>Refunds may not be available where a request is based on a change of mind after completed work has been delivered, inaccurate information supplied by the client, a missed deadline caused by late client materials, or use of delivered work contrary to the terms of service.</p>
+<h2>Payment processing</h2>
+<p>Approved refunds are issued through the original payment method where possible. Processing times may depend on Stripe, Paystack, or the relevant bank or card provider.</p>
+<h2>Contact</h2>
+<p>Send refund enquiries to <a class="auth-link" href="mailto:{{ support_email|default:'support@cipdhelpforum.com' }}">{{ support_email|default:"support@cipdhelpforum.com" }}</a> and include your order number.</p>
+{% endblock %}

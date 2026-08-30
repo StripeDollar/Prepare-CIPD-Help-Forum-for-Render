@@ -1,0 +1,42 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}New conversation{% endblock %}
+{% block dashboard_heading %}New conversation{% endblock %}
+{% block dashboard_subheading %}Send a message to the right person from your workspace.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'communications:list' as conversations_url %}
+  <div class="dashboard-page-heading">
+    <div>
+      <a class="btn btn--text" href="{{ conversations_url }}"><i data-lucide="arrow-left"></i>Back to messages</a>
+      <h2 style="margin-top:14px;">Start a conversation</h2>
+      <p>Choose a recipient and an optional subject to create a new thread.</p>
+    </div>
+  </div>
+
+  <section class="dashboard-panel" style="max-width:720px;">
+    <div class="dashboard-panel__body">
+      <form method="post">
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="alert alert--error">{{ form.non_field_errors }}</div>{% endif %}
+        <div class="form-grid">
+          <div class="field field--span-all">
+            {{ form.recipient.label_tag }}
+            {{ form.recipient }}
+            {% for error in form.recipient.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+          </div>
+          <div class="field field--span-all">
+            {{ form.subject.label_tag }}
+            {{ form.subject }}
+            <span class="field__help">The subject helps identify the conversation in your message list.</span>
+            {% for error in form.subject.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+          </div>
+        </div>
+        <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:20px;">
+          <a class="btn" href="{{ conversations_url }}">Cancel</a>
+          <button class="btn btn--primary" type="submit"><i data-lucide="message-square-plus"></i>Create conversation</button>
+        </div>
+      </form>
+    </div>
+  </section>
+{% endblock %}

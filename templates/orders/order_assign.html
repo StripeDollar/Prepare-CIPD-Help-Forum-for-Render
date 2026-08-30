@@ -1,0 +1,49 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Assign order{% endblock %}
+{% block dashboard_role_label %}Administration{% endblock %}
+{% block dashboard_heading %}Assign writer{% endblock %}
+{% block dashboard_subheading %}Allocate an eligible writer and record the agreed rate.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'orders:detail' order.order_number as order_url %}
+  <div class="dashboard-page-heading">
+    <div>
+      <a class="btn btn--text" href="{{ order_url }}"><i data-lucide="arrow-left"></i>Back to order</a>
+      <h2 style="margin-top:14px;">Assign writer to {{ order.order_number }}</h2>
+      <p>{{ order.assignment_title }}</p>
+    </div>
+  </div>
+
+  <section class="dashboard-panel" style="max-width:800px;">
+    <div class="dashboard-panel__body">
+      <form method="post">
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="alert alert--error">{{ form.non_field_errors }}</div>{% endif %}
+        <div class="form-grid">
+          <div class="field field--span-all">
+            {{ form.assigned_writer.label_tag }}
+            {{ form.assigned_writer }}
+            <span class="field__help">Only active, verified, approved writers are available for allocation.</span>
+            {% for error in form.assigned_writer.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+          </div>
+          <div class="field">
+            {{ form.writer_rate_per_page.label_tag }}
+            {{ form.writer_rate_per_page }}
+            {% for error in form.writer_rate_per_page.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+          </div>
+          <div class="field field--span-all">
+            {{ form.admin_notes.label_tag }}
+            {{ form.admin_notes }}
+            <span class="field__help">These notes are retained with the assignment for administrators.</span>
+            {% for error in form.admin_notes.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+          </div>
+        </div>
+        <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:20px;">
+          <a class="btn" href="{{ order_url }}">Cancel</a>
+          <button class="btn btn--primary" type="submit"><i data-lucide="user-plus"></i>Assign writer</button>
+        </div>
+      </form>
+    </div>
+  </section>
+{% endblock %}

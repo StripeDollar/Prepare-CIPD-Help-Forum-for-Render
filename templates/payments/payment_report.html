@@ -1,0 +1,78 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Revenue report{% endblock %}
+{% block dashboard_heading %}Revenue report{% endblock %}
+{% block dashboard_subheading %}Analyze settled payments, recorded refunds, and net retained revenue.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'payments:list' as payment_list_url %}
+  {% url 'payments:report' as report_url %}
+  <div class="dashboard-page-heading">
+    <div>
+      <a class="btn btn--text" href="{{ payment_list_url }}"><i data-lucide="arrow-left"></i>Back to payments</a>
+      <h2 style="margin-top: 14px;">Revenue report</h2>
+      <p>Totals include settled payment records. Net revenue deducts only refunds recorded in the finance ledger.</p>
+    </div>
+    <div class="dashboard-page-heading__actions">
+      <a class="btn btn--primary" href="{{ request.get_full_path }}{% if '?' in request.get_full_path %}&amp;{% else %}?{% endif %}export=csv"><i data-lucide="download"></i>Export CSV</a>
+    </div>
+  </div>
+
+  <section class="dashboard-panel">
+    <div class="dashboard-panel__body">
+      <form class="filters" method="get" action="{{ report_url }}">
+        <div class="field">{{ filter_form.date_from.label_tag }}{{ filter_form.date_from }}</div>
+        <div class="field">{{ filter_form.date_to.label_tag }}{{ filter_form.date_to }}</div>
+        <div class="field">{{ filter_form.provider.label_tag }}{{ filter_form.provider }}</div>
+        <div class="field">{{ filter_form.currency.label_tag }}{{ filter_form.currency }}</div>
+        <div class="field">{{ filter_form.status.label_tag }}{{ filter_form.status }}</div>
+        <button class="btn btn--primary" type="submit"><i data-lucide="filter"></i>Apply</button>
+        <a class="btn" href="{{ report_url }}">Clear</a>
+      </form>
+      {% if filter_form.errors %}<div class="alert alert--error" style="margin-top: 14px;">{{ filter_form.errors }}</div>{% endif %}
+    </div>
+  </section>
+
+  <section class="dashboard-panel" style="margin-top: 18px;">
+    <header class="dashboard-panel__header"><div><h3>Revenue by currency</h3><p>{{ metrics.settled_count }} settled payment{{ metrics.settled_count|pluralize }}. Totals are not converted or combined across currencies.</p></div></header>
+    <div class="table-wrap">
+      <table class="dashboard-table">
+        <thead><tr><th>Currency</th><th class="text-right">Gross revenue</th><th class="text-right">Recorded refunds</th><th class="text-right">Net retained</th></tr></thead>
+        <tbody>
+          {% for total in metrics.currency_totals %}
+            <tr><td>{{ total.currency }}</td><td class="text-right">{{ total.display_gross }}</td><td class="text-right">{{ total.display_refunded }}</td><td class="text-right">{{ total.display_net }}</td></tr>
+          {% empty %}
+            <tr><td colspan="4" class="text-muted">No settled payments match these filters.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="dashboard-panel" style="margin-top: 18px;">
+    <header class="dashboard-panel__header"><div><h3>Settled payments</h3><p>Individual payment records included in the report.</p></div></header>
+    <div class="table-wrap">
+      <table class="dashboard-table">
+        <thead><tr><th>Paid</th><th>Receipt</th><th>Order</th><th>Client</th><th>Provider</th><th>Status</th><th class="text-right">Gross</th><th class="text-right">Refunded</th><th class="text-right">Net</th></tr></thead>
+        <tbody>
+          {% for payment in payments %}
+            {% url 'payments:detail' payment.pk as payment_url %}
+            <tr>
+              <td>{{ payment.paid_at|date:'d M Y, H:i' }}</td>
+              <td><a class="dashboard-table__title" href="{{ payment_url }}">{{ payment.receipt_number|default:payment.invoice_number }}</a></td>
+              <td>{{ payment.order.order_number }}</td>
+              <td>{{ payment.client.email }}</td>
+              <td>{{ payment.provider_label }}</td>
+              <td>{{ payment.get_status_display }}</td>
+              <td class="text-right">{{ payment.display_amount }}</td>
+              <td class="text-right">{{ payment.display_refunded_amount }}</td>
+              <td class="text-right">{{ payment.display_net_amount }}</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="9"><div class="empty-state"><div><span class="empty-state__icon"><i data-lucide="chart-no-axes-combined"></i></span><h3>No settled payments</h3><p>Adjust the report period or filters to see payment activity.</p></div></div></td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+{% endblock %}

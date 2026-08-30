@@ -1,0 +1,65 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}{% if is_edit %}Edit blog post{% else %}New blog post{% endif %}{% endblock %}
+{% block dashboard_role_label %}Administration{% endblock %}
+{% block dashboard_heading %}{% if is_edit %}Edit blog post{% else %}New blog post{% endif %}{% endblock %}
+{% block dashboard_subheading %}Create a learning resource for the public knowledge hub.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'content:blog_list' as blog_list_url %}
+  <div class="dashboard-page-heading">
+    <div>
+      <a class="btn btn--text" href="{{ blog_list_url }}"><i data-lucide="arrow-left"></i>Back to learning hub</a>
+      <h2 style="margin-top:14px;">{% if is_edit %}Edit blog post{% else %}Create blog post{% endif %}</h2>
+      <p>Set the publication state before sharing a resource publicly.</p>
+    </div>
+  </div>
+
+  <section class="dashboard-panel" style="max-width:940px;">
+    <div class="dashboard-panel__body">
+      <form method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="alert alert--error">{{ form.non_field_errors }}</div>{% endif %}
+        <div class="form-grid">
+          {% include "orders/_course_unit_picker.html" with picker_catalogue_id="blog-course-unit-catalogue" %}
+          <div class="field field--span-all">
+            {{ form.title.label_tag }}
+            {{ form.title }}
+            {% for error in form.title.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+          </div>
+          <div class="field">
+            {{ form.slug.label_tag }}
+            {{ form.slug }}
+            <span class="field__help">Leave this blank to generate a URL from the title.</span>
+            {% for error in form.slug.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+          </div>
+          <div class="field">
+            {{ form.status.label_tag }}
+            {{ form.status }}
+            {% for error in form.status.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+          </div>
+          <div class="field field--span-all">
+            {{ form.excerpt.label_tag }}
+            {{ form.excerpt }}
+            {% for error in form.excerpt.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+          </div>
+          <div class="field field--span-all">
+            {{ form.body.label_tag }}
+            {{ form.body }}
+            {% for error in form.body.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+          </div>
+          <div class="field">
+            {{ form.featured_image.label_tag }}
+            {{ form.featured_image }}
+            {% for error in form.featured_image.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+          </div>
+        </div>
+        {{ form.course_unit_picker_data|json_script:"blog-course-unit-catalogue" }}
+        <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:20px;">
+          <a class="btn" href="{{ blog_list_url }}">Cancel</a>
+          <button class="btn btn--primary" type="submit"><i data-lucide="save"></i>{% if is_edit %}Save changes{% else %}Save blog post{% endif %}</button>
+        </div>
+      </form>
+    </div>
+  </section>
+{% endblock %}

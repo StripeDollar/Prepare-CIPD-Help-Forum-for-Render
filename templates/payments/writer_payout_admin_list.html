@@ -1,0 +1,52 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Writer payout ledger{% endblock %}
+{% block dashboard_heading %}Writer payout ledger{% endblock %}
+{% block dashboard_subheading %}Reconcile completed external transfers without initiating provider payments.{% endblock %}
+
+{% block dashboard_content %}
+  <div class="dashboard-page-heading">
+    <div><h2>Writer payout ledger</h2><p>Manage the local record of completed-order amounts due to writers.</p></div>
+  </div>
+
+  <section class="dashboard-grid dashboard-grid--three">
+    <article class="stat-card stat-card--green"><span class="stat-card__label">Paid</span><strong class="stat-card__value">GBP {{ metrics.paid }}</strong><span class="stat-card__trend">Reconciled transfers</span></article>
+    <article class="stat-card stat-card--blue"><span class="stat-card__label">Pending</span><strong class="stat-card__value">GBP {{ metrics.pending }}</strong><span class="stat-card__trend">Awaiting reconciliation</span></article>
+    <article class="stat-card stat-card--orange"><span class="stat-card__label">On hold</span><strong class="stat-card__value">GBP {{ metrics.on_hold }}</strong><span class="stat-card__trend">Needs an update</span></article>
+  </section>
+
+  <section class="dashboard-panel" style="margin-top: 18px;">
+    <div class="dashboard-panel__body" style="border-bottom: 1px solid var(--dash-line);">
+      <form class="filters" method="get">
+        <div class="field">{{ filter_form.order_number.label_tag }}{{ filter_form.order_number }}</div>
+        <div class="field">{{ filter_form.writer_email.label_tag }}{{ filter_form.writer_email }}</div>
+        <div class="field">{{ filter_form.status.label_tag }}{{ filter_form.status }}</div>
+        <button class="btn btn--primary" type="submit"><i data-lucide="filter"></i>Apply</button>
+        <a class="btn" href="{% url 'payments:writer_payout_admin_list' %}">Clear</a>
+      </form>
+      {% if filter_form.errors %}<div class="alert alert--error" style="margin: 14px 0 0;">{{ filter_form.errors }}</div>{% endif %}
+    </div>
+    <div class="table-wrap">
+      <table class="dashboard-table">
+        <thead><tr><th>Order</th><th>Writer</th><th>Status</th><th>Reference</th><th>Updated</th><th class="text-right">Amount</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+        <tbody>
+          {% for payout in payouts %}
+            {% url 'payments:writer_payout_manage' payout.pk as manage_url %}
+            {% url 'orders:detail' payout.order.order_number as order_url %}
+            <tr>
+              <td><a class="dashboard-table__title" href="{{ order_url }}">{{ payout.order.order_number }}</a><span class="dashboard-table__meta">{{ payout.order.assignment_title }}</span></td>
+              <td>{{ payout.writer.full_name|default:payout.writer.email }}<span class="dashboard-table__meta">{{ payout.writer.email }}</span></td>
+              <td><span class="status-badge status-badge--{% if payout.status == 'paid' %}paid{% elif payout.status == 'on_hold' %}cancelled{% else %}pending{% endif %}">{{ payout.get_status_display }}</span>{% if payout.hold_reason %}<span class="dashboard-table__meta">{{ payout.hold_reason }}</span>{% endif %}</td>
+              <td>{{ payout.payout_reference|default:'-' }}</td>
+              <td>{% if payout.status == 'paid' %}{{ payout.paid_at|date:'d M Y, H:i' }}{% else %}{{ payout.updated_at|date:'d M Y, H:i' }}{% endif %}</td>
+              <td class="text-right">{{ payout.currency }} {{ payout.amount }}</td>
+              <td><a class="btn btn--sm" href="{{ manage_url }}">Manage</a></td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="7"><div class="empty-state"><div><span class="empty-state__icon"><i data-lucide="wallet-cards"></i></span><h3>No writer payouts found</h3><p>Finish an assigned order with a positive writer amount to create a payout record.</p></div></div></td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+{% endblock %}

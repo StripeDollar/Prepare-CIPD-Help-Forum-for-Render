@@ -1,0 +1,38 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Profile{% endblock %}
+{% block dashboard_heading %}Profile{% endblock %}
+{% block dashboard_subheading %}Review your account identity and contact details used for service notifications.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'accounts:profile' as settings_url %}
+  {% url 'orders:list' as orders_url %}
+  <div class="dashboard-page-heading"><div><h2>My profile</h2><p>Keep these details current so order and security notices reach you.</p></div><div class="dashboard-page-heading__actions"><a class="btn btn--primary" href="{{ settings_url|default:'#' }}"><i data-lucide="pencil"></i>Edit profile</a></div></div>
+
+  <section class="dashboard-grid dashboard-grid--two">
+    <article class="dashboard-panel">
+      <div class="dashboard-panel__body">
+        <div class="avatar-editor"><span class="dashboard-avatar">{{ user.first_name|default:'U'|slice:':1' }}{{ user.last_name|default:''|slice:':1' }}</span><span><strong style="display:block; color:#162033; font-size:17px;">{{ user.full_name|default:user.email|default:'Your account' }}</strong><span class="text-muted" style="display:block; margin-top:3px; font-size:12px;">{{ user.get_role_display|default:'Account holder' }}</span></span></div>
+        <ul class="detail-list">
+          <li><span class="detail-list__label">Email address</span><span class="detail-list__value">{{ user.email|default:'Not provided' }}</span></li>
+          <li><span class="detail-list__label">Email verification</span><span class="detail-list__value"><span class="status-badge {% if user.is_email_verified %}status-badge--active{% else %}status-badge--pending{% endif %}">{% if user.is_email_verified %}Verified{% else %}Verification required{% endif %}</span></span></li>
+          <li><span class="detail-list__label">Phone number</span><span class="detail-list__value">{{ user.phone_number|default:'Not provided' }}</span></li>
+          <li><span class="detail-list__label">Country</span><span class="detail-list__value">{{ user.get_country_display|default:user.country|default:'Not provided' }}</span></li>
+          <li><span class="detail-list__label">Account ID</span><span class="detail-list__value">{{ user.account_code|default:user.pk|default:'Pending' }}</span></li>
+          <li><span class="detail-list__label">Member since</span><span class="detail-list__value">{{ user.date_joined|date:'d M Y'|default:'Not available' }}</span></li>
+        </ul>
+      </div>
+    </article>
+    <article class="dashboard-panel">
+      <header class="dashboard-panel__header"><div><h3>Account status</h3><p>Security and access status for this account.</p></div></header>
+      <div class="dashboard-panel__body">
+        <ul class="activity-list">
+          <li><span class="activity-list__icon"><i data-lucide="shield-check"></i></span><span><p>Password and sign-in credentials are managed from Settings.</p><time><a class="btn btn--text" href="{{ settings_url|default:'#' }}">Open security settings<i data-lucide="arrow-right"></i></a></time></span></li>
+          <li><span class="activity-list__icon"><i data-lucide="bell"></i></span><span><p>Order, payment, and message notifications follow your saved preferences.</p><time><a class="btn btn--text" href="{{ settings_url|default:'#' }}">Manage notifications<i data-lucide="arrow-right"></i></a></time></span></li>
+          {% if user.role == 'writer' %}<li><span class="activity-list__icon"><i data-lucide="route"></i></span><span><p>Submission workflow: {{ current_profile.get_submission_workflow_display|default:'Upload work to Admin' }}.</p><time><a class="btn btn--text" href="{{ settings_url|default:'#' }}">Change workflow<i data-lucide="arrow-right"></i></a></time></span></li>{% endif %}
+        </ul>
+      </div>
+      <footer class="dashboard-panel__footer"><span class="text-muted">Need help with your details?</span><a class="btn btn--sm" href="{{ orders_url|default:'#' }}">View orders</a></footer>
+    </article>
+  </section>
+{% endblock %}

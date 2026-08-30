@@ -1,0 +1,50 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Edit order{% endblock %}
+{% block dashboard_heading %}Edit order{% endblock %}
+{% block dashboard_subheading %}Update an unpaid brief before a payment checkout begins.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'orders:detail' order.order_number as order_url %}
+  <div class="dashboard-page-heading">
+    <div>
+      <a class="btn btn--text" href="{{ order_url }}"><i data-lucide="arrow-left"></i>Back to order</a>
+      <h2 style="margin-top:14px;">Edit {{ order.order_number }}</h2>
+      <p>Check every requirement carefully. Saving recalculates the quote before you start checkout.</p>
+    </div>
+  </div>
+
+  <form method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    {% if form.non_field_errors %}<div class="alert alert--error">{{ form.non_field_errors }}</div>{% endif %}
+    <div class="form-layout">
+      <section class="dashboard-panel">
+        <div class="dashboard-panel__body">
+          <div class="form-grid">
+            {% include "orders/_course_unit_picker.html" with picker_catalogue_id="client-order-course-unit-catalogue" %}
+            <div class="field field--span-all">{{ form.assignment_title.label_tag }}{{ form.assignment_title }}{% for error in form.assignment_title.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>
+            <div class="field field--span-all">{{ form.assignment_description.label_tag }}{{ form.assignment_description }}{% for error in form.assignment_description.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>
+            <div class="field">{{ form.word_count.label_tag }}{{ form.word_count }}{% for error in form.word_count.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>
+            <div class="field">{{ form.referencing_style.label_tag }}{{ form.referencing_style }}{% for error in form.referencing_style.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>
+            <div class="field">{{ form.deadline.label_tag }}{{ form.deadline }}{% for error in form.deadline.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>
+            <div class="field">{{ form.priority.label_tag }}{{ form.priority }}{% for error in form.priority.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>
+            <div class="field field--span-all">{{ form.attachments.label_tag }}{{ form.attachments }}<span class="field__help">New files are added to the existing brief documents.</span>{% for error in form.attachments.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>
+          </div>
+          {{ form.course_unit_picker_data|json_script:"client-order-course-unit-catalogue" }}
+        </div>
+      </section>
+      <aside class="dashboard-panel price-summary">
+        <header class="dashboard-panel__header"><div><h3>Current estimate</h3><p>The displayed total is recalculated when you save your revised brief.</p></div></header>
+        <div class="dashboard-panel__body">
+          <div class="price-summary__rows">
+            <div class="price-summary__row"><span>Current pages</span><strong>{{ order.page_count }}</strong></div>
+            <div class="price-summary__row"><span>Rate</span><strong>{{ order.display_rate }} / {{ form.pricing.words_per_page }} words</strong></div>
+          </div>
+          <div class="price-summary__total"><span>Current total</span><strong>{{ order.display_total }}</strong></div>
+          <p class="price-summary__note">Review the revised amount on the order page before starting payment.</p>
+        </div>
+        <footer class="dashboard-panel__footer"><a class="btn" href="{{ order_url }}">Cancel</a><button class="btn btn--primary" type="submit"><i data-lucide="save"></i>Save changes</button></footer>
+      </aside>
+    </div>
+  </form>
+{% endblock %}

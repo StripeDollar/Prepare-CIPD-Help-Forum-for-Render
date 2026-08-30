@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+
+{% block title %}Create an Account | CIPD Help Forum{% endblock %}
+{% block body_class %}auth-page{% endblock %}
+
+{% block content %}
+<div class="auth-layout">
+  <aside class="auth-aside">
+    <p class="eyebrow">Secure registration</p>
+    {% if form.role == 'writer' %}
+      <h1>Set up your writer account.</h1>
+      <p>Verify your email address before your account can be reviewed for available assignments.</p>
+    {% else %}
+      <h1>Set up your learner account.</h1>
+      <p>Verify your email address before placing and managing assignment orders.</p>
+    {% endif %}
+    <div class="auth-features">
+      <span><i data-lucide="badge-check" aria-hidden="true"></i> Email verification required</span>
+      <span><i data-lucide="shield-check" aria-hidden="true"></i> Strong-password protection</span>
+      <span><i data-lucide="settings-2" aria-hidden="true"></i> Manage details in account settings</span>
+    </div>
+  </aside>
+  <section class="auth-panel">
+    <form class="auth-form" action="{% block registration_action %}{% url 'accounts:register_client' %}{% endblock %}" method="post">
+      {% csrf_token %}
+      {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+      <a class="brand" href="{{ home_url|default:'/' }}"><span class="brand-mark" aria-hidden="true">C</span><span class="brand-name">CIPD Help <strong>Forum</strong></span></a>
+      {% if form.role == 'writer' %}
+        <h1>Create your writer account</h1>
+        <p>Use your own email address. You will verify it before your account can be reviewed.</p>
+      {% else %}
+        <h1>Create your learner account</h1>
+        <p>Use your own email address. You will verify it before account access is activated.</p>
+      {% endif %}
+      {% if form.non_field_errors %}<div class="notice">{{ form.non_field_errors }}</div>{% endif %}
+      <div class="form-grid">
+        <div class="field"><label for="register-first">First name</label><input id="register-first" name="first_name" type="text" autocomplete="given-name" value="{{ form.first_name.value|default_if_none:'' }}" required>{% for error in form.first_name.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>
+        <div class="field"><label for="register-last">Last name</label><input id="register-last" name="last_name" type="text" autocomplete="family-name" value="{{ form.last_name.value|default_if_none:'' }}" required>{% for error in form.last_name.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>
+        <div class="field full"><label for="register-email">Email address</label><input id="register-email" name="email" type="email" autocomplete="email" value="{{ form.email.value|default_if_none:'' }}" required>{% for error in form.email.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>
+        <div class="field full"><label for="register-phone">Phone number</label><input id="register-phone" name="phone_number" type="tel" autocomplete="tel" value="{{ form.phone_number.value|default_if_none:'' }}" placeholder="+447700900000" required><p class="field-help">Use international format, including the + calling code.</p>{% for error in form.phone_number.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>
+        <div class="field full">
+          <label for="register-country">Country</label>
+          <select id="register-country" name="{{ form.country.html_name }}" required>
+            <option value="">Choose your country</option>
+            {% for value, label in form.fields.country.choices %}
+              <option value="{{ value }}"{% if form.country.value == value %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+          {% for error in form.country.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+        </div>
+        <div class="field full"><label for="register-password">Create password</label><div class="password-field"><input id="register-password" name="password1" type="password" autocomplete="new-password" data-password-input required><button class="icon-button password-toggle" type="button" aria-label="Show password" data-password-toggle><i data-lucide="eye" aria-hidden="true"></i></button></div><div class="password-strength" data-password-strength data-strength="0"><span></span><span></span><span></span><span></span></div><p class="password-rule">Use 12+ characters with upper- and lower-case letters, a number and a symbol.</p></div>
+        <div class="field full"><label for="register-confirm-password">Confirm password</label><div class="password-field"><input id="register-confirm-password" name="password2" type="password" autocomplete="new-password" required><button class="icon-button password-toggle" type="button" aria-label="Show password" data-password-toggle><i data-lucide="eye" aria-hidden="true"></i></button></div></div>
+      </div>
+      <label class="checkbox-field"><input name="terms_accepted" type="checkbox" required><span>I accept the <a class="auth-link" href="{{ terms_url|default:'/terms-and-conditions/' }}">Terms &amp; Conditions</a> and agree to the <a class="auth-link" href="{{ privacy_url|default:'/privacy-policy/' }}">Privacy Policy</a>.</span></label>
+      <button class="button button-primary" type="submit">Create account <i data-lucide="arrow-right" aria-hidden="true"></i></button>
+      <p class="auth-switch">Already registered? <a class="auth-link" href="{{ login_url|default:'/accounts/login/' }}">Log in</a></p>
+      {% if form.role == 'writer' %}
+        <p class="auth-switch auth-switch--secondary">Need assignment support? <a class="auth-link" href="{% url 'accounts:register_client' %}">Create a learner account</a>.</p>
+      {% else %}
+        <p class="auth-switch auth-switch--secondary">Want to work as a writer? <a class="auth-link" href="{% url 'accounts:register_writer' %}">Register as a writer</a>.</p>
+      {% endif %}
+    </form>
+  </section>
+</div>
+{% endblock %}

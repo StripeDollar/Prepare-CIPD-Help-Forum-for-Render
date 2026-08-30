@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+
+{% block title %}Contact | CIPD Help Forum{% endblock %}
+{% block nav_contact %}active{% endblock %}
+
+{% block content %}
+<section class="page-hero">
+  <div class="container">
+    <p class="breadcrumbs"><a href="{{ home_url|default:'/' }}">Home</a><i data-lucide="chevron-right" aria-hidden="true"></i><span>Contact</span></p>
+    <p class="eyebrow">Contact support</p>
+    <h1>Get in touch about your course or existing order.</h1>
+    <p class="lead">Use the form for general questions. For an assignment estimate, use the detailed quote form so the team has the information needed to respond.</p>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container contact-grid">
+    <div>
+      <p class="eyebrow">Support channels</p>
+      <h2>Choose the quickest way to reach us.</h2>
+      <p class="lead">We can help with account access, course selection, quote queries and order follow-up.</p>
+      <div class="contact-details">
+        <a class="contact-detail" href="mailto:{{ support_email|default:'support@cipdhelpforum.com' }}"><i data-lucide="mail" aria-hidden="true"></i><span><strong>Email support</strong><span>{{ support_email|default:"support@cipdhelpforum.com" }}</span></span></a>
+        <a class="contact-detail" href="{{ whatsapp_url|default:'https://wa.me/447446981582' }}" target="_blank" rel="noopener noreferrer"><i data-lucide="message-circle" aria-hidden="true"></i><span><strong>WhatsApp support</strong><span>For quick questions and quote follow-up</span></span></a>
+        <div class="contact-detail"><i data-lucide="clock-3" aria-hidden="true"></i><span><strong>Support hours</strong><span>08:00 - 20:00 GMT, every day</span></span></div>
+      </div>
+      <div class="map-placeholder"><i data-lucide="globe-2" aria-hidden="true"></i><strong>Supporting learners internationally</strong><p>Account and quotation flows are designed for learners worldwide.</p></div>
+    </div>
+    <form class="form-card" action="{{ contact_action|default:'/contact/' }}" method="post">
+      {% csrf_token %}
+      <h2>Send a message</h2>
+      <p>We will reply using the email address you provide.</p>
+      <div class="form-grid">
+        <div class="field"><label for="contact-name">Full name</label><input id="contact-name" name="name" type="text" value="{{ contact_data.name|default:'' }}" autocomplete="name" required>{% if contact_form.name.errors %}<p class="field-error">{{ contact_form.name.errors|join:', ' }}</p>{% endif %}</div>
+        <div class="field"><label for="contact-email">Email address</label><input id="contact-email" name="email" type="email" value="{{ contact_data.email|default:'' }}" autocomplete="email" required>{% if contact_form.email.errors %}<p class="field-error">{{ contact_form.email.errors|join:', ' }}</p>{% endif %}</div>
+        <div class="field full"><label for="contact-subject">What is this about?</label><select id="contact-subject" name="subject"><option value="General enquiry">General enquiry</option><option value="Quote question">Quote question</option><option value="Existing order">Existing order</option><option value="Account support">Account support</option><option value="Payment question">Payment question</option></select></div>
+        <div class="field full"><label for="contact-order-number">Order number <span class="field-help">(if applicable)</span></label><input id="contact-order-number" name="order_number" value="{{ contact_data.order_number|default:'' }}" type="text" placeholder="#000001"></div>
+        <div class="field full"><label for="contact-message">Message</label><textarea id="contact-message" name="message" required>{{ contact_data.message|default:'' }}</textarea>{% if contact_form.message.errors %}<p class="field-error">{{ contact_form.message.errors|join:', ' }}</p>{% endif %}</div>
+      </div>
+      <button class="button button-primary" type="submit">Send message <i data-lucide="send" aria-hidden="true"></i></button>
+    </form>
+  </div>
+</section>
+{% endblock %}

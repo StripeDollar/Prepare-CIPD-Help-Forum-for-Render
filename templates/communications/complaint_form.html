@@ -1,0 +1,11 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Raise a complaint{% endblock %}
+{% block dashboard_heading %}Raise a complaint{% endblock %}
+{% block dashboard_subheading %}Describe the issue so it can be reviewed and responded to securely.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'communications:complaint_list' as list_url %}
+  <div class="dashboard-page-heading"><div><a class="btn btn--text" href="{{ list_url }}"><i data-lucide="arrow-left"></i>Complaint history</a><h2 style="margin-top:14px;">Raise a complaint</h2><p>{% if order %}This complaint will be linked to {{ order.order_number }}.{% else %}You can link the complaint to one of your orders, or submit a general service concern.{% endif %}</p></div></div>
+  <section class="dashboard-panel" style="max-width:780px;"><div class="dashboard-panel__body"><form method="post">{% csrf_token %}{% if form.non_field_errors %}<div class="alert alert--error">{{ form.non_field_errors }}</div>{% endif %}<div class="form-grid"><div class="field field--span-all">{{ form.order.label_tag }}{{ form.order }}{% for error in form.order.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div><div class="field field--span-all">{{ form.subject.label_tag }}{{ form.subject }}{% for error in form.subject.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div><div class="field field--span-all">{{ form.details.label_tag }}{{ form.details }}{% for error in form.details.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div></div><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:20px;"><a class="btn" href="{{ list_url }}">Cancel</a><button class="btn btn--primary" type="submit"><i data-lucide="send"></i>Submit complaint</button></div></form></div></section>
+{% endblock %}

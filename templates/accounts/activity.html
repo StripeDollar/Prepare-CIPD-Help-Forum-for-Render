@@ -1,0 +1,16 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Activity{% endblock %}
+{% block dashboard_role_label %}Administration{% endblock %}
+{% block dashboard_heading %}Activity and notifications{% endblock %}
+{% block dashboard_subheading %}Monitor account actions and incoming enquiries that need operational attention.{% endblock %}
+
+{% block dashboard_content %}
+  <div class="dashboard-page-heading"><div><h2>Activity and notifications</h2><p>Recent recorded actions and current incoming work.</p></div></div>
+  <section class="dashboard-grid dashboard-grid--three" aria-label="Operational notifications">
+    <article class="metric-card"><span class="stat-card__label">New quote requests</span><strong class="stat-card__value">{{ new_quote_count }}</strong><span class="text-muted">Awaiting initial response</span></article>
+    <article class="metric-card"><span class="stat-card__label">Open contact requests</span><strong class="stat-card__value">{{ open_contact_count }}</strong><span class="text-muted">Still in the support queue</span></article>
+    <article class="metric-card"><span class="stat-card__label">Writers awaiting approval</span><strong class="stat-card__value">{{ unapproved_writer_count }}</strong><span class="text-muted">Verified accounts ready for review</span></article>
+  </section>
+  <section class="dashboard-panel" style="margin-top:18px;"><header class="dashboard-panel__header"><div><h3>Audit activity</h3><p>Recent authenticated changes across the service.</p></div></header><div class="dashboard-panel__body"><ul class="activity-list">{% for event in recent_activity %}<li><span class="activity-list__icon"><i data-lucide="{% if 'order' in event.action %}clipboard-list{% elif 'payment' in event.action %}credit-card{% elif 'writer' in event.action %}pen-tool{% else %}bell{% endif %}"></i></span><span><p>{{ event.action|title }}</p><time>{% if event.actor %}{{ event.actor.full_name|default:event.actor.email }} | {% endif %}{{ event.created_at|timesince }} ago</time></span></li>{% empty %}<li><span class="activity-list__icon"><i data-lucide="bell"></i></span><span><p>No recorded activity yet.</p><time>New actions will appear here.</time></span></li>{% endfor %}</ul></div></section>
+{% endblock %}

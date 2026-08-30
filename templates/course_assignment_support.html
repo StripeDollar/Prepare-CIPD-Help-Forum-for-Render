@@ -1,0 +1,176 @@
+{% extends "base.html" %}
+
+{% block title %}{{ page.title }}{% endblock %}
+{% block meta_description %}{{ page.meta_description }}{% endblock %}
+
+{% block extra_head %}
+  <link rel="canonical" href="{{ canonical_url }}">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="{{ page.title }}">
+  <meta property="og:description" content="{{ page.meta_description }}">
+  <meta property="og:url" content="{{ canonical_url }}">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="{{ page.title }}">
+  <meta name="twitter:description" content="{{ page.meta_description }}">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebPage",
+        "@id": "{{ canonical_url }}#webpage",
+        "url": "{{ canonical_url }}",
+        "name": "{{ page.title|escapejs }}",
+        "description": "{{ page.meta_description|escapejs }}",
+        "isPartOf": {
+          "@type": "WebSite",
+          "name": "CIPD Help Forum"
+        }
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "Home",
+            "item": "{{ home_canonical_url }}"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "{{ page.provider|escapejs }} Assignment Support",
+            "item": "{{ canonical_url }}"
+          }
+        ]
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {% for faq in page.faq_items %}
+          {
+            "@type": "Question",
+            "name": "{{ faq.question|escapejs }}",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "{{ faq.answer|escapejs }}"
+            }
+          }{% if not forloop.last %},{% endif %}
+          {% endfor %}
+        ]
+      }
+    ]
+  }
+  </script>
+{% endblock %}
+
+{% block content %}
+<section class="page-hero assignment-support-hero">
+  <div class="container">
+    <p class="breadcrumbs"><a href="{% url 'home' %}">Home</a><i data-lucide="chevron-right" aria-hidden="true"></i><a href="{% url 'courses' %}">Courses</a><i data-lucide="chevron-right" aria-hidden="true"></i><span>{{ page.provider }} assignment support</span></p>
+    <p class="eyebrow">{{ page.eyebrow }}</p>
+    <h1>{{ page.heading }}</h1>
+    <p class="lead">{{ page.lead }}</p>
+    <div class="hero-actions">
+      <a class="button button-primary" href="{% url 'quote' %}">Request a quote <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+      <a class="button button-secondary" href="{{ course_directory_url }}">Explore {{ page.provider }} courses <i data-lucide="book-open" aria-hidden="true"></i></a>
+    </div>
+    <p class="independent-note">CIPD Help Forum is an independent support service and is not affiliated with or endorsed by {{ page.provider }}.</p>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container split-layout">
+    <div class="media-frame">
+      <img src="{{ page.image_url }}" alt="{{ page.image_alt }}" loading="lazy">
+      <div class="image-note">{{ page.image_note }}</div>
+    </div>
+    <div>
+      <p class="eyebrow">A clear starting point</p>
+      <h2>{{ page.section_heading }}</h2>
+      <p class="lead">{{ page.section_copy }}</p>
+      <ul class="check-list">
+        {% for point in page.support_points %}
+        <li><i data-lucide="check" aria-hidden="true"></i><span>{{ point }}</span></li>
+        {% endfor %}
+      </ul>
+      <a class="button button-primary" href="{% url 'place_order' %}">Start an order <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+    </div>
+  </div>
+</section>
+
+<section class="section canvas">
+  <div class="container">
+    <div class="section-heading">
+      <div>
+        <p class="eyebrow">Prepare your request</p>
+        <h2>{{ page.focus_heading }}</h2>
+      </div>
+      <p class="lead">{{ page.focus_copy }}</p>
+    </div>
+    <div class="card-grid">
+      {% for card in page.focus_cards %}
+      <article class="info-card">
+        <span class="card-icon"><i data-lucide="{{ card.icon }}" aria-hidden="true"></i></span>
+        <h3>{{ card.title }}</h3>
+        <p>{{ card.copy }}</p>
+      </article>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <div class="section-heading">
+      <div>
+        <p class="eyebrow">Course directory</p>
+        <h2>Find your current {{ page.provider }} level.</h2>
+      </div>
+      <a class="text-link" href="{{ course_directory_url }}">View all {{ page.provider }} courses <i data-lucide="arrow-right" aria-hidden="true"></i></a>
+    </div>
+    <div class="unit-grid">
+      {% for course_level in course_levels %}
+      <a class="unit-card" href="{% url 'catalog:level_detail' pk=course_level.pk %}">
+        <span class="unit-code">Level {{ course_level.level }}</span>
+        <span><h3>{{ course_level.display_name }}</h3><p>{{ course_level.description|default:"View the available course units and add the exact unit to your support request." }}</p></span>
+      </a>
+      {% empty %}
+      <div class="notice"><i data-lucide="circle-help" aria-hidden="true"></i><span>Course levels are being updated. You can still request support by entering your level and unit manually.</span></div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<section class="section surface">
+  <div class="container faq-layout">
+    <aside class="faq-intro">
+      <p class="eyebrow">Questions answered</p>
+      <h2>{{ page.provider }} support FAQs</h2>
+      <p>Share your course level, unit and assignment requirements if you need help with a specific brief.</p>
+      <a class="button button-primary" href="{% url 'contact' %}">Contact support <i data-lucide="message-square-text" aria-hidden="true"></i></a>
+    </aside>
+    <div class="accordion" data-accordion>
+      {% for faq in page.faq_items %}
+      <article class="accordion-item {% if forloop.first %}open{% endif %}">
+        <button class="accordion-trigger" type="button" aria-expanded="{% if forloop.first %}true{% else %}false{% endif %}">{{ faq.question }}<i data-lucide="plus" aria-hidden="true"></i></button>
+        <div class="accordion-content">{{ faq.answer }}</div>
+      </article>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<section class="cta-band">
+  <div class="container cta-inner">
+    <div>
+      <h2>Ready to discuss your {{ page.provider }} assignment?</h2>
+      <p>Send the brief, unit, word count and deadline for a clear next step.</p>
+    </div>
+    <div class="cta-actions">
+      <a class="button button-light" href="{% url 'quote' %}">Request a quote <i data-lucide="message-square-text" aria-hidden="true"></i></a>
+      <a class="button button-secondary" href="{% url 'place_order' %}">Place an order <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+    </div>
+  </div>
+</section>
+{% endblock %}

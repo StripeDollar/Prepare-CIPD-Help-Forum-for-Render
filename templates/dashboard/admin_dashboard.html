@@ -1,0 +1,138 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Admin dashboard{% endblock %}
+{% block dashboard_role_label %}Administration{% endblock %}
+{% block dashboard_heading %}Business overview{% endblock %}
+{% block dashboard_subheading %}Live operations, finance, people, and website administration in one workspace.{% endblock %}
+
+{% block dashboard_nav %}
+  {% url 'dashboard:admin' as admin_url %}
+  {% url 'orders:list' as orders_url %}
+  {% url 'orders:admin_create' as order_create_url %}
+  {% url 'orders:list' as review_orders_url %}
+  {% url 'accounts:client_list' as client_list_url %}
+  {% url 'accounts:writer_list' as writer_list_url %}
+  {% url 'accounts:writer_create' as writer_create_url %}
+  {% url 'payments:list' as payments_url %}
+  {% url 'payments:report' as reports_url %}
+  {% url 'orders:pricing_settings' as pricing_url %}
+  {% url 'content:admin_portfolio_list' as portfolio_url %}
+  {% url 'content:admin_reviews' as reviews_url %}
+  {% url 'content:admin_blog_list' as blogs_url %}
+  {% url 'catalog:admin_levels' as courses_url %}
+  {% url 'content:admin_faqs' as faq_url %}
+  {% url 'content:site_settings' as website_settings_url %}
+  {% url 'communications:list' as messages_url %}
+  {% url 'communications:quote_request_list' as quotes_url %}
+  {% url 'communications:complaint_admin_list' as complaints_url %}
+  {% url 'accounts:activity' as activity_url %}
+  {% url 'accounts:profile' as profile_url %}
+  {% url 'accounts:change_password' as security_url %}
+  <div class="dashboard-nav__group">
+    <span class="dashboard-nav__label">Operations</span>
+    <a class="dashboard-nav__link is-active" href="{{ admin_url|default:'#' }}"><i data-lucide="layout-dashboard"></i>Overview</a>
+    <a class="dashboard-nav__link" href="{{ orders_url|default:'#' }}"><i data-lucide="clipboard-list"></i>All orders{% if order_count %}<span class="dashboard-nav__badge">{{ order_count }}</span>{% endif %}</a>
+    <a class="dashboard-nav__link" href="{{ orders_url|default:'#' }}?status=draft&amp;payment=pending"><i data-lucide="wallet-cards"></i>Unpaid drafts{% if admin_metrics.draft_orders %}<span class="dashboard-nav__badge">{{ admin_metrics.draft_orders }}</span>{% endif %}</a>
+    <a class="dashboard-nav__link" href="{{ orders_url|default:'#' }}?status=available"><i data-lucide="inbox"></i>Available orders{% if admin_metrics.available_orders %}<span class="dashboard-nav__badge">{{ admin_metrics.available_orders }}</span>{% endif %}</a>
+    <a class="dashboard-nav__link" href="{{ review_orders_url|default:'#' }}?status=awaiting_review"><i data-lucide="badge-check"></i>Review queue{% if admin_metrics.awaiting_review %}<span class="dashboard-nav__badge">{{ admin_metrics.awaiting_review }}</span>{% endif %}</a>
+    <a class="dashboard-nav__link" href="{{ review_orders_url|default:'#' }}?status=revision"><i data-lucide="rotate-ccw"></i>Revisions{% if admin_metrics.revision_orders %}<span class="dashboard-nav__badge">{{ admin_metrics.revision_orders }}</span>{% endif %}</a>
+    <a class="dashboard-nav__link" href="{{ order_create_url|default:'#' }}"><i data-lucide="circle-plus"></i>Create order</a>
+  </div>
+  <div class="dashboard-nav__group">
+    <span class="dashboard-nav__label">People</span>
+    <a class="dashboard-nav__link" href="{{ client_list_url|default:'#' }}"><i data-lucide="users-round"></i>Clients{% if business_counts.clients %}<span class="dashboard-nav__badge">{{ business_counts.clients }}</span>{% endif %}</a>
+    <a class="dashboard-nav__link" href="{{ writer_list_url|default:'#' }}"><i data-lucide="pen-tool"></i>Writers{% if business_counts.writers %}<span class="dashboard-nav__badge">{{ business_counts.writers }}</span>{% endif %}</a>
+    <a class="dashboard-nav__link" href="{{ writer_create_url|default:'#' }}"><i data-lucide="user-plus"></i>Add writer</a>
+  </div>
+  <div class="dashboard-nav__group">
+    <span class="dashboard-nav__label">Finance</span>
+    <a class="dashboard-nav__link" href="{{ payments_url|default:'#' }}"><i data-lucide="credit-card"></i>Payments{% if business_counts.payments %}<span class="dashboard-nav__badge">{{ business_counts.payments }}</span>{% endif %}</a>
+    <a class="dashboard-nav__link" href="{{ reports_url|default:'#' }}"><i data-lucide="chart-no-axes-combined"></i>Revenue reports</a>
+    <a class="dashboard-nav__link" href="{{ pricing_url|default:'#' }}"><i data-lucide="calculator"></i>Order pricing</a>
+  </div>
+  <div class="dashboard-nav__group">
+    <span class="dashboard-nav__label">Website</span>
+    <a class="dashboard-nav__link" href="{{ portfolio_url|default:'#' }}"><i data-lucide="folder-kanban"></i>Portfolio</a>
+    <a class="dashboard-nav__link" href="{{ reviews_url|default:'#' }}"><i data-lucide="star"></i>Reviews{% if business_counts.pending_reviews %}<span class="dashboard-nav__badge">{{ business_counts.pending_reviews }}</span>{% endif %}</a>
+    <a class="dashboard-nav__link" href="{{ blogs_url|default:'#' }}"><i data-lucide="newspaper"></i>Blogs</a>
+    <a class="dashboard-nav__link" href="{{ courses_url|default:'#' }}"><i data-lucide="graduation-cap"></i>Courses and units</a>
+    <a class="dashboard-nav__link" href="{{ faq_url|default:'#' }}"><i data-lucide="circle-help"></i>FAQ</a>
+    <a class="dashboard-nav__link" href="{{ website_settings_url|default:'#' }}"><i data-lucide="globe-2"></i>Website settings</a>
+  </div>
+  <div class="dashboard-nav__group">
+    <span class="dashboard-nav__label">Communications</span>
+    <a class="dashboard-nav__link" href="{{ messages_url|default:'#' }}"><i data-lucide="messages-square"></i>Messages{% if unread_messages_count %}<span class="dashboard-nav__badge">{{ unread_messages_count }}</span>{% endif %}</a>
+    <a class="dashboard-nav__link" href="{{ quotes_url|default:'#' }}"><i data-lucide="file-question"></i>Quote requests{% if business_counts.quotes %}<span class="dashboard-nav__badge">{{ business_counts.quotes }}</span>{% endif %}</a>
+    <a class="dashboard-nav__link" href="{{ complaints_url|default:'#' }}"><i data-lucide="message-square-warning"></i>Complaints</a>
+    <a class="dashboard-nav__link" href="{{ activity_url|default:'#' }}"><i data-lucide="bell-ring"></i>Notifications</a>
+  </div>
+  <div class="dashboard-nav__group">
+    <span class="dashboard-nav__label">Account</span>
+    <a class="dashboard-nav__link" href="{{ profile_url|default:'#' }}"><i data-lucide="user-round"></i>Profile</a>
+    <a class="dashboard-nav__link" href="{{ website_settings_url|default:'#' }}"><i data-lucide="settings-2"></i>Settings</a>
+    <a class="dashboard-nav__link" href="{{ security_url|default:'#' }}"><i data-lucide="key-round"></i>Security</a>
+  </div>
+{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'orders:list' as orders_url %}
+  {% url 'orders:admin_create' as order_create_url %}
+  {% url 'accounts:client_list' as client_list_url %}
+  {% url 'accounts:writer_list' as writer_list_url %}
+  {% url 'payments:list' as payments_url %}
+  {% url 'payments:report' as reports_url %}
+  {% url 'content:admin_reviews' as reviews_url %}
+  {% url 'communications:list' as messages_url %}
+  {% url 'communications:quote_request_list' as quotes_url %}
+  {% url 'accounts:activity' as activity_url %}
+
+  <div class="dashboard-page-heading">
+    <div>
+      <p class="dashboard-kicker"><i data-lucide="activity"></i>Live administration</p>
+      <h2>Business overview</h2>
+      <p>Use the action queue to verify external payments, keep paid orders moving, and manage writer capacity, finance, and public content.</p>
+    </div>
+    <div class="dashboard-page-heading__actions">
+      <a class="btn" href="{{ orders_url|default:'#' }}?status=draft&amp;payment=pending"><i data-lucide="wallet-cards"></i>Unpaid drafts{% if admin_metrics.draft_orders %} ({{ admin_metrics.draft_orders }}){% endif %}</a>
+      <a class="btn" href="{{ orders_url|default:'#' }}?status=awaiting_review"><i data-lucide="badge-check"></i>Review submissions</a>
+      <a class="btn btn--primary" href="{{ order_create_url|default:'#' }}"><i data-lucide="plus"></i>Create order</a>
+    </div>
+  </div>
+
+  <section class="admin-overview-banner" aria-label="Operational summary">
+    <div><span class="admin-overview-banner__eyebrow">Today&apos;s control room</span><strong>{{ admin_metrics.urgent_orders|default:0 }} deadline{{ admin_metrics.urgent_orders|default:0|pluralize }} within 24 hours</strong><p>Prioritise review, revision, and writer allocation before the deadline window closes.</p></div>
+    <div class="admin-overview-banner__actions"><a class="btn btn--light" href="{{ orders_url|default:'#' }}?status=available"><i data-lucide="inbox"></i>{{ admin_metrics.available_orders|default:0 }} available</a><a class="btn btn--light" href="{{ orders_url|default:'#' }}?status=revision"><i data-lucide="rotate-ccw"></i>{{ admin_metrics.revision_orders|default:0 }} revisions</a></div>
+  </section>
+
+  <section class="dashboard-grid dashboard-grid--stats" aria-label="Business metrics">
+    <article class="stat-card stat-card--blue"><span class="stat-card__icon"><i data-lucide="banknote"></i></span><span><span class="stat-card__label">Revenue this month</span><strong class="stat-card__value">{% for total in admin_metrics.revenue_by_currency %}{{ total.display }}{% if not forloop.last %} | {% endif %}{% empty %}--{% endfor %}</strong><span class="stat-card__trend"><i data-lucide="trending-up"></i>Confirmed payments, shown by currency</span></span></article>
+    <article class="stat-card stat-card--teal"><span class="stat-card__icon stat-card__icon--green"><i data-lucide="inbox"></i></span><span><span class="stat-card__label">Available orders</span><strong class="stat-card__value">{{ admin_metrics.available_orders|default:0 }}</strong><span class="stat-card__trend stat-card__trend--neutral">Paid and ready for allocation</span></span></article>
+    <article class="stat-card stat-card--violet"><span class="stat-card__icon stat-card__icon--violet"><i data-lucide="user-check"></i></span><span><span class="stat-card__label">Assigned orders</span><strong class="stat-card__value">{{ admin_metrics.assigned_orders|default:0 }}</strong><span class="stat-card__trend stat-card__trend--neutral">Writer work in progress</span></span></article>
+    <article class="stat-card stat-card--amber"><span class="stat-card__icon stat-card__icon--amber"><i data-lucide="badge-check"></i></span><span><span class="stat-card__label">Awaiting review</span><strong class="stat-card__value">{{ admin_metrics.awaiting_review|default:0 }}</strong><span class="stat-card__trend stat-card__trend--neutral">Delivery approval needed</span></span></article>
+  </section>
+
+  <section class="admin-module-grid" aria-label="Administration modules">
+    <a class="admin-module-card admin-module-card--orders" href="{{ orders_url|default:'#' }}"><span class="admin-module-card__icon"><i data-lucide="clipboard-list"></i></span><span><strong>Order operations</strong><small>{{ admin_metrics.active_orders|default:0 }} active, {{ admin_metrics.cancelled_orders|default:0 }} cancelled</small></span><i class="admin-module-card__arrow" data-lucide="arrow-up-right"></i></a>
+    <a class="admin-module-card admin-module-card--people" href="{{ client_list_url|default:'#' }}"><span class="admin-module-card__icon"><i data-lucide="users-round"></i></span><span><strong>Clients and writers</strong><small>{{ business_counts.clients|default:0 }} clients, {{ business_counts.writers|default:0 }} writers</small></span><i class="admin-module-card__arrow" data-lucide="arrow-up-right"></i></a>
+    <a class="admin-module-card admin-module-card--finance" href="{{ payments_url|default:'#' }}"><span class="admin-module-card__icon"><i data-lucide="landmark"></i></span><span><strong>Payments and refunds</strong><small>{{ business_counts.payments|default:0 }} payment records</small></span><i class="admin-module-card__arrow" data-lucide="arrow-up-right"></i></a>
+    <a class="admin-module-card admin-module-card--content" href="{{ reviews_url|default:'#' }}"><span class="admin-module-card__icon"><i data-lucide="sparkles"></i></span><span><strong>Website content</strong><small>{{ business_counts.pending_reviews|default:0 }} reviews awaiting approval</small></span><i class="admin-module-card__arrow" data-lucide="arrow-up-right"></i></a>
+  </section>
+
+  <section class="dashboard-grid dashboard-grid--two" style="margin-top: 18px;">
+    <article class="dashboard-panel">
+      <header class="dashboard-panel__header"><div><h3>Recent orders</h3><p>Latest client requests and their current operational state.</p></div><a class="btn btn--text" href="{{ orders_url|default:'#' }}">View all<i data-lucide="arrow-right"></i></a></header>
+      <div class="table-wrap"><table class="dashboard-table"><thead><tr><th>Order</th><th>Client</th><th>Deadline</th><th>Status</th><th class="text-right">Amount</th></tr></thead><tbody>{% for order in recent_orders %}{% url 'orders:detail' order.order_number as order_url %}<tr><td><a class="dashboard-table__title" href="{{ order_url|default:'#' }}">{{ order.order_number|default:order.pk }}</a><span class="dashboard-table__meta">{{ order.course_level.provider|default:'Course' }} {{ order.course_level|default:'' }}</span></td><td>{{ order.client.full_name|default:order.client.email|default:'Unassigned client' }}</td><td>{{ order.deadline|date:'d M, H:i'|default:'Not set' }}</td><td><span class="status-badge status-badge--{{ order.status|default:'pending'|lower }}">{{ order.get_status_display|default:order.status|default:'Pending' }}</span></td><td class="text-right">{{ order.display_total }}</td></tr>{% empty %}<tr><td colspan="5"><div class="empty-state"><div><span class="empty-state__icon"><i data-lucide="clipboard-list"></i></span><h3>No orders yet</h3><p>New client requests will appear here for review and allocation.</p><a class="btn btn--primary" href="{{ order_create_url|default:'#' }}">Create an order</a></div></div></td></tr>{% endfor %}</tbody></table></div>
+    </article>
+    <article class="dashboard-panel">
+      <header class="dashboard-panel__header"><div><h3>Writer capacity</h3><p>Approved writer workload across active assignments.</p></div><a class="btn btn--text" href="{{ writer_list_url|default:'#' }}">Manage<i data-lucide="arrow-right"></i></a></header>
+      <div class="dashboard-panel__body"><div class="deadline-list">{% for writer in writer_workload %}<div class="deadline-item"><span class="dashboard-avatar">{{ writer.first_name|default:'W'|slice:':1' }}{{ writer.last_name|default:''|slice:':1' }}</span><span class="deadline-item__content"><span class="deadline-item__title">{{ writer.full_name|default:writer.email|default:'Writer' }}</span><span class="deadline-item__meta">{{ writer.active_orders|default:0 }} active orders</span></span><span class="writer-capacity"><span class="progress-line"><span style="width: {{ writer.workload_percent|default:0 }}%"></span></span><small>{{ writer.workload_percent|default:0 }}%</small></span></div>{% empty %}<div class="empty-state"><div><span class="empty-state__icon"><i data-lucide="users"></i></span><h3>No approved writers</h3><p>Approve a verified writer account to begin allocating work.</p></div></div>{% endfor %}</div></div>
+    </article>
+  </section>
+
+  <section class="dashboard-grid dashboard-grid--two" style="margin-top: 18px;">
+    <article class="dashboard-panel"><header class="dashboard-panel__header"><div><h3>Action queue</h3><p>Items that need an administrator decision.</p></div></header><div class="dashboard-panel__body"><div class="action-queue"><a href="{{ orders_url|default:'#' }}?status=draft&amp;payment=pending"><span class="action-queue__icon action-queue__icon--blue"><i data-lucide="wallet-cards"></i></span><span><strong>Unpaid order drafts</strong><small>Confirm only payments received outside the website</small></span><b>{{ action_queue.draft_orders|default:0 }}</b></a><a href="{{ orders_url|default:'#' }}?status=awaiting_review"><span class="action-queue__icon action-queue__icon--amber"><i data-lucide="badge-check"></i></span><span><strong>Submission review</strong><small>Writer delivery awaiting approval</small></span><b>{{ action_queue.awaiting_review|default:0 }}</b></a><a href="{{ orders_url|default:'#' }}?status=revision"><span class="action-queue__icon action-queue__icon--orange"><i data-lucide="rotate-ccw"></i></span><span><strong>Revision requests</strong><small>Client changes requiring a workflow decision</small></span><b>{{ admin_metrics.revision_orders|default:0 }}</b></a><a href="{{ quotes_url|default:'#' }}"><span class="action-queue__icon action-queue__icon--blue"><i data-lucide="file-question"></i></span><span><strong>Quote requests</strong><small>New and contacted enquiries</small></span><b>{{ action_queue.open_quotes|default:0 }}</b></a><a href="{{ activity_url|default:'#' }}"><span class="action-queue__icon action-queue__icon--red"><i data-lucide="clock-3"></i></span><span><strong>Urgent deadlines</strong><small>Due within the next 24 hours</small></span><b>{{ action_queue.urgent_orders|default:0 }}</b></a></div></div></article>
+    <article class="dashboard-panel"><header class="dashboard-panel__header"><div><h3>Finance snapshot</h3><p>Confirmed, pending, and refunded payment value by currency.</p></div><a class="btn btn--text" href="{{ reports_url|default:'#' }}">Reports<i data-lucide="arrow-right"></i></a></header><div class="dashboard-panel__body"><div class="finance-summary"><div class="finance-summary__item finance-summary__item--green"><span>Received</span><strong>{% for total in payment_metrics.received_by_currency %}{{ total.display }}{% if not forloop.last %} | {% endif %}{% empty %}--{% endfor %}</strong></div><div class="finance-summary__item finance-summary__item--blue"><span>Pending</span><strong>{% for total in payment_metrics.pending_by_currency %}{{ total.display }}{% if not forloop.last %} | {% endif %}{% empty %}--{% endfor %}</strong></div><div class="finance-summary__item finance-summary__item--red"><span>Refunded</span><strong>{% for total in payment_metrics.refunds_by_currency %}{{ total.display }}{% if not forloop.last %} | {% endif %}{% empty %}--{% endfor %}</strong></div></div><a class="btn btn--primary btn--full" href="{{ payments_url|default:'#' }}"><i data-lucide="credit-card"></i>Manage payments</a></div></article>
+  </section>
+
+  <section class="dashboard-panel" style="margin-top: 18px;"><header class="dashboard-panel__header"><div><h3>Recent activity</h3><p>Audit events across accounts, orders, payments, and content.</p></div><a class="btn btn--text" href="{{ activity_url|default:'#' }}">All activity<i data-lucide="arrow-right"></i></a></header><div class="dashboard-panel__body"><ul class="activity-list activity-list--grid">{% for activity in recent_activity %}<li><span class="activity-list__icon"><i data-lucide="{{ activity.icon|default:'bell' }}"></i></span><span><p>{{ activity.message }}</p><time>{{ activity.created_at|timesince }} ago</time></span></li>{% empty %}<li><span class="activity-list__icon"><i data-lucide="bell"></i></span><span><p>Operational activity will appear as accounts, orders, payments, and content are updated.</p><time>No activity yet</time></span></li>{% endfor %}</ul></div></section>
+{% endblock %}

@@ -1,0 +1,101 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Place an order{% endblock %}
+{% block dashboard_heading %}New order{% endblock %}
+{% block dashboard_subheading %}Provide your assignment details and review the calculated cost before continuing to payment.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'orders:list' as orders_url %}
+  {% url 'orders:create' as order_create_url %}
+  <div class="dashboard-page-heading">
+    <div>
+      <h2>Place a new order</h2>
+      <p>Complete the brief as accurately as possible. You can attach assignment documents before submission.</p>
+    </div>
+    <div class="dashboard-page-heading__actions"><a class="btn" href="{{ orders_url|default:'#' }}"><i data-lucide="arrow-left"></i>Back to orders</a></div>
+  </div>
+
+  {% if form.non_field_errors %}
+    <div class="alert alert--error"><i data-lucide="circle-alert"></i><span>{{ form.non_field_errors }}</span></div>
+  {% endif %}
+
+  <form method="post" action="{{ order_create_url|default:'' }}" enctype="multipart/form-data" data-pricing-calculator>
+    {% csrf_token %}
+    <input type="hidden" name="calculated_pages" data-calculated-pages-input>
+    <input type="hidden" name="calculated_total" data-calculated-total-input>
+    <input type="hidden" data-words-per-page value="{{ pricing.words_per_page|default:275 }}">
+    <input type="hidden" data-price-per-page value="{{ pricing.gbp_price_per_page|default:12 }}">
+    <div class="form-layout">
+      <section class="dashboard-panel">
+        <div class="dashboard-panel__body">
+          <section class="form-section" style="padding-top: 0; margin-top: 0; border-top: 0;">
+            <h3 class="form-section__heading">Course and unit</h3>
+            <div class="form-grid">
+              {% include "orders/_course_unit_picker.html" with picker_catalogue_id="dashboard-order-course-unit-catalogue" %}
+            </div>
+            {{ form.course_unit_picker_data|json_script:"dashboard-order-course-unit-catalogue" }}
+          </section>
+
+          <section class="form-section">
+            <h3 class="form-section__heading">Assignment brief</h3>
+            <div class="form-grid">
+              <div class="field field--span-all">
+                <label for="assignment-title">Assignment title</label>
+                <input id="assignment-title" name="assignment_title" value="{{ form.assignment_title.value|default:'' }}" placeholder="Enter the assessment or assignment title" required>
+                {% if form.assignment_title.errors %}<span class="field__help text-danger">{{ form.assignment_title.errors|striptags }}</span>{% endif %}
+              </div>
+              <div class="field field--span-all">
+                <label for="assignment-description">Assignment description</label>
+                <textarea id="assignment-description" name="assignment_description" placeholder="Include learning outcomes, brief instructions, or anything the writer needs to know." required>{{ form.assignment_description.value|default:'' }}</textarea>
+                {% if form.assignment_description.errors %}<span class="field__help text-danger">{{ form.assignment_description.errors|striptags }}</span>{% endif %}
+              </div>
+              <div class="field">
+                <label for="word-count">Required word count</label>
+                <input id="word-count" name="word_count" data-order-words type="number" min="1" step="1" value="{{ form.word_count.value|default:'' }}" placeholder="e.g. 1500" required>
+                <span class="field__help">275 words equals one page. The calculation uses the nearest 0.1 page.</span>
+                {% if form.word_count.errors %}<span class="field__help text-danger">{{ form.word_count.errors|striptags }}</span>{% endif %}
+              </div>
+              <div class="field">
+                <label for="referencing-style">Referencing style</label>
+                <select id="referencing-style" name="referencing_style" required><option value="Harvard"{% if form.referencing_style.value == 'Harvard' %} selected{% endif %}>Harvard</option><option value="APA"{% if form.referencing_style.value == 'APA' %} selected{% endif %}>APA</option><option value="MLA"{% if form.referencing_style.value == 'MLA' %} selected{% endif %}>MLA</option><option value="Other"{% if form.referencing_style.value == 'Other' %} selected{% endif %}>Others</option></select>
+              </div>
+              <div class="field">
+                <label for="deadline">Deadline</label>
+                <input id="deadline" name="deadline" type="datetime-local" value="{{ form.deadline.value|default:'' }}" required>
+                {% if form.deadline.errors %}<span class="field__help text-danger">{{ form.deadline.errors|striptags }}</span>{% endif %}
+              </div>
+              <div class="field">
+                <label for="priority">Priority</label>
+                <select id="priority" name="priority">{% for value, label in form.priority.field.choices %}<option value="{{ value }}"{% if form.priority.value == value %} selected{% endif %}>{{ label }}</option>{% empty %}<option value="standard">Standard</option><option value="high">High</option><option value="urgent">Urgent</option>{% endfor %}</select>
+              </div>
+            </div>
+          </section>
+
+          <section class="form-section">
+            <h3 class="form-section__heading">Attachments</h3>
+            <label class="file-drop"><input id="order-attachments" data-file-input="#order-file-list" name="attachments" type="file" multiple><span><i data-lucide="upload-cloud"></i><strong>Upload assignment documents</strong><span>PDF, DOCX, PPTX, XLSX, TXT, JPG, JPEG, or PNG files</span></span></label>
+            <div class="file-list" id="order-file-list"></div>
+          </section>
+
+          <section class="form-section">
+            <label class="checkbox-row"><input type="checkbox" name="terms_accepted" value="1" required><span>I confirm that the assignment details are accurate and agree to the service terms before payment.</span></label>
+          </section>
+        </div>
+      </section>
+
+      <aside class="dashboard-panel price-summary">
+        <header class="dashboard-panel__header"><div><h3>Order estimate</h3><p>Calculated from the required word count.</p></div></header>
+        <div class="dashboard-panel__body">
+          <div class="price-summary__rows">
+            <div class="price-summary__row"><span>Word count</span><strong data-calculated-estimate>No word count entered</strong></div>
+            <div class="price-summary__row"><span>Equivalent pages</span><strong data-calculated-pages>0.0 pages</strong></div>
+            <div class="price-summary__row"><span>Rate per page</span><strong>&pound;{{ pricing.gbp_price_per_page|default:12 }} / {{ pricing.words_per_page|default:275 }} words</strong></div>
+          </div>
+          <div class="price-summary__total"><span>Estimated total</span><strong data-calculated-total>&pound;0.00</strong></div>
+          <p class="price-summary__note">This GBP estimate is updated to the currency you select at checkout. Payment is requested before a writer is assigned.</p>
+        </div>
+        <footer class="dashboard-panel__footer"><span class="text-muted">You will review payment next.</span><button class="btn btn--primary" type="submit"><i data-lucide="arrow-right"></i>Continue</button></footer>
+      </aside>
+    </div>
+  </form>
+{% endblock %}

@@ -1,0 +1,39 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Close account{% endblock %}
+{% block dashboard_heading %}Close account{% endblock %}
+{% block dashboard_subheading %}Confirm the account closure request carefully.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'accounts:profile' as profile_url %}
+  <div class="dashboard-page-heading">
+    <div>
+      <a class="btn btn--text" href="{{ profile_url }}"><i data-lucide="arrow-left"></i>Back to profile</a>
+      <h2 style="margin-top:14px;">Close your account</h2>
+      <p>This action ends access to your dashboard and account services.</p>
+    </div>
+  </div>
+
+  <section class="dashboard-panel" style="max-width:680px;">
+    <div class="dashboard-panel__body">
+      <div class="alert alert--warning">
+        <i data-lucide="triangle-alert"></i>
+        <span>Before closing your account, make sure you have resolved open orders, payments, and support conversations.</span>
+      </div>
+      <form method="post">
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="alert alert--error">{{ form.non_field_errors }}</div>{% endif %}
+        <div class="field">
+          {{ form.confirmation.label_tag }}
+          {{ form.confirmation }}
+          <span class="field__help">Enter CLOSE in capital letters to confirm.</span>
+          {% for error in form.confirmation.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+        </div>
+        <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:20px;">
+          <a class="btn" href="{{ profile_url }}">Cancel</a>
+          <button class="btn btn--danger" type="submit"><i data-lucide="circle-x"></i>Close account</button>
+        </div>
+      </form>
+    </div>
+  </section>
+{% endblock %}

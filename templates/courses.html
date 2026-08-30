@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+
+{% block title %}Courses | CIPD Help Forum{% endblock %}
+
+{% block content %}
+<section class="page-hero">
+  <div class="container">
+    <p class="breadcrumbs"><a href="{% url 'home' %}">Home</a><i data-lucide="chevron-right" aria-hidden="true"></i><span>Courses</span></p>
+    <p class="eyebrow">Course directory</p>
+    <h1>{% if selected_provider %}{{ selected_provider }} course levels{% else %}Start with your course, level and unit.{% endif %}</h1>
+    <p class="lead">{% if selected_provider_label %}Browse the active {{ selected_provider_label }} levels and choose the one that matches your assignment brief.{% else %}Browse the qualification routes we support, then choose the level and unit that matches your assignment brief.{% endif %}</p>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container course-directory">
+    <aside class="filter-panel" aria-label="Course filters">
+      <h2>Study route</h2>
+      <ul class="filter-list">
+        <li><a class="{% if not selected_provider %}active{% endif %}" href="{% url 'courses' %}"><span>All courses</span><span class="filter-count">{{ course_level_count }}</span></a></li>
+        {% for provider in provider_filters %}
+          <li><a class="{% if selected_provider == provider.code %}active{% endif %}" href="{% url 'catalog:provider' provider=provider.code %}"><span>{{ provider.code }}</span><span class="filter-count">{{ provider.count }} level{{ provider.count|pluralize }}</span></a></li>
+        {% endfor %}
+      </ul>
+    </aside>
+
+    <div class="course-list">
+      {% if course_levels %}
+        {% regroup course_levels by provider as provider_groups %}
+        {% for provider_group in provider_groups %}
+          <section class="course-group" id="{{ provider_group.grouper|lower }}">
+            <div class="course-group-heading">
+              <h2>{{ provider_group.grouper }} course levels</h2>
+              <p>Choose an active level to view its currently available units.</p>
+            </div>
+            <div class="unit-grid">
+              {% for course_level in provider_group.list %}
+                <a class="unit-card" href="{% url 'catalog:level_detail' pk=course_level.pk %}">
+                  <span class="unit-code">L{{ course_level.level }}</span>
+                  <span><h3>{{ course_level.display_name }}</h3><p>{{ course_level.unit_count }} unit{{ course_level.unit_count|pluralize }} available</p></span>
+                </a>
+              {% endfor %}
+            </div>
+          </section>
+        {% endfor %}
+      {% else %}
+        <section class="empty-state"><div><span class="empty-state__icon"><i data-lucide="book-open"></i></span><h2>No active course levels yet</h2><p>Course levels will appear here once they are published by the administrator.</p></div></section>
+      {% endif %}
+    </div>
+  </div>
+</section>
+
+<section class="section surface">
+  <div class="container split-layout">
+    <div>
+      <p class="eyebrow">Not sure where to begin?</p>
+      <h2>Send the assignment brief and we will help identify the right route.</h2>
+      <p class="lead">Include the course provider, level, unit code and your deadline. We will use those details to prepare a focused quote.</p>
+      <a class="button button-primary" href="{% url 'quote' %}">Ask about your unit <i data-lucide="message-square-text" aria-hidden="true"></i></a>
+    </div>
+    <div class="notice"><i data-lucide="circle-help" aria-hidden="true"></i><span>Course titles and unit structures can vary by qualification version. Confirm your exact unit code from your official course brief when you submit an enquiry.</span></div>
+  </div>
+</section>
+{% endblock %}

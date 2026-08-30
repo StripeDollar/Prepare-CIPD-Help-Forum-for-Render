@@ -1,0 +1,68 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Quote requests{% endblock %}
+{% block dashboard_role_label %}Administration{% endblock %}
+{% block dashboard_heading %}Quote requests{% endblock %}
+{% block dashboard_subheading %}Review incoming requests before turning a brief into an order.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'communications:contact_request_list' as contact_requests_url %}
+  <div class="dashboard-page-heading">
+    <div>
+      <h2>Quote requests</h2>
+      <p>Incoming enquiries submitted before account registration or order creation.</p>
+    </div>
+    <div class="dashboard-page-heading__actions"><a class="btn" href="{{ contact_requests_url|default:'#' }}"><i data-lucide="mail"></i>Contact enquiries</a></div>
+  </div>
+
+  <section class="dashboard-panel">
+    <div class="table-wrap">
+      <table class="dashboard-table">
+        <thead>
+          <tr>
+            <th>Requester</th>
+            <th>Requirement</th>
+            <th>Status</th>
+            <th>Submitted</th>
+            <th>Message</th>
+            <th><span class="visually-hidden">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for quote_request in quote_requests %}
+            {% url 'communications:quote_request_manage' quote_request.pk as manage_url %}
+            <tr>
+              <td>
+                <span class="dashboard-table__title">{{ quote_request.first_name }} {{ quote_request.last_name }}</span>
+                <span class="dashboard-table__meta">{{ quote_request.email }} | {{ quote_request.phone_number }}</span>
+              </td>
+              <td>
+                {% if quote_request.course_interest %}<span class="dashboard-table__title">{{ quote_request.course_interest }}</span>{% endif %}
+                <span class="dashboard-table__meta">{% if quote_request.word_count %}{{ quote_request.word_count }} words{% elif quote_request.requested_pages %}{{ quote_request.requested_pages }} pages{% else %}No length supplied{% endif %}</span>
+              </td>
+              <td><span class="status-badge status-badge--{% if quote_request.status == 'closed' %}completed{% elif quote_request.status == 'contacted' %}assigned{% else %}pending{% endif %}">{{ quote_request.get_status_display }}</span></td>
+              <td>{{ quote_request.created_at|date:'d M Y, H:i' }}</td>
+              <td>
+                <span class="dashboard-table__meta">{{ quote_request.message|truncatechars:160 }}</span>
+                {% if quote_request.admin_response %}<span class="dashboard-table__meta"><strong>Response:</strong> {{ quote_request.admin_response|truncatechars:120 }}</span>{% endif %}
+              </td>
+              <td><a class="btn btn--sm" href="{{ manage_url|default:'#' }}"><i data-lucide="message-square"></i>Respond</a></td>
+            </tr>
+          {% empty %}
+            <tr>
+              <td colspan="6">
+                <div class="empty-state">
+                  <div>
+                    <span class="empty-state__icon"><i data-lucide="file-question"></i></span>
+                    <h3>No quote requests</h3>
+                    <p>New quote requests will appear here when they are submitted.</p>
+                  </div>
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+{% endblock %}

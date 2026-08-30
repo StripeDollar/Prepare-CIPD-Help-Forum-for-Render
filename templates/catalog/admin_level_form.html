@@ -1,0 +1,12 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Edit course level{% endblock %}
+{% block dashboard_role_label %}Administration{% endblock %}
+{% block dashboard_heading %}Edit course level{% endblock %}
+{% block dashboard_subheading %}Update the qualification level and its public course description.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'catalog:admin_levels' as list_url %}
+  <div class="dashboard-page-heading"><div><a class="btn btn--text" href="{{ list_url }}"><i data-lucide="arrow-left"></i>Back to course levels</a><h2 style="margin-top:14px;">{{ course_level.provider }} Level {{ course_level.level }}</h2></div></div>
+  <section class="dashboard-panel" style="max-width:780px;"><div class="dashboard-panel__body"><form method="post">{% csrf_token %}{% if form.non_field_errors %}<div class="alert alert--error">{{ form.non_field_errors }}</div>{% endif %}<div class="form-grid"><div class="field">{{ form.provider.label_tag }}{{ form.provider }}{% for error in form.provider.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div><div class="field">{{ form.level.label_tag }}{{ form.level }}{% for error in form.level.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div><div class="field field--span-all">{{ form.title.label_tag }}{{ form.title }}{% for error in form.title.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div><div class="field field--span-all">{{ form.description.label_tag }}{{ form.description }}{% for error in form.description.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div></div><label class="checkbox-row" style="margin-top:14px;">{{ form.is_active }}<span>Visible to clients</span></label><div style="display:flex; gap:8px; justify-content:flex-end; margin-top:20px;"><a class="btn" href="{{ list_url }}">Cancel</a><button class="btn btn--primary" type="submit"><i data-lucide="save"></i>Save course level</button></div></form></div></section>
+{% endblock %}

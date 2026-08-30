@@ -1,0 +1,15 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Process revision{% endblock %}
+{% block dashboard_role_label %}Administration{% endblock %}
+{% block dashboard_heading %}Process revision{% endblock %}
+{% block dashboard_subheading %}Coordinate the writer response and keep the client delivery record accurate.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'orders:detail' order.order_number as order_url %}
+  <div class="dashboard-page-heading"><div><a class="btn btn--text" href="{{ order_url }}"><i data-lucide="arrow-left"></i>Back to order</a><h2 style="margin-top:14px;">Revision for {{ order.order_number }}</h2><p>Review the client request, then route it to the writer, deliver revised work, or close it with an explanation.</p></div></div>
+  <div class="dashboard-grid dashboard-grid--two">
+    <section class="dashboard-panel"><header class="dashboard-panel__header"><div><h3>Client requests</h3><p>All open revision notes for this order.</p></div></header><div class="dashboard-panel__body"><div class="activity-list">{% for revision in revision_requests %}<div><span class="activity-list__icon"><i data-lucide="rotate-ccw"></i></span><span><p>{{ revision.details|linebreaksbr }}</p><time>Requested {{ revision.created_at|date:'d M Y, H:i' }} by {{ revision.requested_by.full_name|default:revision.requested_by.email }}</time></span></div>{% empty %}<p class="text-muted">No active revision requests.</p>{% endfor %}</div></div></section>
+    <section class="dashboard-panel"><header class="dashboard-panel__header"><div><h3>Resolution</h3><p>Use delivery only after a revised work file has been uploaded.</p></div></header><div class="dashboard-panel__body"><form method="post">{% csrf_token %}{% if form.non_field_errors %}<div class="alert alert--error">{{ form.non_field_errors }}</div>{% endif %}<div class="field">{{ form.action.label_tag }}{{ form.action }}{% for error in form.action.errors %}<span class="field__help text-danger">{{ error }}</span>{% endfor %}</div><div class="field" style="margin-top:16px;">{{ form.note.label_tag }}{{ form.note }}{% for error in form.note.errors %}<span class="field__help text-danger">{{ error }}</span>{% endfor %}</div><div style="display:flex; justify-content:flex-end; gap:8px; margin-top:20px;"><a class="btn" href="{{ order_url }}">Cancel</a><button class="btn btn--primary" type="submit"><i data-lucide="save"></i>Update revision</button></div></form></div></section>
+  </div>
+{% endblock %}

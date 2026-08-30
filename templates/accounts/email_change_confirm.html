@@ -1,0 +1,46 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Confirm email address{% endblock %}
+{% block dashboard_heading %}Confirm email address{% endblock %}
+{% block dashboard_subheading %}Enter the authentication code sent to the proposed email address to complete this security-sensitive change.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'accounts:request_email_change' as request_email_change_url %}
+  {% url 'accounts:resend_email_change_code' as resend_email_change_code_url %}
+  <div class="dashboard-page-heading">
+    <div>
+      <a class="btn btn--text" href="{{ request_email_change_url }}"><i data-lucide="arrow-left" aria-hidden="true"></i>Change email details</a>
+      <h2 style="margin-top:14px;">Confirm email address</h2>
+      <p>Your current email address will only be replaced after this code is accepted.</p>
+    </div>
+  </div>
+
+  <section class="dashboard-panel" style="max-width:700px;">
+    <div class="dashboard-panel__body">
+      <div class="detail-list" style="margin-bottom:20px;">
+        <div><span class="detail-list__label">Current email</span><span class="detail-list__value">{{ user.email }}</span></div>
+        <div><span class="detail-list__label">Proposed email</span><span class="detail-list__value">{{ pending_change.new_email }}</span></div>
+      </div>
+      <div class="notice" style="margin-bottom:20px;">
+        <i data-lucide="shield-check" aria-hidden="true"></i>
+        <span>Enter the six-digit code sent to the proposed email. It expires in {{ email_change_code_ttl_minutes }} minutes, can only be used once, and allows up to {{ email_change_code_max_attempts }} attempts.</span>
+      </div>
+      <form method="post" novalidate>
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="alert alert--error">{{ form.non_field_errors }}</div>{% endif %}
+        <div class="field">
+          {{ form.code.label_tag }}
+          {{ form.code }}
+          {% for error in form.code.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+        </div>
+        <div style="display:flex; gap:8px; align-items:center; justify-content:flex-end; margin-top:20px; flex-wrap:wrap;">
+          <button class="btn btn--primary" type="submit"><i data-lucide="badge-check"></i>Confirm email address</button>
+        </div>
+      </form>
+      <form method="post" action="{{ resend_email_change_code_url }}" style="display:flex; justify-content:flex-end; margin-top:8px;">
+        {% csrf_token %}
+        <button class="btn" type="submit"><i data-lucide="rotate-cw"></i>Send new code</button>
+      </form>
+    </div>
+  </section>
+{% endblock %}

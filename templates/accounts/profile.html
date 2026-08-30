@@ -1,0 +1,223 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Profile{% endblock %}
+{% block dashboard_heading %}Profile settings{% endblock %}
+{% block dashboard_subheading %}Keep your contact details and account preferences current.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'accounts:close_account' as close_account_url %}
+  {% url 'accounts:change_password' as change_password_url %}
+  {% if user.role == 'writer' %}{% url 'accounts:writer_security' as writer_security_url %}{% endif %}
+  {% url 'accounts:request_email_change' as request_email_change_url %}
+  {% url 'accounts:confirm_email_change' as confirm_email_change_url %}
+  {% url 'accounts:request_phone_change' as request_phone_change_url %}
+  {% url 'accounts:confirm_phone_change' as confirm_phone_change_url %}
+  <div class="dashboard-page-heading">
+    <div>
+      <h2>Profile settings</h2>
+      <p>These details are used for order updates, account recovery, and delivery communication.</p>
+    </div>
+  </div>
+
+  <div class="settings-layout">
+    <aside class="dashboard-panel">
+      <div class="dashboard-panel__body">
+        <div class="avatar-editor">
+          <span class="dashboard-avatar">{{ user.first_name|default:'U'|slice:':1' }}{{ user.last_name|default:''|slice:':1' }}</span>
+          <span>
+            <strong style="display:block; color:#162033;">{{ user.full_name|default:user.email }}</strong>
+            <span class="text-muted" style="display:block; margin-top:3px; font-size:12px;">{{ user.get_role_display }}</span>
+          </span>
+        </div>
+        {% if user.role == 'writer' %}
+          <div class="detail-list" style="margin:18px 0 0;">
+            <div><span class="detail-list__label">Writer ID</span><strong class="detail-list__value">{{ user.account_code|default:'Pending' }}</strong></div>
+          </div>
+        {% elif user.role == 'client' %}
+          <div class="detail-list" style="margin:18px 0 0;">
+            <div><span class="detail-list__label">Client ID</span><strong class="detail-list__value">{{ user.account_code|default:'Pending' }}</strong></div>
+          </div>
+        {% endif %}
+        <div class="settings-nav" aria-label="Profile sections">
+          <a class="btn btn--sm btn--primary" href="#profile-details"><i data-lucide="user-round"></i><span>Profile</span></a>
+          {% if user.role == 'client' %}
+            <a class="btn btn--sm" href="#client-id"><i data-lucide="id-card"></i><span>Client ID</span></a>
+          {% endif %}
+          <a class="btn btn--sm" href="#contact-security"><i data-lucide="contact-round"></i><span>Contact</span></a>
+          <a class="btn btn--sm" href="#notification-preferences"><i data-lucide="bell"></i><span>Notifications</span></a>
+          <a class="btn btn--sm" href="#security-settings"><i data-lucide="key-round"></i><span>Security</span></a>
+          <a class="btn btn--sm" href="#account-controls"><i data-lucide="shield-alert"></i><span>Account</span></a>
+        </div>
+      </div>
+    </aside>
+
+    <div>
+      <section class="dashboard-panel" id="profile-details">
+        <div class="dashboard-panel__body">
+          <div class="settings-pane__heading">
+            <h2>Profile details</h2>
+            <p>Update your profile and communication preferences. Contact-address changes are verified separately below.</p>
+          </div>
+          <form method="post">
+            {% csrf_token %}
+            {% if form.non_field_errors %}
+              <div class="alert alert--error">{{ form.non_field_errors }}</div>
+            {% endif %}
+            <div class="form-grid">
+              <div class="field">
+                {{ form.first_name.label_tag }}
+                {{ form.first_name }}
+                {% for error in form.first_name.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+              </div>
+              <div class="field">
+                {{ form.last_name.label_tag }}
+                {{ form.last_name }}
+                {% for error in form.last_name.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+              </div>
+              <div class="field">
+                {{ form.country.label_tag }}
+                {{ form.country }}
+                {% for error in form.country.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+              </div>
+              <div class="field">
+                {{ form.postal_code.label_tag }}
+                {{ form.postal_code }}
+                {% for error in form.postal_code.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+              </div>
+              <div class="field field--span-all">
+                {{ form.address_line_1.label_tag }}
+                {{ form.address_line_1 }}
+                {% for error in form.address_line_1.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+              </div>
+              <div class="field">
+                {{ form.address_line_2.label_tag }}
+                {{ form.address_line_2 }}
+                {% for error in form.address_line_2.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+              </div>
+              <div class="field">
+                {{ form.city.label_tag }}
+                {{ form.city }}
+                {% for error in form.city.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+              </div>
+              <div class="field field--span-all">
+                {{ form.bio.label_tag }}
+                {{ form.bio }}
+                {% for error in form.bio.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+              </div>
+            </div>
+
+            <div class="form-section" id="notification-preferences">
+              <h3 class="form-section__heading">Notifications</h3>
+              <div style="display:grid; gap:14px;">
+                <label class="checkbox-row">{{ form.notification_email }}<span><strong style="display:block; color:#162033;">Email updates</strong>Receive order and account updates by email.</span></label>
+                <label class="checkbox-row">{{ form.notification_messages }}<span><strong style="display:block; color:#162033;">Message notifications</strong>Receive an email when a new dashboard message arrives.</span></label>
+              </div>
+              {% for error in form.notification_email.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+              {% for error in form.notification_messages.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+            </div>
+
+            {% if user.role == 'writer' %}
+            <div class="form-section">
+              <h3 class="form-section__heading">Preferred submission workflow</h3>
+              <div class="field">
+                {{ form.submission_workflow.label_tag }}
+                {{ form.submission_workflow }}
+                {% for error in form.submission_workflow.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+              </div>
+              <p class="text-muted" style="margin:10px 0 0;">This choice is recorded on an order when you accept it. Existing assignments retain the delivery route already recorded for them.</p>
+            </div>
+            {% endif %}
+
+            <div style="display:flex; justify-content:flex-end; margin-top:20px;">
+              <button class="btn btn--primary" type="submit"><i data-lucide="save"></i>Save profile</button>
+            </div>
+          </form>
+          {% if user.role == 'writer' %}
+            <div class="form-section" style="margin-top:24px;">
+              <h3 class="form-section__heading">Writer account</h3>
+              <div class="detail-list">
+                <div><span class="detail-list__label">Writer ID</span><strong class="detail-list__value">{{ user.account_code|default:'Pending' }}</strong></div>
+                <div><span class="detail-list__label">Email status</span><span class="detail-list__value">{% if user.is_email_verified %}<span class="text-success">Verified</span>{% else %}Verification required{% endif %}</span></div>
+                <div><span class="detail-list__label">Order approval</span><span class="detail-list__value">{% if user.is_writer_approved %}<span class="text-success">Approved for assignments</span>{% else %}Approval pending{% endif %}</span></div>
+              </div>
+            </div>
+          {% endif %}
+        </div>
+      </section>
+
+      {% if user.role == 'client' %}
+      <section class="dashboard-panel" id="client-id" style="margin-top:18px;">
+        <div class="dashboard-panel__body">
+          <div class="settings-pane__heading">
+            <h2>Client ID</h2>
+            <p>Use this reference when contacting support about your account or orders.</p>
+          </div>
+          <div class="detail-list">
+            <div><span class="detail-list__label">Client ID</span><strong class="detail-list__value">{{ user.account_code|default:'Pending' }}</strong></div>
+            <div><span class="detail-list__label">Email status</span><span class="detail-list__value">{% if user.is_email_verified %}<span class="text-success">Verified</span>{% else %}Verification required{% endif %}</span></div>
+          </div>
+        </div>
+      </section>
+      {% endif %}
+
+      <section class="dashboard-panel" id="contact-security" style="margin-top:18px;">
+        <div class="dashboard-panel__body">
+          <div class="settings-pane__heading">
+            <h2>Contact details</h2>
+            <p>Your current contact information is used for account recovery, order communication, and delivery notices.</p>
+          </div>
+          <div class="detail-list" style="margin-bottom:18px;">
+            <div>
+              <span class="detail-list__label">Email address</span>
+              <span class="detail-list__value">{{ user.email }}{% if user.is_email_verified %} <span class="text-success">Verified</span>{% endif %}</span>
+            </div>
+            <div>
+              <span class="detail-list__label">Phone number</span>
+              <span class="detail-list__value">{{ user.phone_number }}</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="dashboard-panel" id="security-settings" style="margin-top:18px;">
+        <div class="dashboard-panel__body">
+          <div class="settings-pane__heading"><h2>Security</h2><p>Verify sensitive contact changes and protect your sign-in credentials.</p></div>
+          <div class="form-section" style="margin-top:0;">
+            <h3 class="form-section__heading">Contact verification</h3>
+            <p class="text-muted" style="margin-top:0;">Changing your email or phone number requires your current password and a one-time authentication code. Existing details remain active until the verification is complete.</p>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:16px;">
+              {% if pending_email_change %}
+                <a class="btn btn--primary" href="{{ confirm_email_change_url }}"><i data-lucide="mail-check"></i>Continue email verification</a>
+              {% else %}
+                <a class="btn btn--primary" href="{{ request_email_change_url }}"><i data-lucide="mail"></i>Change email</a>
+              {% endif %}
+              {% if pending_phone_change %}
+                <a class="btn" href="{{ confirm_phone_change_url }}"><i data-lucide="badge-check"></i>Continue phone verification</a>
+              {% else %}
+                <a class="btn" href="{{ request_phone_change_url }}"><i data-lucide="phone"></i>Change phone number</a>
+              {% endif %}
+            </div>
+          </div>
+          <div class="form-section">
+            <h3 class="form-section__heading">Password</h3>
+            <p class="text-muted" style="margin-top:0;">Confirm your current password before replacing it with a new credential.</p>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <a class="btn btn--primary" href="{{ change_password_url }}"><i data-lucide="key-round"></i>Change password</a>
+            {% if user.role == 'writer' %}<a class="btn" href="{{ writer_security_url }}"><i data-lucide="shield-check"></i>Two-factor authentication</a>{% endif %}
+          </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="dashboard-panel" id="account-controls" style="margin-top:18px;">
+        <div class="dashboard-panel__body">
+          <div class="danger-zone">
+            <h3>Close account</h3>
+            <p>Closing your account removes dashboard access. Outstanding orders and payments should be resolved first.</p>
+            <a class="btn btn--danger" href="{{ close_account_url }}"><i data-lucide="circle-x"></i>Close account</a>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+{% endblock %}

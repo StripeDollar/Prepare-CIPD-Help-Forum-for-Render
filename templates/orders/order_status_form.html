@@ -1,0 +1,37 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Update order status{% endblock %}
+{% block dashboard_heading %}Update order status{% endblock %}
+{% block dashboard_subheading %}Move this order to an allowed next stage.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'orders:detail' order.order_number as order_url %}
+  <div class="dashboard-page-heading">
+    <div>
+      <a class="btn btn--text" href="{{ order_url }}"><i data-lucide="arrow-left"></i>Back to order</a>
+      <h2 style="margin-top:14px;">Update {{ order.order_number }}</h2>
+      <p>Current status: <span class="status-badge status-badge--{{ order.status }}">{{ order.get_status_display }}</span></p>
+    </div>
+  </div>
+
+  <section class="dashboard-panel" style="max-width:620px;">
+    <div class="dashboard-panel__body">
+      <form method="post">
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="alert alert--error">{{ form.non_field_errors }}</div>{% endif %}
+        <div class="field">
+          {{ form.status.label_tag }}
+          {{ form.status }}
+          {% for error in form.status.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+        </div>
+        {% if not form.status.field.choices %}
+          <div class="alert alert--warning" style="margin-top:16px;"><i data-lucide="info"></i><span>No status transition is available for this account and order state.</span></div>
+        {% endif %}
+        <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:20px;">
+          <a class="btn" href="{{ order_url }}">Cancel</a>
+          <button class="btn btn--primary" type="submit"{% if not form.status.field.choices %} disabled{% endif %}><i data-lucide="save"></i>Update status</button>
+        </div>
+      </form>
+    </div>
+  </section>
+{% endblock %}
