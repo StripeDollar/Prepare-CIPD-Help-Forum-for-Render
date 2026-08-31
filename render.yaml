@@ -9,10 +9,7 @@ services:
     autoDeployTrigger: commit
     healthCheckPath: /healthz/
     preDeployCommand: /bin/sh /app/scripts/render_predeploy.sh
-    dockerCommand: >-
-      /bin/sh -c 'python manage.py collectstatic --noinput && exec gunicorn
-      config.wsgi:application --bind 0.0.0.0:${PORT:-10000}
-      --workers ${WEB_CONCURRENCY:-3} --access-logfile - --error-logfile -'
+    dockerCommand: /bin/sh /app/scripts/render_start.sh
     disk:
       name: cipd-help-media
       mountPath: /app/media
