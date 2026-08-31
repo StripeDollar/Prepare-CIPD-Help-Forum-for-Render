@@ -3,11 +3,13 @@ from django.db.models import Case, Count, IntegerField, Prefetch, Q, When
 from django.db.models.deletion import ProtectedError
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_http_methods, require_POST
 
 from accounts.models import UserRole
 from accounts.permissions import role_required
 from audit.services import log_event
+from config.seo import public_absolute_url
 
 from .forms import CourseLevelForm, CourseUnitForm
 from .models import CourseLevel, CourseProvider, CourseUnit
@@ -43,7 +45,9 @@ def _public_catalogue_context(selected_provider=None):
 
 
 def course_list(request):
-    return render(request, "catalog/course_list.html", _public_catalogue_context())
+    context = _public_catalogue_context()
+    context["canonical_url"] = public_absolute_url("/courses/")
+    return render(request, "catalog/course_list.html", context)
 
 
 def course_provider(request, provider):
@@ -53,12 +57,24 @@ def course_provider(request, provider):
         raise Http404("Unknown course provider")
     context = _public_catalogue_context(selected_provider=provider)
     context["provider_label"] = provider_label
+    context["canonical_url"] = public_absolute_url(
+        reverse("catalog:provider", kwargs={"provider": provider})
+    )
     return render(request, "catalog/course_provider.html", context)
 
 
 def course_level_detail(request, pk):
     level = get_object_or_404(_active_course_levels(), pk=pk)
-    return render(request, "catalog/course_level_detail.html", {"course_level": level})
+    return render(
+        request,
+        "catalog/course_level_detail.html",
+        {
+            "course_level": level,
+            "canonical_url": public_absolute_url(
+                reverse("catalog:level_detail", kwargs={"pk": level.pk})
+            ),
+        },
+    )
 
 
 @role_required(UserRole.ADMIN)

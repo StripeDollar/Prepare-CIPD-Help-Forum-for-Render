@@ -1,13 +1,27 @@
-"""Sitemap entries for the public marketing pages."""
+"""Sitemap entries for public, indexable pages."""
 
 from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.contrib.sitemaps import Sitemap
+from django.db.models import Max
 from django.urls import reverse
 
+from catalog.models import CourseLevel
+from content.models import BlogPost, PortfolioItem, PublicationStatus
 
-class PublicPageSitemap(Sitemap):
+
+class PublicSiteSitemap(Sitemap):
+    """Use the configured public domain instead of the request host."""
+
+    def get_domain(self, site=None):
+        return urlsplit(settings.PUBLIC_SITE_URL).netloc
+
+    def get_protocol(self, protocol=None):
+        return urlsplit(settings.PUBLIC_SITE_URL).scheme
+
+
+class PublicPageSitemap(PublicSiteSitemap):
     changefreq = "weekly"
     priority = 0.7
 
@@ -43,8 +57,62 @@ class PublicPageSitemap(Sitemap):
     def priority(self, item):
         return self._priorities.get(item, 0.6)
 
-    def get_domain(self, site=None):
-        return urlsplit(settings.PUBLIC_SITE_URL).netloc
+class BlogPostSitemap(PublicSiteSitemap):
+    changefreq = "weekly"
+    priority = 0.7
 
-    def get_protocol(self, protocol=None):
-        return urlsplit(settings.PUBLIC_SITE_URL).scheme
+    def items(self):
+        return BlogPost.objects.filter(status=PublicationStatus.PUBLISHED).only("slug", "updated_at")
+
+    def location(self, item):
+        return reverse("blog_detail", kwargs={"slug": item.slug})
+
+    def lastmod(self, item):
+        return item.updated_at
+
+
+class PortfolioItemSitemap(PublicSiteSitemap):
+    changefreq = "monthly"
+    priority = 0.5
+
+    def items(self):
+        return PortfolioItem.objects.filter(status=PublicationStatus.PUBLISHED).only("pk", "updated_at")
+
+    def location(self, item):
+        return reverse("portfolio_detail", kwargs={"pk": item.pk})
+
+    def lastmod(self, item):
+        return item.updated_at
+
+
+class CourseProviderSitemap(PublicSiteSitemap):
+    changefreq = "monthly"
+    priority = 0.7
+
+    def items(self):
+        return (
+            CourseLevel.objects.filter(is_active=True)
+            .values_list("provider")
+            .annotate(last_updated=Max("updated_at"))
+            .order_by("provider")
+        )
+
+    def location(self, item):
+        return reverse("catalog:provider", kwargs={"provider": item[0]})
+
+    def lastmod(self, item):
+        return item[1]
+
+
+class CourseLevelSitemap(PublicSiteSitemap):
+    changefreq = "monthly"
+    priority = 0.6
+
+    def items(self):
+        return CourseLevel.objects.filter(is_active=True).only("pk", "updated_at")
+
+    def location(self, item):
+        return reverse("catalog:level_detail", kwargs={"pk": item.pk})
+
+    def lastmod(self, item):
+        return item.updated_at

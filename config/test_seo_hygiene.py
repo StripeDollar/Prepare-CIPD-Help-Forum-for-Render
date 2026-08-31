@@ -1,0 +1,47 @@
+from django.test import TestCase, override_settings
+from django.urls import reverse
+
+from config.seo import NOINDEX_VALUE
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class PrivateRouteCrawlHygieneTests(TestCase):
+    def test_private_and_transactional_routes_send_noindex_headers(self):
+        private_paths = {
+            "login": reverse("login"),
+            "registration": reverse("register"),
+            "writer registration": reverse("register_writer"),
+            "course management": reverse("catalog:admin_levels"),
+            "password reset": reverse("forgot_password"),
+            "account settings": reverse("accounts:profile"),
+            "dashboard": reverse("dashboard"),
+            "orders": reverse("orders:list"),
+            "payments": reverse("payments:list"),
+            "messages": reverse("communications:list"),
+            "quote request": reverse("quote"),
+            "public order entry": reverse("place_order"),
+            "health check": reverse("healthz"),
+        }
+
+        for label, path in private_paths.items():
+            with self.subTest(route=label):
+                response = self.client.get(path)
+                self.assertEqual(response.headers.get("X-Robots-Tag"), NOINDEX_VALUE)
+
+    def test_public_seo_pages_remain_indexable_and_robots_allows_crawling(self):
+        for label, path in {
+            "home": reverse("home"),
+            "CIPD support": reverse("cipd_assignment_support"),
+            "course directory": reverse("catalog:list"),
+        }.items():
+            with self.subTest(route=label):
+                response = self.client.get(path)
+                self.assertNotIn("X-Robots-Tag", response.headers)
+
+        sitemap = self.client.get(reverse("sitemap"))
+        sitemap_robots_tag = sitemap.headers.get("X-Robots-Tag", "")
+        self.assertIn("noindex", sitemap_robots_tag)
+        self.assertNotIn("nofollow", sitemap_robots_tag)
+
+        robots = self.client.get(reverse("robots"))
+        self.assertNotContains(robots, "Disallow:")

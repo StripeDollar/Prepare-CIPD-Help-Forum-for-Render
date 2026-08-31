@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 
 {% block title %}{{ post.title|default:"Preparing an assignment brief" }} | CIPD Help Forum{% endblock %}
+{% block meta_description %}{{ post.excerpt|default:post.body|default:post.title|striptags|truncatechars:160 }}{% endblock %}
 
 {% block content %}
 <section class="page-hero">

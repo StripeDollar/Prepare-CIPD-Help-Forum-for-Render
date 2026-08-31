@@ -6,7 +6,7 @@
 {% block dashboard_subheading %}Create a learning resource for the public knowledge hub.{% endblock %}
 
 {% block dashboard_content %}
-  {% url 'content:blog_list' as blog_list_url %}
+  {% url 'blog' as blog_list_url %}
   <div class="dashboard-page-heading">
     <div>
       <a class="btn btn--text" href="{{ blog_list_url }}"><i data-lucide="arrow-left"></i>Back to learning hub</a>

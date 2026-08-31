@@ -10,6 +10,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 from accounts.models import UserRole
 from accounts.permissions import role_required
 from audit.services import log_event
+from config.seo import public_absolute_url
 from orders.models import Order
 
 from .forms import AdminReviewForm, BlogPostForm, FAQForm, PortfolioItemForm, ReviewForm, SiteSettingsForm
@@ -19,7 +20,14 @@ from .public_context import approved_review_context
 
 def portfolio_list(request):
     items = PortfolioItem.objects.filter(status=PublicationStatus.PUBLISHED).select_related("course_level", "unit")
-    return render(request, "content/portfolio_list.html", {"portfolio_items": items})
+    return render(
+        request,
+        "content/portfolio_list.html",
+        {
+            "portfolio_items": items,
+            "canonical_url": public_absolute_url("/portfolio/"),
+        },
+    )
 
 
 def portfolio_detail(request, pk):
@@ -27,7 +35,16 @@ def portfolio_detail(request, pk):
     if not request.user.is_authenticated or not request.user.is_administrator:
         items = items.filter(status=PublicationStatus.PUBLISHED)
     item = get_object_or_404(items, pk=pk)
-    return render(request, "content/portfolio_detail.html", {"portfolio_item": item})
+    return render(
+        request,
+        "content/portfolio_detail.html",
+        {
+            "portfolio_item": item,
+            "canonical_url": public_absolute_url(
+                f"/portfolio/{item.pk}/"
+            ),
+        },
+    )
 
 
 @xframe_options_sameorigin
@@ -49,7 +66,15 @@ def blog_list(request):
     featured_post = posts.first()
     if featured_post:
         posts = posts.exclude(pk=featured_post.pk)
-    return render(request, "content/blog_list.html", {"featured_post": featured_post, "posts": posts})
+    return render(
+        request,
+        "content/blog_list.html",
+        {
+            "featured_post": featured_post,
+            "posts": posts,
+            "canonical_url": public_absolute_url("/blog/"),
+        },
+    )
 
 
 def blog_detail(request, slug):
@@ -57,7 +82,14 @@ def blog_detail(request, slug):
     if not request.user.is_authenticated or not request.user.is_administrator:
         posts = posts.filter(status=PublicationStatus.PUBLISHED)
     post = get_object_or_404(posts, slug=slug)
-    return render(request, "content/blog_detail.html", {"post": post})
+    return render(
+        request,
+        "content/blog_detail.html",
+        {
+            "post": post,
+            "canonical_url": public_absolute_url(f"/blog/{post.slug}/"),
+        },
+    )
 
 
 def blog_featured_image(request, slug):
@@ -76,7 +108,9 @@ def blog_featured_image(request, slug):
 
 
 def review_list(request):
-    return render(request, "content/review_list.html", approved_review_context())
+    context = approved_review_context()
+    context["canonical_url"] = public_absolute_url("/reviews/")
+    return render(request, "content/review_list.html", context)
 
 
 @role_required(UserRole.CLIENT)
@@ -101,7 +135,39 @@ def submit_review(request, order_number):
 
 
 def faq_list(request):
-    return render(request, "content/faq_list.html", {"faqs": FAQ.objects.filter(is_published=True), "site_settings": SiteSettings.current()})
+    return render(
+        request,
+        "content/faq_list.html",
+        {
+            "faqs": FAQ.objects.filter(is_published=True),
+            "site_settings": SiteSettings.current(),
+            "canonical_url": public_absolute_url("/faq/"),
+        },
+    )
+
+
+def legacy_portfolio_list(request):
+    """Redirect duplicate public portfolio URLs to their canonical route."""
+
+    return redirect("portfolio", permanent=True)
+
+
+def legacy_portfolio_detail(request, pk):
+    """Redirect duplicate public portfolio URLs to their canonical route."""
+
+    return redirect("portfolio_detail", pk=pk, permanent=True)
+
+
+def legacy_blog_list(request):
+    """Redirect duplicate public blog URLs to their canonical route."""
+
+    return redirect("blog", permanent=True)
+
+
+def legacy_blog_detail(request, slug):
+    """Redirect duplicate public blog URLs to their canonical route."""
+
+    return redirect("blog_detail", slug=slug, permanent=True)
 
 
 @role_required(UserRole.ADMIN)
@@ -114,7 +180,7 @@ def portfolio_create(request):
         item.full_clean()
         item.save()
         log_event(request, "portfolio.created", item)
-        return redirect("content:portfolio_detail", pk=item.pk)
+        return redirect("portfolio_detail", pk=item.pk)
     return render(request, "content/portfolio_form.html", {"form": form, "is_edit": False})
 
 
@@ -128,7 +194,7 @@ def blog_create(request):
         post.full_clean()
         post.save()
         log_event(request, "blog.created", post)
-        return redirect("content:blog_detail", slug=post.slug)
+        return redirect("blog_detail", slug=post.slug)
     return render(request, "content/blog_form.html", {"form": form, "is_edit": False})
 
 

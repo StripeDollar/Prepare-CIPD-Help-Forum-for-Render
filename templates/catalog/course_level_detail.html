@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 
 {% block title %}{{ course_level.display_name }} | CIPD Help Forum{% endblock %}
+{% block meta_description %}{{ course_level.description|default:course_level.display_name|truncatechars:160 }}. Browse available units and prepare a focused support request.{% endblock %}
 
 {% block content %}
 <section class="page-hero">

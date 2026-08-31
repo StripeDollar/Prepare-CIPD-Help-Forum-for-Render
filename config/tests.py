@@ -1,5 +1,7 @@
 import json
 import re
+import xml.etree.ElementTree as ElementTree
+from datetime import timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import urlencode
@@ -7,11 +9,14 @@ from urllib.parse import urlencode
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
+from accounts.models import Country, User
 from communications.models import ContactRequest
 from communications.models import QuoteRequest
 from catalog.models import CourseLevel, CourseUnit
 from config.environment import database_settings_from_environment, media_root_from_environment
+from content.models import BlogPost, PortfolioItem, PublicationStatus
 from orders.models import PUBLIC_ORDER_UPLOAD_SESSION_KEY, PublicOrderUpload, PublicOrderUploadBatch
 
 
@@ -349,6 +354,93 @@ class PublicSeoPageTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "User-agent: *")
         self.assertContains(response, reverse("sitemap"))
+
+    def test_sitemap_includes_only_public_content_and_active_course_pages(self):
+        author = User.objects.create_superuser(
+            email="seo-author@example.test",
+            password="Strong!Pass123",
+            first_name="Seo",
+            last_name="Author",
+            phone_number="+447700900001",
+            country=Country.UNITED_KINGDOM,
+        )
+        level_five = CourseLevel.objects.create(provider="CMI", level=5, title="Management Practice")
+        level_six = CourseLevel.objects.create(provider="CMI", level=6, title="Strategic Management")
+        inactive_level = CourseLevel.objects.create(provider="CIPS", level=6, is_active=False)
+        now = timezone.now().replace(microsecond=0)
+        level_five_updated_at = now - timedelta(days=8)
+        level_six_updated_at = now - timedelta(days=2)
+        CourseLevel.objects.filter(pk=level_five.pk).update(updated_at=level_five_updated_at)
+        CourseLevel.objects.filter(pk=level_six.pk).update(updated_at=level_six_updated_at)
+
+        published_post = BlogPost.objects.create(
+            title="CMI planning guidance",
+            slug="cmi-planning-guidance",
+            excerpt="Practical CMI planning guidance.",
+            body="Helpful planning guidance for CMI learners.",
+            status=PublicationStatus.PUBLISHED,
+            author=author,
+            course_level=level_five,
+        )
+        draft_post = BlogPost.objects.create(
+            title="Draft CMI planning guidance",
+            slug="draft-cmi-planning-guidance",
+            body="This draft must not be indexed.",
+            status=PublicationStatus.DRAFT,
+            author=author,
+        )
+        published_item = PortfolioItem.objects.create(
+            course_level=level_six,
+            assignment_title="CMI management example",
+            description="An anonymised management example.",
+            document="portfolio/cmi-management-example.pdf",
+            status=PublicationStatus.PUBLISHED,
+            created_by=author,
+        )
+        draft_item = PortfolioItem.objects.create(
+            course_level=level_five,
+            assignment_title="Draft CMI management example",
+            description="This draft must not be indexed.",
+            document="portfolio/draft-cmi-management-example.pdf",
+            status=PublicationStatus.DRAFT,
+            created_by=author,
+        )
+        post_updated_at = now - timedelta(days=5)
+        item_updated_at = now - timedelta(days=3)
+        BlogPost.objects.filter(pk=published_post.pk).update(updated_at=post_updated_at)
+        PortfolioItem.objects.filter(pk=published_item.pk).update(updated_at=item_updated_at)
+
+        response = self.client.get(reverse("sitemap"))
+
+        self.assertEqual(response.status_code, 200)
+        document = ElementTree.fromstring(response.content)
+        namespace = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9"}
+        entries = {
+            url.find("s:loc", namespace).text: url.findtext(
+                "s:lastmod",
+                default="",
+                namespaces=namespace,
+            )
+            for url in document.findall("s:url", namespace)
+        }
+        published_post_url = f"http://testserver{reverse('blog_detail', args=[published_post.slug])}"
+        draft_post_url = f"http://testserver{reverse('blog_detail', args=[draft_post.slug])}"
+        published_item_url = f"http://testserver{reverse('portfolio_detail', args=[published_item.pk])}"
+        draft_item_url = f"http://testserver{reverse('portfolio_detail', args=[draft_item.pk])}"
+        provider_url = f"http://testserver{reverse('catalog:provider', kwargs={'provider': 'CMI'})}"
+        active_level_url = f"http://testserver{reverse('catalog:level_detail', args=[level_five.pk])}"
+        inactive_level_url = f"http://testserver{reverse('catalog:level_detail', args=[inactive_level.pk])}"
+
+        self.assertIn(published_post_url, entries)
+        self.assertNotIn(draft_post_url, entries)
+        self.assertIn(published_item_url, entries)
+        self.assertNotIn(draft_item_url, entries)
+        self.assertIn(provider_url, entries)
+        self.assertIn(active_level_url, entries)
+        self.assertNotIn(inactive_level_url, entries)
+        self.assertEqual(entries[published_post_url][:10], post_updated_at.date().isoformat())
+        self.assertEqual(entries[published_item_url][:10], item_updated_at.date().isoformat())
+        self.assertEqual(entries[provider_url][:10], level_six_updated_at.date().isoformat())
 
 
 @override_settings(SECURE_SSL_REDIRECT=False, PUBLIC_SITE_URL="https://cipdhelpforum.com")

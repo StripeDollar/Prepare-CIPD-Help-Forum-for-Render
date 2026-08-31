@@ -494,6 +494,7 @@ def place_order(request):
 def contact(request):
     form = ContactRequestForm(request.POST or None)
     context = _site_context()
+    context["canonical_url"] = _public_absolute_url(request, reverse("contact"))
     context["contact_data"] = request.POST if request.method == "POST" else {}
     if request.method == "POST" and form.is_valid():
         enquiry = form.save()
@@ -514,4 +515,6 @@ def contact(request):
 
 
 def static_page(request, template_name):
-    return render(request, template_name, _site_context())
+    context = _site_context()
+    context["canonical_url"] = _public_absolute_url(request, request.path)
+    return render(request, template_name, context)

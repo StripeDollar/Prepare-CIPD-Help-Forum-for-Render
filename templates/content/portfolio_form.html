@@ -6,7 +6,7 @@
 {% block dashboard_subheading %}Publish a redacted portfolio sample for prospective learners.{% endblock %}
 
 {% block dashboard_content %}
-  {% url 'content:portfolio_list' as portfolio_list_url %}
+  {% url 'portfolio' as portfolio_list_url %}
   <div class="dashboard-page-heading">
     <div>
       <a class="btn btn--text" href="{{ portfolio_list_url }}"><i data-lucide="arrow-left"></i>Back to portfolio</a>

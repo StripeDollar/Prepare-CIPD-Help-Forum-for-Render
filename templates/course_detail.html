@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 
 {% block title %}{{ course.name|default:course.title|default:"Course detail" }} | CIPD Help Forum{% endblock %}
+{% block meta_description %}{{ course.description|default:"Browse course and unit information before requesting focused academic support for your assignment brief."|truncatechars:160 }}{% endblock %}
 
 {% block content %}
 <section class="page-hero">

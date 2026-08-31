@@ -11,13 +11,32 @@ from communications import views as communications_views
 from content import views as content_views
 
 from . import public_views
-from .sitemaps import PublicPageSitemap
+from .sitemaps import (
+    BlogPostSitemap,
+    CourseLevelSitemap,
+    CourseProviderSitemap,
+    PortfolioItemSitemap,
+    PublicPageSitemap,
+)
 
 
 urlpatterns = [
     path("healthz/", public_views.healthz, name="healthz"),
     path("robots.txt", public_views.robots, name="robots"),
-    path("sitemap.xml", sitemap, {"sitemaps": {"public": PublicPageSitemap}}, name="sitemap"),
+    path(
+        "sitemap.xml",
+        sitemap,
+        {
+            "sitemaps": {
+                "public": PublicPageSitemap,
+                "blogs": BlogPostSitemap,
+                "portfolio": PortfolioItemSitemap,
+                "course-providers": CourseProviderSitemap,
+                "course-levels": CourseLevelSitemap,
+            }
+        },
+        name="sitemap",
+    ),
     path("django-admin/", admin.site.urls),
     path("", public_views.home, name="home"),
     path("about/", lambda request: public_views.static_page(request, "about.html"), name="about"),
@@ -46,6 +65,7 @@ urlpatterns = [
     ),
     path("courses/", catalog_views.course_list, name="courses"),
     path("portfolio/", content_views.portfolio_list, name="portfolio"),
+    path("portfolio/<int:pk>/", content_views.portfolio_detail, name="portfolio_detail"),
     path("reviews/", content_views.review_list, name="reviews"),
     path("blog/", content_views.blog_list, name="blog"),
     path("blog/<slug:slug>/image/", content_views.blog_featured_image, name="blog_featured_image"),
