@@ -613,6 +613,10 @@ class PaymentAdministrationTests(TestCase):
         receipt_response = self.client.get(reverse("payments:receipt", args=[self.payment.pk]))
         self.assertEqual(invoice_response.status_code, 200)
         self.assertContains(invoice_response, self.payment.invoice_number)
+        self.assertContains(
+            invoice_response,
+            'rel="icon" type="image/png" sizes="512x512" href="/static/images/brand/cipd-help-forum-favicon.png"',
+        )
         self.assertEqual(receipt_response.status_code, 200)
         self.assertContains(receipt_response, self.payment.receipt_number)
 

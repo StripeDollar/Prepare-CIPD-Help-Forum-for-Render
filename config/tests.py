@@ -306,6 +306,15 @@ class PublicSeoPageTests(TestCase):
         response = self.client.get(reverse("home"))
 
         self.assertEqual(response.status_code, 200)
+        self.assertContains(
+            response,
+            "<title>CIPD Help Forum | Get Expert CIPD, CIPS, CMI Assignment Help &amp; Support</title>",
+            html=True,
+        )
+        self.assertContains(
+            response,
+            'rel="icon" type="image/png" sizes="512x512" href="/static/images/brand/cipd-help-forum-favicon.png"',
+        )
         self.assertContains(response, '<link rel="canonical" href="http://testserver/">', html=True)
         self.assertContains(
             response,
