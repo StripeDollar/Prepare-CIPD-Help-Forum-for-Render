@@ -64,6 +64,6 @@ databases:
     user: cipd_help_forum
     plan: basic-1gb
     region: frankfurt
-    postgresMajorVersion: "16"
+    postgresMajorVersion: "18"
     diskSizeGB: 15
     ipAllowList: []
