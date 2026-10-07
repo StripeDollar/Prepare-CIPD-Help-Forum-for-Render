@@ -1,7 +1,9 @@
 from django import forms
+from django.core.exceptions import ValidationError
 
 from catalog.course_picker import CourseUnitSelectionMixin
 
+from .document_previews import DocumentPreviewError, preview_page_count
 from .models import BlogPost, FAQ, PortfolioItem, Review, SiteSettings
 
 
@@ -57,6 +59,15 @@ class PortfolioItemForm(ContentCourseUnitSelectionForm):
         if self.instance and self.instance.pk and self.instance.document:
             self.fields["document"].required = False
 
+    def clean_document(self):
+        document = self.cleaned_data.get("document")
+        if document and "document" in self.changed_data:
+            try:
+                preview_page_count(document)
+            except DocumentPreviewError as error:
+                raise ValidationError(str(error)) from error
+        return document
+
 
 class BlogPostForm(ContentCourseUnitSelectionForm):
     allow_uncategorized = True
@@ -73,6 +84,7 @@ class BlogPostForm(ContentCourseUnitSelectionForm):
             "excerpt",
             "body",
             "featured_image",
+            "document",
             "status",
         ]
 
@@ -86,6 +98,15 @@ class BlogPostForm(ContentCourseUnitSelectionForm):
         if not cleaned.get("slug") and cleaned.get("title"):
             cleaned["slug"] = BlogPost.generated_slug(cleaned["title"], self.instance.pk)
         return cleaned
+
+    def clean_document(self):
+        document = self.cleaned_data.get("document")
+        if document and "document" in self.changed_data:
+            try:
+                preview_page_count(document)
+            except DocumentPreviewError as error:
+                raise ValidationError(str(error)) from error
+        return document
 
 
 class ReviewForm(forms.ModelForm):

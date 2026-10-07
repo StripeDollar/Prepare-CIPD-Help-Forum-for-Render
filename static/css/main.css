@@ -1,3 +1,66 @@
+/* Image-based public document previews. */
+.protected-preview {
+  width: min(100%, 920px);
+  max-height: min(78vh, 980px);
+  margin: 0 auto;
+  padding: 18px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-behavior: smooth;
+  scrollbar-gutter: stable;
+  border: 1px solid var(--line, #d8e0ed);
+  border-radius: 8px;
+  background: var(--surface, #ffffff);
+  box-shadow: 0 12px 30px rgb(16 38 70 / 12%);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.protected-preview:focus-visible {
+  outline: 3px solid var(--focus, #2563eb);
+  outline-offset: 3px;
+}
+
+.protected-preview img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0 auto 18px;
+  border: 1px solid var(--line, #d8e0ed);
+  background: #ffffff;
+  box-shadow: 0 5px 16px rgb(16 38 70 / 12%);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;
+  pointer-events: none;
+}
+
+.protected-preview img:last-child {
+  margin-bottom: 0;
+}
+
+.portfolio-document-heading {
+  margin-bottom: 24px;
+}
+
+.protected-preview-empty {
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+@media (max-width: 640px) {
+  .protected-preview {
+    max-height: 70vh;
+    padding: 10px;
+    border-radius: 6px;
+  }
+
+  .protected-preview img {
+    margin-bottom: 10px;
+  }
+}
+
 :root {
   --ink: #18243b;
   --muted: #62708a;

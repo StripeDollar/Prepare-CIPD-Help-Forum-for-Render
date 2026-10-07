@@ -43,4 +43,26 @@
     </aside>
   </div>
 </section>
+{% if blog_preview_pages or blog_preview_error %}
+<section class="section canvas" id="document-preview" aria-labelledby="blog-document-heading">
+  <div class="container">
+    <div class="section-heading portfolio-document-heading">
+      <p class="eyebrow">Document preview</p>
+      <h2 id="blog-document-heading">Read the published document</h2>
+    </div>
+    {% if blog_preview_pages %}
+      <div class="protected-preview" data-protected-preview tabindex="0" aria-label="Scrollable document preview">
+        {% for page in blog_preview_pages %}
+          <img src="{{ page.url }}" alt="Page {{ page.number }} of {{ post.title }}" loading="lazy" decoding="async" draggable="false">
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="notice protected-preview-empty">
+        <i data-lucide="file-warning" aria-hidden="true"></i>
+        <span>This document preview is not available yet.</span>
+      </div>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
 {% endblock %}

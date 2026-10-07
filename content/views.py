@@ -2,8 +2,9 @@ from mimetypes import guess_type
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
-from django.http import FileResponse, Http404
+from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.http import require_http_methods, require_POST
 
@@ -13,9 +14,60 @@ from audit.services import log_event
 from config.seo import public_absolute_url
 from orders.models import Order
 
+from .document_previews import DocumentPreviewError, preview_page_count, preview_page_image
 from .forms import AdminReviewForm, BlogPostForm, FAQForm, PortfolioItemForm, ReviewForm, SiteSettingsForm
 from .models import BlogPost, FAQ, PortfolioItem, PublicationStatus, Review, SiteSettings
 from .public_context import approved_review_context
+
+
+def _administrator_request(request) -> bool:
+    return request.user.is_authenticated and request.user.is_administrator
+
+
+def _preview_pages(document, route_name: str, **route_kwargs) -> tuple[list[dict[str, object]], bool]:
+    """Build controlled image-preview URLs without exposing a source-file URL."""
+
+    if not document:
+        return [], False
+    try:
+        count = preview_page_count(document)
+    except DocumentPreviewError:
+        return [], True
+    return [
+        {
+            "number": page_number,
+            "url": reverse(route_name, kwargs={**route_kwargs, "page": page_number}),
+        }
+        for page_number in range(1, count + 1)
+    ], False
+
+
+def _preview_image_response(document, page_number: int) -> HttpResponse:
+    try:
+        rendered_page = preview_page_image(document, page_number)
+    except DocumentPreviewError as error:
+        raise Http404("This document preview is unavailable.") from error
+
+    response = HttpResponse(rendered_page, content_type="image/webp")
+    response["Content-Disposition"] = f'inline; filename="published-preview-page-{page_number}.webp"'
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    response["X-Robots-Tag"] = "noindex, noarchive"
+    return response
+
+
+def _preview_ready_for_publication(request, document) -> bool:
+    if not document:
+        return True
+    try:
+        preview_page_count(document)
+    except DocumentPreviewError:
+        messages.error(
+            request,
+            "This item cannot be published until its document can be rendered as image pages.",
+        )
+        return False
+    return True
 
 
 def portfolio_list(request):
@@ -35,11 +87,18 @@ def portfolio_detail(request, pk):
     if not request.user.is_authenticated or not request.user.is_administrator:
         items = items.filter(status=PublicationStatus.PUBLISHED)
     item = get_object_or_404(items, pk=pk)
+    preview_pages, preview_error = _preview_pages(
+        item.document,
+        "portfolio_preview_image",
+        pk=item.pk,
+    )
     return render(
         request,
         "content/portfolio_detail.html",
         {
             "portfolio_item": item,
+            "portfolio_preview_pages": preview_pages,
+            "portfolio_preview_error": preview_error,
             "canonical_url": public_absolute_url(
                 f"/portfolio/{item.pk}/"
             ),
@@ -49,10 +108,11 @@ def portfolio_detail(request, pk):
 
 @xframe_options_sameorigin
 def portfolio_document(request, pk):
-    items = PortfolioItem.objects.all()
-    if not request.user.is_authenticated or not request.user.is_administrator:
-        items = items.filter(status=PublicationStatus.PUBLISHED)
-    item = get_object_or_404(items, pk=pk)
+    """Administrator-only source-file access; never linked from public pages."""
+
+    if not _administrator_request(request):
+        raise Http404("This source document is unavailable.")
+    item = get_object_or_404(PortfolioItem, pk=pk)
     if not item.document:
         raise Http404("This portfolio preview is unavailable.")
 
@@ -67,8 +127,16 @@ def portfolio_document(request, pk):
     response["X-Content-Type-Options"] = "nosniff"
     response["X-Robots-Tag"] = "noindex, noarchive"
     # Browsers cannot completely prevent downloading or copying an inline PDF;
-    # this avoids exposing a direct storage URL and supplies a viewer endpoint.
+    # public pages instead receive rasterised preview images.
     return response
+
+
+def portfolio_preview_image(request, pk, page):
+    items = PortfolioItem.objects.all()
+    if not _administrator_request(request):
+        items = items.filter(status=PublicationStatus.PUBLISHED)
+    item = get_object_or_404(items, pk=pk)
+    return _preview_image_response(item.document, page)
 
 
 def blog_list(request):
@@ -92,11 +160,18 @@ def blog_detail(request, slug):
     if not request.user.is_authenticated or not request.user.is_administrator:
         posts = posts.filter(status=PublicationStatus.PUBLISHED)
     post = get_object_or_404(posts, slug=slug)
+    preview_pages, preview_error = _preview_pages(
+        post.document,
+        "blog_preview_image",
+        slug=post.slug,
+    )
     return render(
         request,
         "content/blog_detail.html",
         {
             "post": post,
+            "blog_preview_pages": preview_pages,
+            "blog_preview_error": preview_error,
             "canonical_url": public_absolute_url(f"/blog/{post.slug}/"),
         },
     )
@@ -115,6 +190,14 @@ def blog_featured_image(request, slug):
     response = FileResponse(post.featured_image.open("rb"), content_type=content_type)
     response["Cache-Control"] = "public, max-age=3600"
     return response
+
+
+def blog_preview_image(request, slug, page):
+    posts = BlogPost.objects.all()
+    if not _administrator_request(request):
+        posts = posts.filter(status=PublicationStatus.PUBLISHED)
+    post = get_object_or_404(posts, slug=slug)
+    return _preview_image_response(post.document, page)
 
 
 def review_list(request):
@@ -239,6 +322,8 @@ def portfolio_edit(request, pk):
 def portfolio_publish(request, pk):
     item = get_object_or_404(PortfolioItem, pk=pk)
     if item.status != PublicationStatus.PUBLISHED:
+        if not _preview_ready_for_publication(request, item.document):
+            return redirect("content:admin_portfolio_list")
         item.status = PublicationStatus.PUBLISHED
         item.save(update_fields=["status", "published_at", "updated_at"])
         log_event(request, "portfolio.published", item)
@@ -288,6 +373,8 @@ def blog_edit(request, slug):
 def blog_publish(request, slug):
     post = get_object_or_404(BlogPost, slug=slug)
     if post.status != PublicationStatus.PUBLISHED:
+        if not _preview_ready_for_publication(request, post.document):
+            return redirect("content:admin_blog_list")
         post.status = PublicationStatus.PUBLISHED
         post.save(update_fields=["status", "published_at", "updated_at"])
         log_event(request, "blog.published", post)

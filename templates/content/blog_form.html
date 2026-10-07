@@ -53,6 +53,12 @@
             {{ form.featured_image }}
             {% for error in form.featured_image.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
           </div>
+          <div class="field">
+            {{ form.document.label_tag }}
+            {{ form.document }}
+            <span class="field__help">Optional PDF or DOCX. Published documents are displayed as watermarked image pages instead of source documents.</span>
+            {% for error in form.document.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+          </div>
         </div>
         {{ form.course_unit_picker_data|json_script:"blog-course-unit-catalogue" }}
         <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:20px;">

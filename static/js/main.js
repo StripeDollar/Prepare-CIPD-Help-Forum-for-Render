@@ -726,5 +726,10 @@
     });
   });
 
+  bySelector("[data-protected-preview]").forEach((preview) => {
+    preview.addEventListener("contextmenu", (event) => event.preventDefault());
+    preview.addEventListener("dragstart", (event) => event.preventDefault());
+  });
+
   renderIcons();
 })();

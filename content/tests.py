@@ -1,6 +1,10 @@
 from datetime import datetime, timedelta
+from io import BytesIO
 from tempfile import TemporaryDirectory
 
+import pymupdf
+from docx import Document
+from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, transaction
 from django.test import TestCase, override_settings
@@ -12,6 +16,177 @@ from catalog.models import CourseLevel, CourseUnit
 from orders.models import Order
 
 from .models import BlogPost, FAQ, PortfolioItem, PublicationStatus, Review, SiteSettings
+
+
+def make_pdf_upload(name="sample.pdf", text="Published document preview"):
+    """Return a small, structurally valid PDF for document preview tests."""
+    document = pymupdf.open()
+    page = document.new_page()
+    page.insert_text((72, 72), text)
+    payload = document.tobytes()
+    document.close()
+    return SimpleUploadedFile(name, payload, content_type="application/pdf")
+
+
+def make_docx_upload(name="sample.docx", text="Published document preview"):
+    """Return a valid DOCX file for public blog document preview tests."""
+    document = Document()
+    document.add_paragraph(text)
+    buffer = BytesIO()
+    document.save(buffer)
+    return SimpleUploadedFile(
+        name,
+        buffer.getvalue(),
+        content_type=(
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        ),
+    )
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class PublicDocumentPreviewTests(TestCase):
+    """Regression coverage for the image-only public document viewers."""
+
+    def setUp(self):
+        self.temporary_media = TemporaryDirectory()
+        self.settings_override = self.settings(MEDIA_ROOT=self.temporary_media.name)
+        self.settings_override.enable()
+        self.addCleanup(self.temporary_media.cleanup)
+        self.addCleanup(self.settings_override.disable)
+
+        self.admin = User.objects.create_superuser(
+            email="preview-admin@example.test",
+            password="Strong!Pass123",
+            first_name="Preview",
+            last_name="Admin",
+            phone_number="+447700900090",
+            country=Country.UNITED_KINGDOM,
+        )
+        self.level = CourseLevel.objects.create(provider="CIPD", level=3)
+        self.unit = CourseUnit.objects.create(
+            course_level=self.level,
+            code="3CO01",
+            name="Business context",
+        )
+
+    def create_portfolio(self, status=PublicationStatus.PUBLISHED, title="Preview sample"):
+        return PortfolioItem.objects.create(
+            course_level=self.level,
+            unit=self.unit,
+            assignment_title=title,
+            description="An anonymised example for the public viewer.",
+            document=make_pdf_upload(f"{title.lower().replace(' ', '-')}.pdf"),
+            status=status,
+            created_by=self.admin,
+        )
+
+    def create_blog(self, slug, document):
+        return BlogPost.objects.create(
+            title=f"{slug.replace('-', ' ').title()} preview",
+            slug=slug,
+            body="Published guidance for the image-only document viewer.",
+            author=self.admin,
+            status=PublicationStatus.PUBLISHED,
+            document=document,
+        )
+
+    def assert_public_preview_image(self, url):
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "image/webp")
+        self.assertEqual(response["X-Content-Type-Options"], "nosniff")
+        self.assertIn("noindex", response["X-Robots-Tag"])
+        return response
+
+    def test_published_portfolio_exposes_webp_preview_not_source_document(self):
+        item = self.create_portfolio()
+        preview_url = reverse(
+            "portfolio_preview_image", kwargs={"pk": item.pk, "page": 1}
+        )
+        response = self.assert_public_preview_image(preview_url)
+        self.assertGreater(len(response.content), 0)
+
+        page_response = self.client.get(reverse("portfolio_detail", kwargs={"pk": item.pk}))
+        self.assertContains(page_response, preview_url)
+        self.assertNotContains(
+            page_response,
+            reverse("content:portfolio_document", kwargs={"pk": item.pk}),
+        )
+
+    def test_raw_portfolio_source_is_not_available_to_visitors(self):
+        item = self.create_portfolio()
+        response = self.client.get(
+            reverse("content:portfolio_document", kwargs={"pk": item.pk})
+        )
+        self.assertEqual(response.status_code, 404)
+
+    def test_draft_and_archived_portfolio_previews_are_not_public(self):
+        for status, title in (
+            (PublicationStatus.DRAFT, "Draft preview"),
+            (PublicationStatus.ARCHIVED, "Archived preview"),
+        ):
+            item = self.create_portfolio(status=status, title=title)
+            response = self.client.get(
+                reverse(
+                    "portfolio_preview_image", kwargs={"pk": item.pk, "page": 1}
+                )
+            )
+            self.assertEqual(response.status_code, 404)
+
+    def test_published_blog_pdf_document_has_a_webp_preview(self):
+        post = self.create_blog("published-pdf-preview", make_pdf_upload("post.pdf"))
+        preview_url = reverse(
+            "blog_preview_image", kwargs={"slug": post.slug, "page": 1}
+        )
+        self.assert_public_preview_image(preview_url)
+
+        page_response = self.client.get(reverse("blog_detail", kwargs={"slug": post.slug}))
+        self.assertContains(page_response, preview_url)
+
+    def test_published_blog_docx_document_has_a_webp_preview(self):
+        post = self.create_blog("published-docx-preview", make_docx_upload("post.docx"))
+        preview_url = reverse(
+            "blog_preview_image", kwargs={"slug": post.slug, "page": 1}
+        )
+        self.assert_public_preview_image(preview_url)
+
+    def test_administrator_can_attach_a_docx_document_to_a_blog_post(self):
+        self.client.force_login(self.admin)
+
+        response = self.client.post(
+            reverse("content:blog_create"),
+            {
+                "course_level": "",
+                "unit": "",
+                "manual_unit_code": "",
+                "manual_unit_name": "",
+                "title": "DOCX attachment guidance",
+                "slug": "",
+                "excerpt": "",
+                "body": "A blog post with a DOCX image preview.",
+                "document": make_docx_upload("guide.docx"),
+                "status": PublicationStatus.DRAFT,
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        post = BlogPost.objects.get(title="DOCX attachment guidance")
+        self.assertTrue(post.document.name.endswith("guide.docx"))
+
+    def test_blog_rejects_an_unsupported_document_type(self):
+        post = BlogPost(
+            title="Unsupported document",
+            slug="unsupported-document",
+            body="This upload should be rejected.",
+            author=self.admin,
+            status=PublicationStatus.PUBLISHED,
+            document=SimpleUploadedFile(
+                "unsupported.txt", b"Not a permitted document", content_type="text/plain"
+            ),
+        )
+        with self.assertRaises(ValidationError) as error:
+            post.full_clean()
+        self.assertIn("document", getattr(error.exception, "message_dict", {}))
 
 
 @override_settings(SECURE_SSL_REDIRECT=False)
@@ -55,7 +230,7 @@ class ContentManagementTests(TestCase):
                     "unit": self.unit.pk,
                     "assignment_title": "Redacted sample",
                     "description": "A redacted course sample.",
-                    "document": SimpleUploadedFile("sample.pdf", b"%PDF-1.4", content_type="application/pdf"),
+                    "document": make_pdf_upload("sample.pdf", "Redacted sample"),
                     "status": PublicationStatus.DRAFT,
                     "sort_order": 2,
                 },
@@ -155,7 +330,7 @@ class ContentManagementTests(TestCase):
                     "manual_unit_name": "Management and leadership practice",
                     "assignment_title": "Manual CMI sample",
                     "description": "A manually categorised portfolio sample.",
-                    "document": SimpleUploadedFile("manual-cmi.pdf", b"%PDF-1.4", content_type="application/pdf"),
+                    "document": make_pdf_upload("manual-cmi.pdf", "Manual CMI sample"),
                     "status": PublicationStatus.DRAFT,
                     "sort_order": 1,
                 },
@@ -277,7 +452,7 @@ class PortfolioPublicAccessTests(TestCase):
             unit=self.unit,
             assignment_title=title,
             description=f"Public description for {title}.",
-            document=SimpleUploadedFile("sample.pdf", b"%PDF-1.7\nportfolio preview", content_type="application/pdf"),
+            document=make_pdf_upload("sample.pdf", f"Portfolio preview for {title}"),
             status=status,
             created_by=self.admin,
         )
@@ -287,19 +462,27 @@ class PortfolioPublicAccessTests(TestCase):
 
         list_response = self.client.get(reverse("portfolio"))
         detail_response = self.client.get(reverse("portfolio_detail", args=[item.pk]))
-        document_response = self.client.get(reverse("content:portfolio_document", args=[item.pk]))
+        preview_response = self.client.get(
+            reverse("portfolio_preview_image", kwargs={"pk": item.pk, "page": 1})
+        )
+        source_response = self.client.get(reverse("content:portfolio_document", args=[item.pk]))
 
         self.assertEqual(list_response.status_code, 200)
         self.assertContains(list_response, item.assignment_title)
         self.assertEqual(detail_response.status_code, 200)
         self.assertContains(detail_response, item.assignment_title)
         self.assertContains(detail_response, item.description)
-        self.assertEqual(document_response.status_code, 200)
-        self.assertEqual(document_response["Content-Type"], "application/pdf")
-        self.assertEqual(document_response["Content-Disposition"], 'inline; filename="portfolio-preview.pdf"')
-        self.assertEqual(document_response["X-Content-Type-Options"], "nosniff")
-        self.assertEqual(document_response["X-Robots-Tag"], "noindex, noarchive")
-        self.assertEqual(b"".join(document_response.streaming_content), b"%PDF-1.7\nportfolio preview")
+        self.assertContains(
+            detail_response,
+            reverse("portfolio_preview_image", kwargs={"pk": item.pk, "page": 1}),
+        )
+        self.assertNotContains(detail_response, reverse("content:portfolio_document", args=[item.pk]))
+        self.assertEqual(preview_response.status_code, 200)
+        self.assertEqual(preview_response["Content-Type"], "image/webp")
+        self.assertEqual(preview_response["Content-Disposition"], 'inline; filename="published-preview-page-1.webp"')
+        self.assertEqual(preview_response["X-Content-Type-Options"], "nosniff")
+        self.assertEqual(preview_response["X-Robots-Tag"], "noindex, noarchive")
+        self.assertEqual(source_response.status_code, 404)
 
     def test_draft_and_archived_portfolio_items_are_inaccessible_to_non_admins(self):
         private_items = [
@@ -314,6 +497,7 @@ class PortfolioPublicAccessTests(TestCase):
 
             for name, url in (
                 ("detail", reverse("portfolio_detail", args=[item.pk])),
+                ("preview", reverse("portfolio_preview_image", kwargs={"pk": item.pk, "page": 1})),
                 ("document", reverse("content:portfolio_document", args=[item.pk])),
             ):
                 with self.subTest(item=item.assignment_title, access=f"anonymous {name}"):
@@ -323,6 +507,7 @@ class PortfolioPublicAccessTests(TestCase):
         for item in private_items:
             for name, url in (
                 ("detail", reverse("portfolio_detail", args=[item.pk])),
+                ("preview", reverse("portfolio_preview_image", kwargs={"pk": item.pk, "page": 1})),
                 ("document", reverse("content:portfolio_document", args=[item.pk])),
             ):
                 with self.subTest(item=item.assignment_title, access=f"visitor {name}"):
@@ -333,18 +518,22 @@ class PortfolioPublicAccessTests(TestCase):
         self.client.force_login(self.admin)
 
         detail_response = self.client.get(reverse("portfolio_detail", args=[item.pk]))
-        document_response = self.client.get(reverse("content:portfolio_document", args=[item.pk]))
+        preview_response = self.client.get(
+            reverse("portfolio_preview_image", kwargs={"pk": item.pk, "page": 1})
+        )
 
         self.assertEqual(detail_response.status_code, 200)
         self.assertContains(detail_response, item.assignment_title)
-        self.assertEqual(document_response.status_code, 200)
-        self.assertEqual(b"".join(document_response.streaming_content), b"%PDF-1.7\nportfolio preview")
+        self.assertEqual(preview_response.status_code, 200)
+        self.assertEqual(preview_response["Content-Type"], "image/webp")
 
     def test_missing_published_portfolio_document_returns_not_found(self):
         item = self.create_portfolio_item(title="Missing document example")
         item.document.storage.delete(item.document.name)
 
-        response = self.client.get(reverse("content:portfolio_document", args=[item.pk]))
+        response = self.client.get(
+            reverse("portfolio_preview_image", kwargs={"pk": item.pk, "page": 1})
+        )
 
         self.assertEqual(response.status_code, 404)
 

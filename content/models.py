@@ -23,6 +23,14 @@ def validate_portfolio_document(upload):
     return upload
 
 
+def validate_blog_document(upload):
+    if upload.size > settings.MAX_UPLOAD_SIZE:
+        raise ValidationError("This document is too large.")
+    if Path(upload.name).suffix.lower() not in {".pdf", ".docx"}:
+        raise ValidationError("Blog document previews accept PDF or DOCX files only.")
+    return upload
+
+
 class PublicationStatus(models.TextChoices):
     DRAFT = "draft", "Draft"
     PUBLISHED = "published", "Published"
@@ -109,6 +117,11 @@ class BlogPost(models.Model):
     excerpt = models.CharField(max_length=500, blank=True)
     body = models.TextField()
     featured_image = models.ImageField(upload_to="blogs/%Y/%m/", blank=True)
+    document = models.FileField(
+        upload_to="blog-documents/%Y/%m/",
+        blank=True,
+        validators=[validate_blog_document],
+    )
     status = models.CharField(max_length=12, choices=PublicationStatus.choices, default=PublicationStatus.DRAFT)
     author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="blog_posts")
     published_at = models.DateTimeField(null=True, blank=True)
