@@ -1,1 +1,146 @@
-{% extends "portfolio.html" %}
+{% extends "base.html" %}
+
+{% block title %}Published Portfolio Examples | CIPD Help Forum{% endblock %}
+{% block meta_description %}Browse published, anonymised CIPD, CMI and CIPS portfolio examples organised by course level and unit.{% endblock %}
+
+{% block content %}
+<style>
+    .portfolio-card__visual {
+        display: block;
+        color: inherit;
+        text-decoration: none;
+    }
+
+    .portfolio-card__visual:focus-visible,
+    .portfolio-card__title:focus-visible {
+        outline: 3px solid #8b5cf6;
+        outline-offset: 4px;
+    }
+
+    .portfolio-card__visual:hover .document-preview,
+    .portfolio-card__visual:focus-visible .document-preview {
+        transform: translateY(-3px);
+    }
+
+    .portfolio-card__title {
+        color: #172554;
+        text-decoration: none;
+    }
+
+    .portfolio-card__title:hover {
+        color: #7c2d12;
+        text-decoration: underline;
+        text-underline-offset: 0.18em;
+    }
+
+    .portfolio-card__meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.45rem;
+        color: #6b21a8;
+        font-size: 0.85rem;
+        font-weight: 700;
+    }
+
+    .portfolio-card__unit {
+        margin: 0.55rem 0;
+        color: #9a3412;
+        font-size: 0.9rem;
+        font-weight: 650;
+    }
+
+    .portfolio-empty-state {
+        grid-column: 1 / -1;
+        display: grid;
+        place-items: center;
+        min-height: 240px;
+        padding: 2rem;
+        border: 1px dashed #c4b5fd;
+        border-radius: 8px;
+        background: #faf5ff;
+        color: #312e81;
+        text-align: center;
+    }
+
+    .portfolio-empty-state > i {
+        width: 2rem;
+        height: 2rem;
+        margin-bottom: 0.75rem;
+        color: #9333ea;
+    }
+
+    .portfolio-public-notice {
+        margin-top: 1.5rem;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+        .portfolio-card__visual .document-preview {
+            transition: transform 180ms ease;
+        }
+    }
+</style>
+<section class="page-hero">
+    <div class="container">
+        <p class="breadcrumbs"><a href="{% url 'home' %}">Home</a><i data-lucide="chevron-right" aria-hidden="true"></i><span>Portfolio</span></p>
+        <p class="eyebrow">Published portfolio</p>
+        <h1>Explore published portfolio examples</h1>
+        <p class="lead">Read anonymised examples by provider, course level, and unit. Open an example to view its description and document in your browser.</p>
+    </div>
+</section>
+
+<section class="section canvas">
+    <div class="container">
+        <div class="section-heading portfolio-heading">
+            <div>
+                <p class="eyebrow">Browse by course</p>
+                <h2>Published work samples</h2>
+            </div>
+            <p>Use a course filter to find the examples most relevant to your studies.</p>
+        </div>
+
+        <div class="portfolio-filter" data-portfolio-filter role="group" aria-label="Filter published portfolio examples">
+            <button class="filter-chip active" type="button" data-filter="all">All examples</button>
+            <button class="filter-chip" type="button" data-filter="cipd">CIPD</button>
+            <button class="filter-chip" type="button" data-filter="cmi">CMI</button>
+            <button class="filter-chip" type="button" data-filter="cips">CIPS</button>
+        </div>
+
+        <div class="portfolio-grid">
+            {% if portfolio_items %}
+                {% for item in portfolio_items %}
+                    {% url 'portfolio_detail' item.pk as portfolio_detail_url %}
+                    <article class="portfolio-card" data-portfolio-card data-category="{{ item.course_level.provider|lower }}">
+                        <a class="portfolio-card__visual" href="{{ portfolio_detail_url }}" aria-label="View {{ item.assignment_title }}">
+                            <div class="document-preview" aria-hidden="true">
+                                <i data-lucide="file-text"></i>
+                                <span>Published example</span>
+                            </div>
+                        </a>
+                        <div class="portfolio-card-content">
+                            <div class="portfolio-card__meta">
+                                <span>{{ item.course_level.provider }}</span>
+                                <span>Level {{ item.course_level.level }}</span>
+                            </div>
+                            <p class="portfolio-card__unit">{{ item.unit_display }}</p>
+                            <h2><a class="portfolio-card__title" href="{{ portfolio_detail_url }}">{{ item.assignment_title }}</a></h2>
+                            <p>{{ item.description|truncatechars:160 }}</p>
+                            <a class="text-link" href="{{ portfolio_detail_url }}">View published example <i data-lucide="arrow-right" aria-hidden="true"></i></a>
+                        </div>
+                    </article>
+                {% endfor %}
+            {% else %}
+                <div class="empty-state portfolio-empty-state">
+                    <i data-lucide="folder-open" aria-hidden="true"></i>
+                    <h2>No portfolio examples published yet</h2>
+                    <p>Published, anonymised examples will appear here when they are ready to view.</p>
+                </div>
+            {% endif %}
+        </div>
+
+        <div class="notice portfolio-public-notice">
+            <i data-lucide="shield-check" aria-hidden="true"></i>
+            <span>Published portfolio examples are anonymised and provided for reference. Open an example to read its full description and view the document in your browser.</span>
+        </div>
+    </div>
+</section>
+{% endblock %}

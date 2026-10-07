@@ -3,6 +3,96 @@
 {% block title %}{{ portfolio_item.assignment_title }} | CIPD Help Forum{% endblock %}
 {% block meta_description %}{{ portfolio_item.description|default:portfolio_item.assignment_title|truncatechars:160 }}{% endblock %}
 {% block content %}
-<section class="page-hero"><div class="container"><p class="breadcrumbs"><a href="{% url 'home' %}">Home</a><i data-lucide="chevron-right" aria-hidden="true"></i><a href="{% url 'portfolio' %}">Portfolio</a><i data-lucide="chevron-right" aria-hidden="true"></i><span>Example</span></p><p class="eyebrow">{{ portfolio_item.course_level.provider }} · Level {{ portfolio_item.course_level.level }}</p><h1>{{ portfolio_item.assignment_title }}</h1><p class="lead">{{ portfolio_item.description }}</p></div></section>
-<section class="section"><div class="container course-detail-grid"><article class="course-detail-content"><h2>Portfolio example</h2><p>This item is provided as an anonymised example. It is organised by course level and unit for reference.</p><div class="notice"><i data-lucide="lock-keyhole" aria-hidden="true"></i><span>The viewer presents the document inline and is intended for browser preview. It does not provide a public download link.</span></div></article><aside class="course-detail-aside"><div class="course-summary-card"><h2>Example information</h2><dl><div><dt>Provider</dt><dd>{{ portfolio_item.course_level.provider }}</dd></div><div><dt>Level</dt><dd>{{ portfolio_item.course_level.level }}</dd></div><div><dt>Unit</dt><dd>{{ portfolio_item.unit_display }}</dd></div></dl><a class="button button-primary" href="{% url 'content:portfolio_document' pk=portfolio_item.pk %}" target="_blank" rel="noopener">Open preview <i data-lucide="external-link" aria-hidden="true"></i></a></div></aside></div></section>
+<style>
+    .portfolio-pdf-viewer {
+        min-height: 500px;
+        height: min(76vh, 960px);
+        overflow: hidden;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        background: #f8fafc;
+        box-shadow: 0 14px 34px rgba(15, 23, 42, 0.12);
+    }
+
+    .portfolio-pdf-viewer iframe {
+        display: block;
+        width: 100%;
+        height: 100%;
+        border: 0;
+        background: #ffffff;
+    }
+
+    .portfolio-description > p {
+        max-width: 75ch;
+    }
+
+    .portfolio-document-link {
+        display: inline-flex;
+        margin-top: 1rem;
+    }
+
+    .portfolio-document-fallback {
+        margin: 1rem 0 0;
+    }
+
+    @media (max-width: 640px) {
+        .portfolio-pdf-viewer {
+            min-height: 400px;
+            height: 68vh;
+        }
+    }
+</style>
+<section class="page-hero">
+    <div class="container">
+        <p class="breadcrumbs"><a href="{% url 'home' %}">Home</a><i data-lucide="chevron-right" aria-hidden="true"></i><a href="{% url 'portfolio' %}">Portfolio</a><i data-lucide="chevron-right" aria-hidden="true"></i><span>Example</span></p>
+        <p class="eyebrow">{{ portfolio_item.course_level.provider }}, Level {{ portfolio_item.course_level.level }}</p>
+        <h1>{{ portfolio_item.assignment_title }}</h1>
+        <p class="lead">{{ portfolio_item.description|truncatechars:280 }}</p>
+    </div>
+</section>
+<section class="section">
+    <div class="container course-detail-grid">
+        <article class="course-detail-content portfolio-detail-content">
+            <p class="eyebrow">Published example</p>
+            <h2>About this portfolio example</h2>
+            <div class="portfolio-description">{{ portfolio_item.description|linebreaks }}</div>
+            <div class="notice">
+                <i data-lucide="shield-check" aria-hidden="true"></i>
+                <span>This published example has been anonymised and is provided for reference. Scroll through the document preview below to read it in your browser.</span>
+            </div>
+        </article>
+
+        <aside class="course-detail-aside">
+            <div class="course-summary-card">
+                <h2>Example information</h2>
+                <dl>
+                    <div><dt>Provider</dt><dd>{{ portfolio_item.course_level.provider }}</dd></div>
+                    <div><dt>Level</dt><dd>{{ portfolio_item.course_level.level }}</dd></div>
+                    <div><dt>Unit</dt><dd>{{ portfolio_item.unit_display }}</dd></div>
+                    {% if portfolio_item.published_at %}
+                        <div><dt>Published</dt><dd><time datetime="{{ portfolio_item.published_at|date:'c' }}">{{ portfolio_item.published_at|date:"j F Y" }}</time></dd></div>
+                    {% endif %}
+                </dl>
+                <a class="button button-primary" href="#document-preview">Read document <i data-lucide="arrow-down" aria-hidden="true"></i></a>
+                <a class="text-link portfolio-document-link" href="{% url 'content:portfolio_document' pk=portfolio_item.pk %}" target="_blank" rel="noopener">Open document in a new tab <i data-lucide="external-link" aria-hidden="true"></i></a>
+            </div>
+        </aside>
+    </div>
+</section>
+
+<section class="section canvas" id="document-preview">
+    <div class="container">
+        <div class="section-heading portfolio-document-heading">
+            <div>
+                <p class="eyebrow">Document preview</p>
+                <h2>Read the published document</h2>
+            </div>
+            <p>Use your browser controls to scroll, zoom, and view the published PDF.</p>
+        </div>
+        <div class="portfolio-pdf-viewer">
+            <iframe src="{% url 'content:portfolio_document' pk=portfolio_item.pk %}#view=FitH" title="Document preview for {{ portfolio_item.assignment_title }}" loading="lazy" referrerpolicy="same-origin"></iframe>
+        </div>
+        <p class="portfolio-document-fallback">If the preview does not load in your browser, <a href="{% url 'content:portfolio_document' pk=portfolio_item.pk %}" target="_blank" rel="noopener">open the document in a new tab</a>.</p>
+    </div>
+</section>
 {% endblock %}

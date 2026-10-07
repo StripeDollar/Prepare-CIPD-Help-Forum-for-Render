@@ -53,9 +53,19 @@ def portfolio_document(request, pk):
     if not request.user.is_authenticated or not request.user.is_administrator:
         items = items.filter(status=PublicationStatus.PUBLISHED)
     item = get_object_or_404(items, pk=pk)
-    response = FileResponse(item.document.open("rb"), content_type="application/pdf")
+    if not item.document:
+        raise Http404("This portfolio preview is unavailable.")
+
+    try:
+        document = item.document.open("rb")
+    except (FileNotFoundError, OSError, ValueError) as error:
+        raise Http404("This portfolio preview is unavailable.") from error
+
+    response = FileResponse(document, content_type="application/pdf")
     response["Content-Disposition"] = 'inline; filename="portfolio-preview.pdf"'
     response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    response["X-Robots-Tag"] = "noindex, noarchive"
     # Browsers cannot completely prevent downloading or copying an inline PDF;
     # this avoids exposing a direct storage URL and supplies a viewer endpoint.
     return response

@@ -726,33 +726,5 @@
     });
   });
 
-  const modal = document.querySelector("[data-document-modal]");
-  bySelector("[data-open-document]").forEach((button) => {
-    button.addEventListener("click", () => {
-      const title = button.dataset.documentTitle;
-      if (modal) {
-        modal.classList.add("open");
-        modal.setAttribute("aria-hidden", "false");
-        const heading = modal.querySelector("[data-document-title]");
-        if (heading && title) heading.textContent = title;
-        document.body.classList.add("menu-open");
-        modal.querySelector("[data-close-document]")?.focus();
-      }
-    });
-  });
-  const closeModal = () => {
-    if (!modal) return;
-    modal.classList.remove("open");
-    modal.setAttribute("aria-hidden", "true");
-    document.body.classList.remove("menu-open");
-  };
-  modal?.querySelector("[data-close-document]")?.addEventListener("click", closeModal);
-  modal?.addEventListener("click", (event) => {
-    if (event.target === modal) closeModal();
-  });
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") closeModal();
-  });
-
   renderIcons();
 })();

@@ -242,6 +242,114 @@ class ContentManagementTests(TestCase):
 
 
 @override_settings(SECURE_SSL_REDIRECT=False)
+class PortfolioPublicAccessTests(TestCase):
+    def setUp(self):
+        self.media_root = TemporaryDirectory()
+        self.media_override = override_settings(MEDIA_ROOT=self.media_root.name)
+        self.media_override.enable()
+        self.addCleanup(self.media_override.disable)
+        self.addCleanup(self.media_root.cleanup)
+
+        self.admin = User.objects.create_superuser(
+            email="portfolio-admin@example.test",
+            password="Strong!Pass123",
+            first_name="Portfolio",
+            last_name="Admin",
+            phone_number="+447700900020",
+            country=Country.UNITED_KINGDOM,
+        )
+        self.visitor = User.objects.create_user(
+            email="portfolio-visitor@example.test",
+            password="Strong!Pass123",
+            first_name="Portfolio",
+            last_name="Visitor",
+            phone_number="+447700900021",
+            country=Country.UNITED_KINGDOM,
+            role=UserRole.CLIENT,
+            is_email_verified=True,
+        )
+        self.level = CourseLevel.objects.create(provider="CIPD", level=3)
+        self.unit = CourseUnit.objects.create(course_level=self.level, code="3CO01", name="Business context")
+
+    def create_portfolio_item(self, *, title, status=PublicationStatus.PUBLISHED):
+        return PortfolioItem.objects.create(
+            course_level=self.level,
+            unit=self.unit,
+            assignment_title=title,
+            description=f"Public description for {title}.",
+            document=SimpleUploadedFile("sample.pdf", b"%PDF-1.7\nportfolio preview", content_type="application/pdf"),
+            status=status,
+            created_by=self.admin,
+        )
+
+    def test_visitor_can_list_open_and_preview_a_published_portfolio_item(self):
+        item = self.create_portfolio_item(title="Published portfolio example")
+
+        list_response = self.client.get(reverse("portfolio"))
+        detail_response = self.client.get(reverse("portfolio_detail", args=[item.pk]))
+        document_response = self.client.get(reverse("content:portfolio_document", args=[item.pk]))
+
+        self.assertEqual(list_response.status_code, 200)
+        self.assertContains(list_response, item.assignment_title)
+        self.assertEqual(detail_response.status_code, 200)
+        self.assertContains(detail_response, item.assignment_title)
+        self.assertContains(detail_response, item.description)
+        self.assertEqual(document_response.status_code, 200)
+        self.assertEqual(document_response["Content-Type"], "application/pdf")
+        self.assertEqual(document_response["Content-Disposition"], 'inline; filename="portfolio-preview.pdf"')
+        self.assertEqual(document_response["X-Content-Type-Options"], "nosniff")
+        self.assertEqual(document_response["X-Robots-Tag"], "noindex, noarchive")
+        self.assertEqual(b"".join(document_response.streaming_content), b"%PDF-1.7\nportfolio preview")
+
+    def test_draft_and_archived_portfolio_items_are_inaccessible_to_non_admins(self):
+        private_items = [
+            self.create_portfolio_item(title="Draft portfolio example", status=PublicationStatus.DRAFT),
+            self.create_portfolio_item(title="Archived portfolio example", status=PublicationStatus.ARCHIVED),
+        ]
+
+        list_response = self.client.get(reverse("portfolio"))
+        for item in private_items:
+            with self.subTest(item=item.assignment_title, access="public list"):
+                self.assertNotContains(list_response, item.assignment_title)
+
+            for name, url in (
+                ("detail", reverse("portfolio_detail", args=[item.pk])),
+                ("document", reverse("content:portfolio_document", args=[item.pk])),
+            ):
+                with self.subTest(item=item.assignment_title, access=f"anonymous {name}"):
+                    self.assertEqual(self.client.get(url).status_code, 404)
+
+        self.client.force_login(self.visitor)
+        for item in private_items:
+            for name, url in (
+                ("detail", reverse("portfolio_detail", args=[item.pk])),
+                ("document", reverse("content:portfolio_document", args=[item.pk])),
+            ):
+                with self.subTest(item=item.assignment_title, access=f"visitor {name}"):
+                    self.assertEqual(self.client.get(url).status_code, 404)
+
+    def test_administrator_can_preview_a_draft_portfolio_item(self):
+        item = self.create_portfolio_item(title="Draft administrator preview", status=PublicationStatus.DRAFT)
+        self.client.force_login(self.admin)
+
+        detail_response = self.client.get(reverse("portfolio_detail", args=[item.pk]))
+        document_response = self.client.get(reverse("content:portfolio_document", args=[item.pk]))
+
+        self.assertEqual(detail_response.status_code, 200)
+        self.assertContains(detail_response, item.assignment_title)
+        self.assertEqual(document_response.status_code, 200)
+        self.assertEqual(b"".join(document_response.streaming_content), b"%PDF-1.7\nportfolio preview")
+
+    def test_missing_published_portfolio_document_returns_not_found(self):
+        item = self.create_portfolio_item(title="Missing document example")
+        item.document.storage.delete(item.document.name)
+
+        response = self.client.get(reverse("content:portfolio_document", args=[item.pk]))
+
+        self.assertEqual(response.status_code, 404)
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
 class ClientReviewWorkflowTests(TestCase):
     def setUp(self):
         self.client_user = self.create_client("review-client@example.test", "+447700903001")
