@@ -78,6 +78,7 @@ class PublicWorkflowTests(TestCase):
                 "deadline": "2030-01-10",
                 "referencing_style": "Harvard",
                 "priority": "standard",
+                "terms_accepted": "on",
             },
         )
 
@@ -119,6 +120,7 @@ class PublicWorkflowTests(TestCase):
                     "deadline": "2030-01-10T12:00",
                     "referencing_style": "Harvard",
                     "priority": "standard",
+                    "terms_accepted": "on",
                     "attachments": [
                         SimpleUploadedFile("brief.pages", b"pages document", content_type="application/octet-stream"),
                         SimpleUploadedFile("evidence.pdf", b"%PDF-1.4 evidence", content_type="application/pdf"),
@@ -214,6 +216,37 @@ class PublicWorkflowTests(TestCase):
         self.assertContains(response, "Choose Harvard, APA, MLA, or Others")
         self.assertNotIn("pending_order_draft", self.client.session)
 
+    def test_public_order_requires_terms_with_an_accessible_field_error(self):
+        level = CourseLevel.objects.create(provider="CIPD", level=3)
+        unit = CourseUnit.objects.create(
+            course_level=level,
+            code="3CO01",
+            name="Business, Culture and Change in Context",
+        )
+
+        response = self.client.post(
+            reverse("place_order"),
+            {
+                "course_type": "CIPD",
+                "course_level": level.pk,
+                "unit": unit.pk,
+                "manual_unit_code": "",
+                "manual_unit_name": "",
+                "assignment_title": "Terms confirmation test",
+                "assignment_description": "A detailed assignment brief.",
+                "word_count": "1500",
+                "deadline": "2030-01-10T12:00",
+                "referencing_style": "Harvard",
+                "priority": "standard",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Accept the Terms &amp; Conditions and Refund Policy")
+        self.assertContains(response, 'id="order-terms-errors"')
+        self.assertContains(response, 'aria-describedby="order-terms-errors"')
+        self.assertNotIn("pending_order_draft", self.client.session)
+
     def test_contact_request_is_persisted(self):
         response = self.client.post(
             reverse("contact"),
@@ -292,6 +325,23 @@ class PublicSeoPageTests(TestCase):
 
         self.assertContains(response, level.display_name)
         self.assertContains(response, reverse("catalog:level_detail", kwargs={"pk": level.pk}))
+
+    def test_provider_routes_render_separate_course_homes_with_all_requested_levels(self):
+        expectations = {
+            "cipd": ("course_landing_cipd.html", "cipd-course-home", (3, 5, 7)),
+            "cmi": ("course_landing_cmi.html", "cmi-course-home", (2, 3, 4, 5, 6, 7, 8)),
+            "cips": ("course_landing_cips.html", "cips-course-home", (2, 3, 4, 5, 6)),
+        }
+
+        for provider, (template_name, page_class, levels) in expectations.items():
+            with self.subTest(provider=provider):
+                response = self.client.get(reverse(f"{provider}_assignment_support"))
+
+                self.assertEqual(response.status_code, 200)
+                self.assertTemplateUsed(response, template_name)
+                self.assertContains(response, f'class="{page_class}"')
+                for level in levels:
+                    self.assertContains(response, f"{provider.upper()} Level {level}")
 
     def test_homepage_and_sitemap_link_to_assignment_support_pages(self):
         home = self.client.get(reverse("home"))

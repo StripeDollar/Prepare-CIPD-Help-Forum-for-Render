@@ -23,16 +23,21 @@
         <a class="brand" href="{{ home_url }}"><span class="brand-mark" aria-hidden="true">C</span><span class="brand-name">CIPD Help <strong>Forum</strong></span></a>
         <h1>Administrator sign in</h1>
         <p>Use your authorised administrator email and password.</p>
-        {% if form.non_field_errors %}<div class="notice">{{ form.non_field_errors }}</div>{% endif %}
+        {% if form.non_field_errors %}
+          <div class="form-alert" role="alert">
+            <i data-lucide="circle-alert" aria-hidden="true"></i>
+            <div>{{ form.non_field_errors }}</div>
+          </div>
+        {% endif %}
         <div class="field">
           {{ form.email.label_tag }}
           {{ form.email }}
-          {% for error in form.email.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+          {% if form.email.errors %}<div class="field-error-list" role="alert">{{ form.email.errors }}</div>{% endif %}
         </div>
         <div class="field">
           {{ form.password.label_tag }}
           {{ form.password }}
-          {% for error in form.password.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+          {% if form.password.errors %}<div class="field-error-list" role="alert">{{ form.password.errors }}</div>{% endif %}
         </div>
         <div class="auth-form-actions">
           <a class="auth-link" href="{{ account_login_url }}">Standard account sign in</a>

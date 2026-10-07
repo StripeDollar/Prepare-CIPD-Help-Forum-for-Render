@@ -4,6 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+from django.core import mail
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -12,6 +13,7 @@ from django.utils import timezone
 from accounts.models import Country, User, UserRole
 from audit.models import AuditLog
 from catalog.models import CourseLevel, CourseUnit
+from communications.models import AppNotification, OrderPlacementEmailDelivery
 
 from payments.models import Payment, WriterPayout
 
@@ -238,6 +240,57 @@ class OrderPricingTests(TestCase):
             self.assertNotIn(PUBLIC_ORDER_UPLOAD_SESSION_KEY, self.client.session)
 
 
+@override_settings(SECURE_SSL_REDIRECT=False, EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+class OrderPlacementNotificationIntegrationTests(TestCase):
+    def setUp(self):
+        self.client_user = User.objects.create_user(
+            email="order-flow-client@example.test",
+            password="Strong!Pass123",
+            first_name="Order",
+            last_name="Client",
+            phone_number="+447700900071",
+            country=Country.UNITED_KINGDOM,
+            role=UserRole.CLIENT,
+            is_email_verified=True,
+        )
+        self.administrator = User.objects.create_superuser(
+            email="order-flow-admin@example.test",
+            password="Strong!Pass123",
+            first_name="Order",
+            last_name="Admin",
+            phone_number="+447700900072",
+            country=Country.UNITED_KINGDOM,
+        )
+        self.level = CourseLevel.objects.create(provider="CIPD", level=3)
+        self.unit = CourseUnit.objects.create(course_level=self.level, code="3CO01", name="Business context")
+
+    def test_client_order_create_queues_client_and_admin_notifications(self):
+        self.client.force_login(self.client_user)
+        response = self.client.post(
+            reverse("orders:create"),
+            {
+                "course_level": self.level.pk,
+                "unit": self.unit.pk,
+                "assignment_title": "Integrated notification order",
+                "assignment_description": "A detailed brief that verifies the order-notification integration.",
+                "word_count": 400,
+                "referencing_style": "Harvard",
+                "deadline": (timezone.now() + timedelta(days=5)).strftime("%Y-%m-%dT%H:%M"),
+                "priority": Order.Priority.STANDARD,
+                "terms_accepted": "1",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        order = Order.objects.get(assignment_title="Integrated notification order")
+        self.assertEqual(order.status, Order.Status.DRAFT)
+        self.assertEqual(AppNotification.objects.filter(order=order, recipient=self.client_user).count(), 1)
+        self.assertEqual(AppNotification.objects.filter(order=order, recipient=self.administrator).count(), 1)
+        self.assertEqual(OrderPlacementEmailDelivery.objects.filter(order=order, sent_at__isnull=False).count(), 2)
+        self.assertEqual(len(mail.outbox), 2)
+        self.assertTrue(any(order.order_number in message.subject for message in mail.outbox))
+
+
 @override_settings(SECURE_SSL_REDIRECT=False)
 class CourseUnitSelectionTests(TestCase):
     def setUp(self):
@@ -384,6 +437,7 @@ class CourseUnitSelectionTests(TestCase):
                 "deadline": "2030-01-10T12:00",
                 "referencing_style": "Harvard",
                 "priority": "standard",
+                "terms_accepted": "on",
             },
         )
         self.assertEqual(response.status_code, 302)

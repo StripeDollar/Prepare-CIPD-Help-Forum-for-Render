@@ -3,7 +3,7 @@
 
 {% block title %}{% block dashboard_title %}Dashboard{% endblock %} | CIPD Help Forum{% endblock %}
 
-{% block body_class %}dashboard-page{% if user.role == 'client' %} client-dashboard{% endif %}{% endblock %}
+{% block body_class %}dashboard-page {% if user.is_administrator %}admin-dashboard{% elif user.role == 'writer' %}writer-dashboard{% else %}client-dashboard{% endif %}{% endblock %}
 
 {% block extra_head %}
   {{ block.super }}
@@ -18,6 +18,7 @@
   {% url 'orders:create' as order_create_url %}
   {% url 'orders:admin_create' as admin_order_create_url %}
   {% url 'communications:list' as messages_url %}
+  {% url 'communications:notifications' as notifications_url %}
   {% url 'communications:complaint_list' as complaint_list_url %}
   {% url 'communications:complaint_admin_list' as complaint_admin_list_url %}
   {% url 'communications:quote_request_list' as quote_requests_url %}
@@ -69,7 +70,8 @@
           {% if user.role == 'client' %}
             <div class="dashboard-nav__group">
               <span class="dashboard-nav__label">Support and payments</span>
-              <a class="dashboard-nav__link" href="{{ messages_url|default:'#' }}"><i data-lucide="messages-square"></i>Messages{% if unread_messages_count %}<span class="dashboard-nav__badge">{{ unread_messages_count }}</span>{% endif %}</a>
+              <a class="dashboard-nav__link" href="{{ messages_url|default:'#' }}" aria-label="Messages{% if unread_messages_count %}, {{ unread_messages_count }} unread{% endif %}"><i data-lucide="messages-square"></i>Messages{% if unread_messages_count %}<span class="dashboard-nav__badge" aria-hidden="true">{{ unread_messages_count }}</span>{% endif %}</a>
+              <a class="dashboard-nav__link" href="{{ notifications_url|default:'#' }}" aria-label="Notifications{% if unread_notifications_count %}, {{ unread_notifications_count }} unread{% endif %}"><i data-lucide="bell-ring"></i>Notifications{% if unread_notifications_count %}<span class="dashboard-nav__badge dashboard-nav__badge--notification" aria-hidden="true">{{ unread_notifications_count }}</span>{% endif %}</a>
               <a class="dashboard-nav__link" href="{{ payments_url|default:'#' }}"><i data-lucide="credit-card"></i>Payments</a>
               <a class="dashboard-nav__link" href="{{ orders_url|default:'#' }}?status=completed"><i data-lucide="star"></i>Ratings and reviews</a>
               <a class="dashboard-nav__link" href="{{ complaint_list_url|default:'#' }}"><i data-lucide="message-square-warning"></i>Complaints</a>
@@ -106,10 +108,11 @@
             {% endif %}
             <div class="dashboard-nav__group">
               <span class="dashboard-nav__label">Account</span>
-              <a class="dashboard-nav__link" href="{{ messages_url|default:'#' }}"><i data-lucide="messages-square"></i>Messages{% if unread_messages_count %}<span class="dashboard-nav__badge">{{ unread_messages_count }}</span>{% endif %}</a>
+              <a class="dashboard-nav__link" href="{{ messages_url|default:'#' }}" aria-label="Messages{% if unread_messages_count %}, {{ unread_messages_count }} unread{% endif %}"><i data-lucide="messages-square"></i>Messages{% if unread_messages_count %}<span class="dashboard-nav__badge" aria-hidden="true">{{ unread_messages_count }}</span>{% endif %}</a>
+              <a class="dashboard-nav__link" href="{{ notifications_url|default:'#' }}" aria-label="Notifications{% if unread_notifications_count %}, {{ unread_notifications_count }} unread{% endif %}"><i data-lucide="bell-ring"></i>Notifications{% if unread_notifications_count %}<span class="dashboard-nav__badge dashboard-nav__badge--notification" aria-hidden="true">{{ unread_notifications_count }}</span>{% endif %}</a>
               {% if user.is_administrator %}<a class="dashboard-nav__link" href="{{ quote_requests_url|default:'#' }}"><i data-lucide="file-question"></i>Quote requests</a>{% endif %}
               {% if user.is_administrator %}<a class="dashboard-nav__link" href="{{ complaint_admin_list_url|default:'#' }}"><i data-lucide="message-square-warning"></i>Complaints</a>{% endif %}
-              {% if user.is_administrator %}<a class="dashboard-nav__link" href="{{ activity_url|default:'#' }}"><i data-lucide="bell-ring"></i>Notifications</a>{% endif %}
+              {% if user.is_administrator %}<a class="dashboard-nav__link" href="{{ activity_url|default:'#' }}"><i data-lucide="history"></i>Activity log</a>{% endif %}
               <a class="dashboard-nav__link" href="{{ settings_url|default:'#' }}"><i data-lucide="settings-2"></i>Settings</a>
               <a class="dashboard-nav__link" href="{{ change_password_url|default:'#' }}"><i data-lucide="key-round"></i>Security</a>
             </div>
@@ -149,7 +152,8 @@
             <i data-lucide="search"></i>
             <input id="dashboard-global-search" name="order_number" value="{{ request.GET.order_number|default:'' }}" placeholder="Search order number">
           </form>
-          <a class="icon-button" href="{{ messages_url|default:'#' }}" aria-label="Messages" title="Messages"><i data-lucide="message-square"></i>{% if unread_messages_count %}<span class="icon-button__indicator"></span>{% endif %}</a>
+          <a class="icon-button" href="{{ messages_url|default:'#' }}" aria-label="Messages{% if unread_messages_count %}, {{ unread_messages_count }} unread{% endif %}" title="Messages{% if unread_messages_count %}, {{ unread_messages_count }} unread{% endif %}"><i data-lucide="message-square"></i>{% if unread_messages_count %}<span class="icon-button__badge" aria-hidden="true">{{ unread_messages_count }}</span>{% endif %}</a>
+          <a class="icon-button" href="{{ notifications_url|default:'#' }}" aria-label="Notifications{% if unread_notifications_count %}, {{ unread_notifications_count }} unread{% endif %}" title="Notifications{% if unread_notifications_count %}, {{ unread_notifications_count }} unread{% endif %}"><i data-lucide="bell"></i>{% if unread_notifications_count %}<span class="icon-button__badge" aria-hidden="true">{{ unread_notifications_count }}</span>{% endif %}</a>
           <a class="icon-button" href="{{ settings_url|default:'#' }}" aria-label="Settings" title="Settings"><i data-lucide="settings"></i></a>
         </div>
       </header>

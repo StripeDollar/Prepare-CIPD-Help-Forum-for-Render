@@ -57,7 +57,8 @@
               </div>
               <div class="field">
                 <label for="referencing-style">Referencing style</label>
-                <select id="referencing-style" name="referencing_style" required><option value="Harvard"{% if form.referencing_style.value == 'Harvard' %} selected{% endif %}>Harvard</option><option value="APA"{% if form.referencing_style.value == 'APA' %} selected{% endif %}>APA</option><option value="MLA"{% if form.referencing_style.value == 'MLA' %} selected{% endif %}>MLA</option><option value="Other"{% if form.referencing_style.value == 'Other' %} selected{% endif %}>Others</option></select>
+                <select id="referencing-style" name="referencing_style" required{% if form.referencing_style.errors %} aria-invalid="true" aria-describedby="referencing-style-error"{% endif %}><option value="Harvard"{% if form.referencing_style.value == 'Harvard' %} selected{% endif %}>Harvard</option><option value="APA"{% if form.referencing_style.value == 'APA' %} selected{% endif %}>APA</option><option value="MLA"{% if form.referencing_style.value == 'MLA' %} selected{% endif %}>MLA</option><option value="Other"{% if form.referencing_style.value == 'Other' %} selected{% endif %}>Others</option></select>
+                {% if form.referencing_style.errors %}<span class="field__help text-danger" id="referencing-style-error" role="alert">{{ form.referencing_style.errors|striptags }}</span>{% endif %}
               </div>
               <div class="field">
                 <label for="deadline">Deadline</label>
@@ -66,19 +67,22 @@
               </div>
               <div class="field">
                 <label for="priority">Priority</label>
-                <select id="priority" name="priority">{% for value, label in form.priority.field.choices %}<option value="{{ value }}"{% if form.priority.value == value %} selected{% endif %}>{{ label }}</option>{% empty %}<option value="standard">Standard</option><option value="high">High</option><option value="urgent">Urgent</option>{% endfor %}</select>
+                <select id="priority" name="priority"{% if form.priority.errors %} aria-invalid="true" aria-describedby="priority-error"{% endif %}>{% for value, label in form.priority.field.choices %}<option value="{{ value }}"{% if form.priority.value == value %} selected{% endif %}>{{ label }}</option>{% empty %}<option value="standard">Standard</option><option value="high">High</option><option value="urgent">Urgent</option>{% endfor %}</select>
+                {% if form.priority.errors %}<span class="field__help text-danger" id="priority-error" role="alert">{{ form.priority.errors|striptags }}</span>{% endif %}
               </div>
             </div>
           </section>
 
           <section class="form-section">
             <h3 class="form-section__heading">Attachments</h3>
-            <label class="file-drop"><input id="order-attachments" data-file-input="#order-file-list" name="attachments" type="file" multiple><span><i data-lucide="upload-cloud"></i><strong>Upload assignment documents</strong><span>PDF, DOCX, PPTX, XLSX, TXT, JPG, JPEG, or PNG files</span></span></label>
+            <label class="file-drop"><input id="order-attachments" data-file-input="#order-file-list" name="attachments" type="file" multiple{% if form.attachments.errors %} aria-invalid="true" aria-describedby="order-attachments-error"{% endif %}><span><i data-lucide="upload-cloud"></i><strong>Upload assignment documents</strong><span>PDF, DOCX, PPTX, XLSX, TXT, JPG, JPEG, or PNG files</span></span></label>
             <div class="file-list" id="order-file-list"></div>
+            {% if form.attachments.errors %}<span class="field__help text-danger" id="order-attachments-error" role="alert">{{ form.attachments.errors|striptags }}</span>{% endif %}
           </section>
 
           <section class="form-section">
-            <label class="checkbox-row"><input type="checkbox" name="terms_accepted" value="1" required><span>I confirm that the assignment details are accurate and agree to the service terms before payment.</span></label>
+            <label class="checkbox-row"><input type="checkbox" name="terms_accepted" value="1" required{% if form.terms_accepted.value %} checked{% endif %}{% if form.terms_accepted.errors %} aria-invalid="true" aria-describedby="terms-accepted-error"{% endif %}><span>I confirm that the assignment details are accurate and agree to the service terms before payment.</span></label>
+            {% if form.terms_accepted.errors %}<span class="field__help text-danger" id="terms-accepted-error" role="alert">{{ form.terms_accepted.errors|striptags }}</span>{% endif %}
           </section>
         </div>
       </section>

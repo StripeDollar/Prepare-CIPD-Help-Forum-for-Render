@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 from django.contrib import messages
@@ -7,6 +8,7 @@ from django.core.exceptions import PermissionDenied
 from django.http import FileResponse, Http404
 from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods, require_POST
 
@@ -43,6 +45,9 @@ from .models import (
     RevisionRequest,
     format_currency,
 )
+
+
+logger = logging.getLogger(__name__)
 
 
 # Only formats that browsers render safely and natively are served inline.
@@ -372,6 +377,19 @@ def order_create(request):
             request.session.pop(PUBLIC_ORDER_UPLOAD_SESSION_KEY, None)
             request.session.modified = True
             log_event(request, "order.created", order, {"order_number": order.order_number})
+            try:
+                from communications.services import notify_order_placed
+
+                notify_order_placed(
+                    order,
+                    order_url=request.build_absolute_uri(
+                        reverse("orders:detail", kwargs={"order_number": order.order_number})
+                    ),
+                )
+            except Exception:
+                # The saved order remains valid even if a mail provider or
+                # optional notification service is temporarily unavailable.
+                logger.exception("Unable to create order-placement notifications", extra={"order_id": order.pk})
             messages.success(request, f"Order {order.order_number} was created. Review the quote before payment.")
             return redirect("orders:detail", order_number=order.order_number)
     if request.method == "GET" and draft:

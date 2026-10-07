@@ -1,0 +1,19 @@
+{
+  "name": "CIPD Help Forum",
+  "short_name": "CIPD Help",
+  "description": "Specialist support for CIPD, CMI and CIPS learners.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f5f7fc",
+  "theme_color": "#172d59",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/static/images/brand/cipd-help-forum-favicon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

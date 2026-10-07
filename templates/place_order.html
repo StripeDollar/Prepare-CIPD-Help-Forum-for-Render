@@ -18,22 +18,37 @@
       {% csrf_token %}
       <h2>Order information</h2>
       <p>Complete the detail below. Your order number is generated once the request is saved to your account.</p>
+      {% if order_has_errors %}
+      <div class="form-alert form-alert--error" id="order-form-errors" role="alert" tabindex="-1">
+        <i data-lucide="circle-alert" aria-hidden="true"></i>
+        <div>
+          {% if order_non_field_errors %}
+          <ul>
+            {% for error in order_non_field_errors %}<li>{{ error }}</li>{% endfor %}
+          </ul>
+          {% else %}
+          <p>Please correct the highlighted fields and try again.</p>
+          {% endif %}
+        </div>
+      </div>
+      {% endif %}
       <section class="form-section">
         <h3>Course and unit</h3>
         <div class="course-unit-picker" data-course-unit-picker data-catalogue-id="public-course-unit-catalogue">
           <div class="course-unit-picker__grid course-unit-picker__grid--three">
             <div class="field">
               <label for="order-provider">Course provider <span class="required">*</span></label>
-              <select id="order-provider" name="course_type" data-course-provider-select required>
+              <select id="order-provider" name="course_type" data-course-provider-select{% if order_errors.course_type %} aria-invalid="true" aria-describedby="order-provider-errors"{% endif %} required>
                 <option value="">Choose provider</option>
                 <option value="CIPD"{% if order_data.course_type == 'CIPD' %} selected{% endif %}>CIPD</option>
                 <option value="CMI"{% if order_data.course_type == 'CMI' %} selected{% endif %}>CMI</option>
                 <option value="CIPS"{% if order_data.course_type == 'CIPS' %} selected{% endif %}>CIPS</option>
               </select>
+              {% if order_errors.course_type %}<div class="field-error-list" id="order-provider-errors" role="alert">{% for error in order_errors.course_type %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>{% endif %}
             </div>
             <div class="field">
               <label for="order-level">Course level <span class="required">*</span></label>
-              <select id="order-level" name="course_level" data-course-level-select required>
+              <select id="order-level" name="course_level" data-course-level-select{% if order_errors.course_level %} aria-invalid="true" aria-describedby="order-level-errors"{% endif %} required>
                 <option value="">Choose level</option>
                 {% regroup course_levels by provider as provider_groups %}
                 {% for provider_group in provider_groups %}
@@ -46,12 +61,14 @@
                   <option value="" disabled>No course levels are currently available</option>
                 {% endfor %}
               </select>
+              {% if order_errors.course_level %}<div class="field-error-list" id="order-level-errors" role="alert">{% for error in order_errors.course_level %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>{% endif %}
             </div>
             <div class="field">
               <label for="order-unit">Unit <span class="required">*</span></label>
-              <input id="order-unit" name="manual_unit_name" data-course-unit-entry data-manual-unit-name type="text" maxlength="255" value="{{ order_data.manual_unit_name|default:'' }}" placeholder="Select or type your unit" required>
+              <input id="order-unit" name="manual_unit_name" data-course-unit-entry data-manual-unit-name type="text" maxlength="255" value="{{ order_data.manual_unit_name|default:'' }}" placeholder="Select or type your unit" aria-describedby="order-unit-help{% if order_errors.manual_unit_name %} order-unit-errors{% endif %}"{% if order_errors.manual_unit_name %} aria-invalid="true"{% endif %} required>
               <datalist id="public-course-unit-suggestions" data-course-unit-suggestions></datalist>
-              <span class="field-help">Select a suggested unit or type the unit exactly as it appears in your course materials.</span>
+              <span id="order-unit-help" class="field-help">Select a suggested unit or type the unit exactly as it appears in your course materials.</span>
+              {% if order_errors.manual_unit_name %}<div class="field-error-list" id="order-unit-errors" role="alert">{% for error in order_errors.manual_unit_name %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>{% endif %}
             </div>
           </div>
 
@@ -68,17 +85,17 @@
       <section class="form-section">
         <h3>Assignment brief</h3>
         <div class="form-grid">
-          <div class="field full"><label for="order-title">Assignment title <span class="required">*</span></label><input id="order-title" name="assignment_title" type="text" value="{{ order_data.assignment_title|default:'' }}" required></div>
-          <div class="field full"><label for="order-description">Assignment description <span class="required">*</span></label><textarea id="order-description" name="assignment_description" placeholder="Paste the full task, learning outcomes and specific instructions." required>{{ order_data.assignment_description|default:'' }}</textarea></div>
-          <div class="field"><label for="order-words">Word count <span class="required">*</span></label><input id="order-words" name="word_count" type="number" min="1" step="1" value="{{ order_data.word_count|default:'' }}" data-word-count required></div>
-          <div class="field"><label for="order-deadline">Deadline <span class="required">*</span></label><input id="order-deadline" name="deadline" type="datetime-local" value="{{ order_data.deadline|default:'' }}" required></div>
-          <div class="field"><label for="order-reference">Referencing style</label><select id="order-reference" name="referencing_style"><option value="Harvard"{% if order_data.referencing_style|default:'Harvard' == 'Harvard' %} selected{% endif %}>Harvard</option><option value="APA"{% if order_data.referencing_style == 'APA' %} selected{% endif %}>APA</option><option value="MLA"{% if order_data.referencing_style == 'MLA' %} selected{% endif %}>MLA</option><option value="Other"{% if order_data.referencing_style == 'Other' %} selected{% endif %}>Others</option></select></div>
+          <div class="field full"><label for="order-title">Assignment title <span class="required">*</span></label><input id="order-title" name="assignment_title" type="text" value="{{ order_data.assignment_title|default:'' }}"{% if order_errors.assignment_title %} aria-invalid="true" aria-describedby="order-title-errors"{% endif %} required>{% if order_errors.assignment_title %}<div class="field-error-list" id="order-title-errors" role="alert">{% for error in order_errors.assignment_title %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>{% endif %}</div>
+          <div class="field full"><label for="order-description">Assignment description <span class="required">*</span></label><textarea id="order-description" name="assignment_description" placeholder="Paste the full task, learning outcomes and specific instructions."{% if order_errors.assignment_description %} aria-invalid="true" aria-describedby="order-description-errors"{% endif %} required>{{ order_data.assignment_description|default:'' }}</textarea>{% if order_errors.assignment_description %}<div class="field-error-list" id="order-description-errors" role="alert">{% for error in order_errors.assignment_description %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>{% endif %}</div>
+          <div class="field"><label for="order-words">Word count <span class="required">*</span></label><input id="order-words" name="word_count" type="number" min="1" step="1" value="{{ order_data.word_count|default:'' }}" data-word-count{% if order_errors.word_count %} aria-invalid="true" aria-describedby="order-words-errors"{% endif %} required>{% if order_errors.word_count %}<div class="field-error-list" id="order-words-errors" role="alert">{% for error in order_errors.word_count %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>{% endif %}</div>
+          <div class="field"><label for="order-deadline">Deadline <span class="required">*</span></label><input id="order-deadline" name="deadline" type="datetime-local" value="{{ order_data.deadline|default:'' }}"{% if order_errors.deadline %} aria-invalid="true" aria-describedby="order-deadline-errors"{% endif %} required>{% if order_errors.deadline %}<div class="field-error-list" id="order-deadline-errors" role="alert">{% for error in order_errors.deadline %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>{% endif %}</div>
+          <div class="field"><label for="order-reference">Referencing style</label><select id="order-reference" name="referencing_style"{% if order_errors.referencing_style %} aria-invalid="true" aria-describedby="order-reference-errors"{% endif %}><option value="Harvard"{% if order_data.referencing_style|default:'Harvard' == 'Harvard' %} selected{% endif %}>Harvard</option><option value="APA"{% if order_data.referencing_style == 'APA' %} selected{% endif %}>APA</option><option value="MLA"{% if order_data.referencing_style == 'MLA' %} selected{% endif %}>MLA</option><option value="Other"{% if order_data.referencing_style == 'Other' %} selected{% endif %}>Others</option></select>{% if order_errors.referencing_style %}<div class="field-error-list" id="order-reference-errors" role="alert">{% for error in order_errors.referencing_style %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>{% endif %}</div>
           <div class="field"><label for="order-priority">Priority</label><select id="order-priority" name="priority"><option value="standard"{% if order_data.priority|default:'standard' == 'standard' %} selected{% endif %}>Standard</option><option value="urgent"{% if order_data.priority == 'urgent' %} selected{% endif %}>Urgent</option></select></div>
           <div class="field full">
             <label for="public-order-attachments">Supporting files</label>
             <div class="public-order-file-picker" data-public-order-file-picker data-file-list="#public-order-file-list" data-file-count="#public-order-file-count" data-file-help="public-order-file-help">
               <label class="file-input public-order-file-picker__drop" for="public-order-attachments">
-                <input id="public-order-attachments" name="attachments" type="file" multiple>
+                <input id="public-order-attachments" name="attachments" type="file" multiple aria-describedby="public-order-file-help{% if order_errors.attachments %} public-order-attachments-errors{% endif %}"{% if order_errors.attachments %} aria-invalid="true"{% endif %}>
                 <span>
                   <i data-lucide="files" aria-hidden="true"></i>
                   <b>Add assignment files</b>
@@ -91,13 +108,15 @@
               </div>
             </div>
             <span id="public-order-file-help" class="field-help">Files selected above appear below as attachments, where you can remove any before saving your brief. Files are stored with the saved draft and transferred to your order after you log in or create a learner account.</span>
+            {% if order_errors.attachments %}<div class="field-error-list" id="public-order-attachments-errors" role="alert">{% for error in order_errors.attachments %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>{% endif %}
             <noscript><p class="field-help">Choose all supporting files in the field above, then save the brief.</p></noscript>
           </div>
         </div>
       </section>
       <input type="hidden" name="estimated_pages" data-hidden-pages>
       <input type="hidden" name="estimated_total" data-hidden-total>
-      <label class="checkbox-field"><input name="terms_accepted" type="checkbox" required><span>I have read and accept the <a class="auth-link" href="{{ terms_url|default:'/terms-and-conditions/' }}">Terms &amp; Conditions</a> and <a class="auth-link" href="{{ refund_url|default:'/refund-policy/' }}">Refund Policy</a>.</span></label>
+      <label class="checkbox-field"><input name="terms_accepted" type="checkbox"{% if order_errors.terms_accepted %} aria-invalid="true" aria-describedby="order-terms-errors"{% endif %} required><span>I have read and accept the <a class="auth-link" href="{{ terms_url|default:'/terms-and-conditions/' }}">Terms &amp; Conditions</a> and <a class="auth-link" href="{{ refund_url|default:'/refund-policy/' }}">Refund Policy</a>.</span></label>
+      {% if order_errors.terms_accepted %}<div class="field-error-list" id="order-terms-errors" role="alert">{% for error in order_errors.terms_accepted %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>{% endif %}
       <button class="button button-primary" type="submit">Save brief and continue <i data-lucide="arrow-right" aria-hidden="true"></i></button>
     </form>
     <aside class="form-sidebar">

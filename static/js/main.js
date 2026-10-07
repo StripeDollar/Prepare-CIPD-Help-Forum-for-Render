@@ -16,9 +16,15 @@
     return icon;
   };
 
+  const updateThemeColor = (theme) => {
+    const themeColor = document.querySelector('meta[name="theme-color"]');
+    if (themeColor) themeColor.setAttribute("content", theme === "dark" ? "#101a33" : "#172d59");
+  };
+
   const setTheme = (theme) => {
     root.dataset.theme = theme;
     localStorage.setItem("cipd-help-theme", theme);
+    updateThemeColor(theme);
     bySelector("[data-theme-toggle]").forEach((button) => {
       const isDark = theme === "dark";
       button.setAttribute("aria-label", isDark ? "Use light mode" : "Use dark mode");
@@ -37,6 +43,7 @@
   } else if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
     root.dataset.theme = "dark";
   }
+  updateThemeColor(root.dataset.theme || "light");
 
   bySelector("[data-theme-toggle]").forEach((button) => {
     button.addEventListener("click", () => setTheme(root.dataset.theme === "dark" ? "light" : "dark"));
@@ -112,6 +119,97 @@
 
   bySelector(".flash-dismiss").forEach((button) => {
     button.addEventListener("click", () => button.closest(".flash-message")?.remove());
+  });
+
+  const formErrorMessage = (control) => {
+    if (control.validity.valueMissing) {
+      return control.type === "checkbox" ? "Please confirm this selection before continuing." : "This field is required.";
+    }
+    if (control.type === "email" && control.validity.typeMismatch) {
+      return "Enter an approved email address, such as a Gmail, Yahoo, Microsoft, Apple, business .com, or educational address.";
+    }
+    if ((control.type === "tel" || control.name === "phone_number") && control.validity.patternMismatch) {
+      return "Use international format with a + country code and no spaces, for example +447700900000.";
+    }
+    if (control.dataset.passwordConfirm && control.validationMessage === "Passwords do not match.") {
+      return "The passwords do not match. Enter the same password in both fields.";
+    }
+    if (control.validity.tooShort) {
+      return "Use at least 12 characters with upper- and lower-case letters, a number and a symbol.";
+    }
+    return control.validationMessage || "Please correct this field before continuing.";
+  };
+
+  const clientErrorHost = (field) => {
+    let host = field.querySelector(".field-error-list--client");
+    if (!host) {
+      host = document.createElement("p");
+      host.className = "field-error-list field-error-list--client";
+      host.setAttribute("role", "alert");
+      host.setAttribute("aria-live", "assertive");
+      field.append(host);
+    }
+    return host;
+  };
+
+  const showClientFieldError = (control, message) => {
+    const field = control.closest(".field");
+    if (!field || !message) return;
+    field.classList.add("is-client-invalid");
+    control.setAttribute("aria-invalid", "true");
+    clientErrorHost(field).textContent = message;
+  };
+
+  const clearClientFieldError = (control) => {
+    const field = control.closest(".field");
+    if (!field) return;
+    field.classList.remove("is-client-invalid");
+    field.querySelector(".field-error-list--client")?.remove();
+    if (control.dataset.serverInvalid !== "true") control.removeAttribute("aria-invalid");
+  };
+
+  const syncPasswordConfirmation = (confirmation) => {
+    const original = document.getElementById(confirmation.dataset.passwordConfirm || "");
+    if (!original) return;
+    const mismatched = Boolean(confirmation.value) && confirmation.value !== original.value;
+    confirmation.setCustomValidity(mismatched ? "Passwords do not match." : "");
+    if (mismatched && confirmation.dataset.clientErrorVisible === "true") {
+      showClientFieldError(confirmation, formErrorMessage(confirmation));
+    } else if (!mismatched && confirmation.validity.valid) {
+      clearClientFieldError(confirmation);
+    }
+  };
+
+  bySelector("form").forEach((form) => {
+    bySelector(".notice", form).forEach((notice) => {
+      if (!notice.querySelector(".errorlist")) return;
+      notice.classList.add("form-alert", "form-alert--error");
+      notice.setAttribute("role", "alert");
+    });
+
+    bySelector("input, select, textarea", form).forEach((control) => {
+      if (control.getAttribute("aria-invalid") === "true") control.dataset.serverInvalid = "true";
+
+      control.addEventListener("invalid", () => {
+        control.dataset.clientErrorVisible = "true";
+        showClientFieldError(control, formErrorMessage(control));
+      });
+
+      const clearWhenValid = () => {
+        if (control.dataset.passwordConfirm) syncPasswordConfirmation(control);
+        if (control.validity.valid) {
+          control.dataset.clientErrorVisible = "false";
+          clearClientFieldError(control);
+        }
+      };
+      control.addEventListener("input", clearWhenValid);
+      control.addEventListener("change", clearWhenValid);
+    });
+
+    bySelector("[data-password-confirm]", form).forEach((confirmation) => {
+      const original = document.getElementById(confirmation.dataset.passwordConfirm || "");
+      original?.addEventListener("input", () => syncPasswordConfirmation(confirmation));
+    });
   });
 
   bySelector("[data-accordion]").forEach((accordion) => {

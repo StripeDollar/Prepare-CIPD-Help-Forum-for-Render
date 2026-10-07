@@ -179,6 +179,21 @@ class AccountHardeningTests(TestCase):
         self.assertContains(response, "We could not send a verification link")
         self.assertFalse(User.objects.filter(email=email).exists())
 
+    def test_invalid_email_verification_link_renders_an_accessible_error(self):
+        response = self.client.get(
+            reverse(
+                "accounts:verify_email",
+                kwargs={"uidb64": "invalid", "token": "not-a-valid-token"},
+            )
+        )
+
+        self.assertEqual(response.status_code, 400)
+        content = response.content.decode()
+        self.assertIn("This verification link is invalid or has expired.", content)
+        self.assertIn('class="form-alert form-alert--error"', content)
+        self.assertIn('role="alert"', content)
+        self.assertIn(reverse("accounts:login"), content)
+
 
 @override_settings(SECURE_SSL_REDIRECT=False)
 class AccountManagementTests(TestCase):
@@ -240,8 +255,6 @@ class AccountManagementTests(TestCase):
 
     def test_admin_can_edit_client_profile_and_status(self):
         self.client.force_login(self.admin)
-        original_email = self.client_user.email
-        original_phone_number = self.client_user.phone_number
 
         response = self.client.post(
             reverse("accounts:user_edit", args=[self.client_user.pk]),
@@ -269,9 +282,43 @@ class AccountManagementTests(TestCase):
         self.assertEqual(self.client_user.country, "KE")
         self.assertEqual(self.client_user.status, "suspended")
         self.assertFalse(self.client_user.is_active)
-        self.assertEqual(self.client_user.email, original_email)
-        self.assertEqual(self.client_user.phone_number, original_phone_number)
+        self.assertEqual(self.client_user.email, "replacement@example.com")
+        self.assertEqual(self.client_user.phone_number, "+447700911111")
+        self.assertFalse(self.client_user.is_email_verified)
         self.assertEqual(self.client_user.profile.city, "Nairobi")
+
+    @patch("accounts.views.send_mail", side_effect=OSError("mail provider unavailable"))
+    def test_admin_email_edit_keeps_existing_email_when_verification_delivery_fails(self, mocked_send_mail):
+        self.client.force_login(self.admin)
+        original_email = self.client_user.email
+
+        response = self.client.post(
+            reverse("accounts:user_edit", args=[self.client_user.pk]),
+            {
+                "first_name": "Recovered",
+                "last_name": "Client",
+                "email": "replacement@example.com",
+                "phone_number": "+447700911111",
+                "country": "KE",
+                "status": "active",
+                "is_email_verified": "on",
+                "address_line_1": "21 Example Street",
+                "address_line_2": "",
+                "city": "Nairobi",
+                "postal_code": "00100",
+                "bio": "Updated account profile.",
+                "notification_email": "on",
+                "notification_messages": "on",
+            },
+        )
+
+        self.assertRedirects(response, reverse("accounts:user_detail", args=[self.client_user.pk]), fetch_redirect_response=False)
+        self.client_user.refresh_from_db()
+        self.assertEqual(self.client_user.email, original_email)
+        self.assertTrue(self.client_user.is_email_verified)
+        self.assertEqual(self.client_user.first_name, "Recovered")
+        self.assertEqual(self.client_user.phone_number, "+447700911111")
+        mocked_send_mail.assert_called_once()
 
     def test_password_change_requires_current_password_and_preserves_session(self):
         self.client.force_login(self.client_user)
@@ -356,6 +403,63 @@ class AccountManagementTests(TestCase):
 
         self.assertContains(detail_response, self.client_user.email)
         self.assertContains(activity_response, "Activity and notifications")
+
+
+@override_settings(
+    SECURE_SSL_REDIRECT=False,
+    USER_PRESENCE_TIMEOUT_SECONDS=300,
+    USER_PRESENCE_UPDATE_INTERVAL_SECONDS=60,
+)
+class PresenceTrackingTests(TestCase):
+    password = "Strong!Pass123"
+
+    def setUp(self):
+        self.admin = User.objects.create_user(
+            email="presence.admin@gmail.com",
+            password=self.password,
+            first_name="Presence",
+            last_name="Admin",
+            phone_number="+447700900155",
+            country=Country.UNITED_KINGDOM,
+            role=UserRole.ADMIN,
+            is_staff=True,
+            is_superuser=True,
+            is_email_verified=True,
+        )
+        self.client_user = User.objects.create_user(
+            email="presence.client@gmail.com",
+            password=self.password,
+            first_name="Presence",
+            last_name="Client",
+            phone_number="+447700900156",
+            country=Country.UNITED_KINGDOM,
+            role=UserRole.CLIENT,
+            is_email_verified=True,
+        )
+
+    def test_authenticated_request_records_presence_visible_to_administrator(self):
+        self.client.force_login(self.client_user)
+        self.client.get(reverse("accounts:profile"))
+        self.client_user.refresh_from_db()
+
+        self.assertIsNotNone(self.client_user.last_seen_at)
+        self.assertTrue(self.client_user.is_online)
+
+        self.client.force_login(self.admin)
+        response = self.client.get(reverse("accounts:user_detail", args=[self.client_user.pk]))
+
+        self.assertContains(response, "Online now")
+        self.assertContains(response, "Last active")
+
+    def test_stale_or_inactive_account_is_offline(self):
+        self.client_user.last_seen_at = timezone.now() - timedelta(seconds=301)
+        self.client_user.save(update_fields=["last_seen_at"])
+        self.assertFalse(self.client_user.is_online)
+
+        self.client_user.last_seen_at = timezone.now()
+        self.client_user.is_active = False
+        self.client_user.save(update_fields=["last_seen_at", "is_active"])
+        self.assertFalse(self.client_user.is_online)
 
 
 @override_settings(SECURE_SSL_REDIRECT=False, PHONE_CHANGE_CODE_TTL_MINUTES=15)

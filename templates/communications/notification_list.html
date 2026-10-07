@@ -1,0 +1,39 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Notifications{% endblock %}
+{% block dashboard_heading %}Notifications{% endblock %}
+{% block dashboard_subheading %}Review order and account updates that need your attention.{% endblock %}
+
+{% block dashboard_content %}
+  <div class="dashboard-page-heading">
+    <div>
+      <h2>Notification centre</h2>
+      <p>Unread items stay here until you mark them as read.</p>
+    </div>
+    {% if notifications %}
+      <form method="post">
+        {% csrf_token %}
+        <button class="btn btn--secondary" type="submit"><i data-lucide="check-check"></i>Mark all as read</button>
+      </form>
+    {% endif %}
+  </div>
+  <section class="dashboard-panel">
+    <div class="table-wrap">
+      <table class="dashboard-table notification-table">
+        <thead><tr><th>Update</th><th>Order</th><th>Received</th><th>Status</th></tr></thead>
+        <tbody>
+          {% for notification in notifications %}
+            <tr class="{% if not notification.read_at %}notification-row--unread{% endif %}">
+              <td>{% if notification.link %}<a class="dashboard-table__title" href="{{ notification.link }}">{{ notification.title }}</a>{% else %}<span class="dashboard-table__title">{{ notification.title }}</span>{% endif %}<span class="dashboard-table__meta">{{ notification.body }}</span></td>
+              <td>{% if notification.order %}{{ notification.order.order_number }}{% else %}<span class="text-muted">Account update</span>{% endif %}</td>
+              <td>{{ notification.created_at|date:"d M Y, H:i" }}</td>
+              <td>{% if notification.read_at %}<span class="status-badge status-badge--completed">Read</span>{% else %}<span class="status-badge status-badge--pending">Unread</span>{% endif %}</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="4"><div class="empty-state"><div><span class="empty-state__icon"><i data-lucide="bell"></i></span><h3>No notifications</h3><p>Order and account updates will appear here.</p></div></div></td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+{% endblock %}

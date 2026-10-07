@@ -80,7 +80,7 @@ class User(AbstractBaseUser, PermissionsMixin):
     last_name = models.CharField(max_length=150)
     phone_number = models.CharField(
         max_length=20,
-        validators=[RegexValidator(r"^\+[1-9]\d{7,14}$", "Use international E.164 format, e.g. +447700900000.")],
+        validators=[RegexValidator(r"^\+[1-9]\d{7,14}$", "Use international E.164 format with no spaces, for example +447700900000.")],
     )
     country = models.CharField(max_length=2, choices=Country.choices)
     role = models.CharField(max_length=12, choices=UserRole.choices, default=UserRole.CLIENT)
@@ -92,6 +92,9 @@ class User(AbstractBaseUser, PermissionsMixin):
     is_staff = models.BooleanField(default=False)
     is_active = models.BooleanField(default=True)
     date_joined = models.DateTimeField(default=timezone.now)
+    # Updated by middleware at a short, configurable interval instead of on
+    # every request. It is an operational presence signal, not an audit log.
+    last_seen_at = models.DateTimeField(null=True, blank=True, db_index=True, editable=False)
     updated_at = models.DateTimeField(auto_now=True)
 
     objects = UserManager()
@@ -118,6 +121,15 @@ class User(AbstractBaseUser, PermissionsMixin):
     @property
     def is_administrator(self):
         return self.role == UserRole.ADMIN or self.is_superuser
+
+    @property
+    def is_online(self):
+        """Whether this account has used the application within the presence window."""
+
+        if not self.is_active or self.status != AccountStatus.ACTIVE or self.last_seen_at is None:
+            return False
+        timeout_seconds = max(int(getattr(settings, "USER_PRESENCE_TIMEOUT_SECONDS", 300)), 1)
+        return self.last_seen_at >= timezone.now() - timedelta(seconds=timeout_seconds)
 
     def save(self, *args, **kwargs):
         if self.email:
@@ -283,7 +295,7 @@ class PhoneChangeRequest(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="phone_change_requests")
     new_phone_number = models.CharField(
         max_length=20,
-        validators=[RegexValidator(r"^\+[1-9]\d{7,14}$", "Use international E.164 format, e.g. +447700900000.")],
+        validators=[RegexValidator(r"^\+[1-9]\d{7,14}$", "Use international E.164 format with no spaces, for example +447700900000.")],
     )
     code_hash = models.CharField(max_length=128)
     expires_at = models.DateTimeField()

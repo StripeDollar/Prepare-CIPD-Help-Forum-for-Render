@@ -1,0 +1,127 @@
+{% extends "course_landing_base.html" %}
+{% load static %}
+
+{% block course_landing_css %}
+<style>
+  .cipd-course-home { --cipd-ink: #132d4b; --cipd-muted: #4b6072; --cipd-accent: #b34339; --cipd-link: #165b8c; --cipd-canvas: #eaf2fa; --cipd-paper: #ffffff; --cipd-line: #bfd1e0; --cipd-highlight: #f7dfb2; color: var(--cipd-ink); background: var(--cipd-paper); }
+  .cipd-course-home a { color: var(--cipd-link); }
+  .cipd-course-home__hero { padding: 52px 0 66px; background: var(--cipd-canvas); border-bottom: 1px solid var(--cipd-line); }
+  .cipd-course-home__crumbs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 30px; color: var(--cipd-muted); font-size: .82rem; }
+  .cipd-course-home__crumbs a { font-weight: 700; }
+  .cipd-course-home__hero-grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(290px, .95fr); gap: 42px; align-items: center; }
+  .cipd-course-home__eyebrow { display: inline-flex; margin: 0 0 14px; padding: 6px 9px; color: #ffffff; background: var(--cipd-accent); border-radius: 4px; font-size: .74rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+  .cipd-course-home h1, .cipd-course-home h2, .cipd-course-home h3 { color: var(--cipd-ink); }
+  .cipd-course-home__hero h1 { max-width: 670px; margin: 0; font-size: 4rem; line-height: 1.05; }
+  .cipd-course-home__lead { max-width: 630px; margin: 18px 0 0; color: var(--cipd-muted); font-size: 1.05rem; line-height: 1.7; }
+  .cipd-course-home__actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 25px; }
+  .cipd-course-home__actions .button { border-radius: 5px; }
+  .cipd-course-home__actions .button-primary { color: #ffffff; background: var(--cipd-link); border-color: var(--cipd-link); }
+  .cipd-course-home__actions .button-secondary { color: var(--cipd-accent); background: var(--cipd-paper); border-color: var(--cipd-accent); }
+  .cipd-course-home__image { position: relative; overflow: hidden; min-height: 360px; background: #c9dae9; border: 7px solid var(--cipd-paper); border-radius: 6px; box-shadow: 12px 12px 0 var(--cipd-highlight); }
+  .cipd-course-home__image img { width: 100%; height: 360px; object-fit: cover; }
+  .cipd-course-home__image-caption { position: absolute; right: 14px; bottom: 14px; left: 14px; margin: 0; padding: 12px; color: #ffffff; background: rgba(19, 45, 75, .92); border-left: 4px solid var(--cipd-highlight); font-size: .82rem; font-weight: 700; }
+  .cipd-course-home__section { padding: 74px 0; }
+  .cipd-course-home__section--levels { background: #fff8eb; }
+  .cipd-course-home__section-heading { display: grid; grid-template-columns: minmax(0, 1fr) minmax(250px, .55fr); gap: 30px; align-items: end; margin-bottom: 30px; }
+  .cipd-course-home__section-heading p { margin: 0; color: var(--cipd-muted); line-height: 1.65; }
+  .cipd-course-home__section-heading h2 { margin: 0; font-size: 2rem; }
+  .cipd-course-home__levels { display: grid; gap: 14px; }
+  .cipd-course-home__level { display: grid; grid-template-columns: 135px minmax(0, 1fr) auto; gap: 22px; align-items: center; padding: 22px; background: var(--cipd-paper); border: 1px solid var(--cipd-line); border-left: 6px solid var(--cipd-accent); border-radius: 6px; }
+  .cipd-course-home__level h3 { margin: 8px 0 0; font-size: 1.1rem; }
+  .cipd-course-home__level p { margin: 0; color: var(--cipd-muted); line-height: 1.55; }
+  .cipd-course-home__level .cipd-course-home__level-number { display: inline-flex; width: fit-content; margin: 0; padding: 5px 8px; color: var(--cipd-link); background: #dcecf9; border-radius: 4px; font-size: .75rem; font-weight: 800; line-height: 1.2; text-transform: uppercase; }
+  .cipd-course-home__level a { font-size: .88rem; font-weight: 800; white-space: nowrap; }
+  .cipd-course-home__framework { display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; }
+  .cipd-course-home__framework article { padding: 24px; background: var(--cipd-canvas); border-top: 4px solid var(--cipd-link); }
+  .cipd-course-home__framework article:nth-child(2) { border-color: var(--cipd-accent); }
+  .cipd-course-home__framework article:nth-child(3) { border-color: #9a6a0b; }
+  .cipd-course-home__framework h3 { margin: 0 0 9px; font-size: 1.02rem; }
+  .cipd-course-home__framework p { margin: 0; color: var(--cipd-muted); font-size: .9rem; line-height: 1.6; }
+  .cipd-course-home__faq { display: grid; grid-template-columns: minmax(240px, .75fr) minmax(0, 1.25fr); gap: 42px; align-items: start; padding: 58px 0; background: #f5f8fb; }
+  .cipd-course-home__faq-intro { padding: 0 24px; }
+  .cipd-course-home__faq-intro h2 { margin: 0 0 12px; font-size: 1.8rem; }
+  .cipd-course-home__faq-intro p { color: var(--cipd-muted); line-height: 1.6; }
+  .cipd-course-home__faq-list { display: grid; gap: 10px; padding: 0 24px; }
+  .cipd-course-home__faq-list details { padding: 15px 17px; background: var(--cipd-paper); border: 1px solid var(--cipd-line); border-radius: 5px; }
+  .cipd-course-home__faq-list summary { color: var(--cipd-ink); cursor: pointer; font-weight: 800; }
+  .cipd-course-home__faq-list p { margin: 12px 0 0; color: var(--cipd-muted); line-height: 1.6; }
+  .cipd-course-home__closing { padding: 48px 0; color: #ffffff; background: var(--cipd-ink); }
+  .cipd-course-home__closing-inner { display: flex; align-items: center; justify-content: space-between; gap: 28px; }
+  .cipd-course-home__closing h2 { margin: 0; color: #ffffff; font-size: 1.9rem; }
+  .cipd-course-home__closing p { margin: 8px 0 0; color: #d7e8f8; }
+  .cipd-course-home__closing .button { color: var(--cipd-ink); background: var(--cipd-highlight); border-color: var(--cipd-highlight); border-radius: 5px; white-space: nowrap; }
+  [data-theme="dark"] .cipd-course-home { --cipd-ink: #eff7ff; --cipd-muted: #c5d5e4; --cipd-accent: #ff9b8e; --cipd-link: #8ecbff; --cipd-canvas: #1a2d3e; --cipd-paper: #122333; --cipd-line: #49677e; --cipd-highlight: #f6cb70; }
+  [data-theme="dark"] .cipd-course-home__section--levels { background: #342817; }
+  [data-theme="dark"] .cipd-course-home__faq { background: #172b3b; }
+  [data-theme="dark"] .cipd-course-home__level .cipd-course-home__level-number { background: #213f56; }
+  [data-theme="dark"] .cipd-course-home__image { border-color: #213f56; }
+  @media (max-width: 800px) { .cipd-course-home__hero-grid, .cipd-course-home__section-heading, .cipd-course-home__faq { grid-template-columns: 1fr; } .cipd-course-home__image { max-width: 620px; } .cipd-course-home__framework { grid-template-columns: 1fr; } .cipd-course-home__faq-intro, .cipd-course-home__faq-list { padding: 0; } }
+  @media (max-width: 620px) { .cipd-course-home__hero, .cipd-course-home__section { padding: 42px 0; } .cipd-course-home__hero h1 { font-size: 2.25rem; } .cipd-course-home__level { grid-template-columns: 1fr; gap: 12px; } .cipd-course-home__level a { white-space: normal; } .cipd-course-home__closing-inner { align-items: flex-start; flex-direction: column; } .cipd-course-home__closing .button { width: 100%; justify-content: center; } }
+</style>
+{% endblock %}
+
+{% block course_landing_content %}
+<div class="cipd-course-home">
+  <section class="cipd-course-home__hero" aria-labelledby="cipd-course-home-heading">
+    <div class="container">
+      <p class="cipd-course-home__crumbs"><a href="{% url 'home' %}">Home</a><span>/</span><span>CIPD Courses</span></p>
+      <div class="cipd-course-home__hero-grid">
+        <div>
+          <p class="cipd-course-home__eyebrow">CIPD Courses</p>
+          <h1 id="cipd-course-home-heading">CIPD assignment support for the people-practice level you are studying.</h1>
+          <p class="cipd-course-home__lead">Find a dedicated starting point for CIPD Level 3, Level 5 or Level 7. Build your request around the exact unit, assessment brief, word count and deadline.</p>
+          <div class="cipd-course-home__actions">
+            <a class="button button-primary" href="{% url 'place_order' %}">Start a CIPD order <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+            <a class="button button-secondary" href="#cipd-levels">Choose your level <i data-lucide="arrow-down" aria-hidden="true"></i></a>
+          </div>
+        </div>
+        <figure class="cipd-course-home__image">
+          <picture>
+            <source type="image/webp" srcset="{% static 'images/home/cipd-people-practice-720.webp' %} 720w, {% static 'images/home/cipd-people-practice-1200.webp' %} 1200w" sizes="(max-width: 800px) calc(100vw - 32px), 44vw">
+            <img src="{% static 'images/home/cipd-people-practice.jpg' %}" width="1400" height="933" loading="eager" decoding="async" alt="Professionals discussing a people-practice project around a laptop">
+          </picture>
+          <figcaption class="cipd-course-home__image-caption">Start with the course level, unit and assessment outcome that matter to your brief.</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section class="cipd-course-home__section cipd-course-home__section--levels" id="cipd-levels" aria-labelledby="cipd-levels-heading">
+    <div class="container">
+      <div class="cipd-course-home__section-heading">
+        <div><p class="cipd-course-home__eyebrow">Three CIPD pathways</p><h2 id="cipd-levels-heading">Choose the CIPD level that matches your current course.</h2></div>
+        <p>Each level opens a separate course route. Once a catalogue record is available, its card takes you directly to its unit list.</p>
+      </div>
+      <div class="cipd-course-home__levels">
+        {% for level in landing_levels %}
+        <article class="cipd-course-home__level">
+          <div><p class="cipd-course-home__level-number">{{ level.route_label }}</p><h3>{{ level.display_name }}</h3></div>
+          <p>{{ level.summary }}</p>
+          <a href="{{ level.detail_url }}">{% if level.has_catalogue_record %}View level and units{% else %}Explore CIPD courses{% endif %} <i data-lucide="arrow-right" aria-hidden="true"></i></a>
+        </article>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+
+  <section class="cipd-course-home__section" aria-labelledby="cipd-brief-heading">
+    <div class="container">
+      <div class="cipd-course-home__section-heading"><div><p class="cipd-course-home__eyebrow">Build a useful brief</p><h2 id="cipd-brief-heading">Keep the CIPD request focused on the information that matters.</h2></div><p>Your course level helps to set the context. Your unit code, assessment task and deadline make the request specific.</p></div>
+      <div class="cipd-course-home__framework">
+        <article><h3>1. Identify the unit</h3><p>Use the code and title shown in your current CIPD learning materials.</p></article>
+        <article><h3>2. Add the assessment brief</h3><p>Share the task, learning outcomes and marking guidance you are permitted to provide.</p></article>
+        <article><h3>3. Confirm the deadline</h3><p>Include word count, referencing style and a realistic delivery date before requesting a quote.</p></article>
+      </div>
+    </div>
+  </section>
+
+  <section class="cipd-course-home__faq" aria-labelledby="cipd-faq-heading">
+    <div class="cipd-course-home__faq-intro"><p class="cipd-course-home__eyebrow">Questions answered</p><h2 id="cipd-faq-heading">CIPD course FAQs</h2><p>CIPD Help Forum is an independent support service and is not affiliated with or endorsed by CIPD.</p></div>
+    <div class="cipd-course-home__faq-list">
+      {% for faq in page.faq_items %}<details{% if forloop.first %} open{% endif %}><summary>{{ faq.question }}</summary><p>{{ faq.answer }}</p></details>{% endfor %}
+    </div>
+  </section>
+
+  <section class="cipd-course-home__closing"><div class="container cipd-course-home__closing-inner"><div><h2>Ready to discuss your CIPD assignment?</h2><p>Send the level, unit, brief and deadline for a clear next step.</p></div><a class="button" href="{% url 'quote' %}">Request a quote <i data-lucide="arrow-up-right" aria-hidden="true"></i></a></div></section>
+</div>
+{% endblock %}

@@ -29,7 +29,7 @@ from .forms import (
     QuoteRequestForm,
     QuoteRequestManagementForm,
 )
-from .models import Complaint, ContactRequest, Conversation, Message, MessageReadReceipt, QuoteRequest, TypingIndicator
+from .models import AppNotification, Complaint, ContactRequest, Conversation, Message, MessageReadReceipt, QuoteRequest, TypingIndicator
 from .services import notify_message_recipients
 
 
@@ -47,6 +47,18 @@ def conversation_list(request):
     if query:
         conversations = conversations.filter(Q(subject__icontains=query) | Q(messages__body__icontains=query)).distinct()
     return render(request, "communications/conversation_list.html", {"conversations": conversations.prefetch_related("participants")})
+
+
+@role_required(UserRole.ADMIN, UserRole.WRITER, UserRole.CLIENT)
+@require_http_methods(["GET", "POST"])
+def notification_list(request):
+    notifications = request.user.app_notifications.select_related("order")
+    if request.method == "POST":
+        marked_count = notifications.filter(read_at__isnull=True).update(read_at=timezone.now())
+        if marked_count:
+            messages.success(request, "All notifications have been marked as read.")
+        return redirect("communications:notifications")
+    return render(request, "communications/notification_list.html", {"notifications": notifications})
 
 
 @role_required(UserRole.ADMIN, UserRole.WRITER, UserRole.CLIENT)
@@ -111,7 +123,13 @@ def conversation_poll(request, conversation_id):
         after = int(request.GET.get("after", "0"))
     except ValueError:
         after = 0
-    messages_qs = conversation.messages.filter(pk__gt=after).select_related("sender")[:50]
+    polled_messages = list(conversation.messages.filter(pk__gt=after).select_related("sender")[:50])
+    newly_read = [message for message in polled_messages if message.sender_id != request.user.pk]
+    if newly_read:
+        MessageReadReceipt.objects.bulk_create(
+            [MessageReadReceipt(message=message, user=request.user) for message in newly_read],
+            ignore_conflicts=True,
+        )
     data = [
         {
             "id": message.pk,
@@ -120,7 +138,7 @@ def conversation_poll(request, conversation_id):
             "created_at": message.created_at.isoformat(),
             "has_attachment": bool(message.attachment),
         }
-        for message in messages_qs
+        for message in polled_messages
     ]
     active_after = timezone.now() - timedelta(seconds=15)
     typing_users = list(

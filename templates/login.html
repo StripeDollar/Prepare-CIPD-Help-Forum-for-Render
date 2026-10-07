@@ -21,11 +21,21 @@
       <a class="brand" href="{{ home_url|default:'/' }}"><span class="brand-mark" aria-hidden="true">C</span><span class="brand-name">CIPD Help <strong>Forum</strong></span></a>
       <h1>Welcome back</h1>
       <p>Enter your account details to continue.</p>
-      {% if form.non_field_errors %}<div class="notice">{{ form.non_field_errors }}</div>{% endif %}
-      <div class="field"><label for="login-email">Email address</label><input id="login-email" name="email" type="email" value="{{ form.email.value|default:'' }}" autocomplete="email" required></div>
+      {% if form.non_field_errors %}
+        <div class="form-alert form-alert--error" role="alert" tabindex="-1">
+          <i data-lucide="circle-alert" aria-hidden="true"></i>
+          <div>{{ form.non_field_errors }}</div>
+        </div>
+      {% endif %}
+      <div class="field">
+        <label for="login-email">Email address</label>
+        <input id="login-email" name="email" type="email" value="{{ form.email.value|default:'' }}" autocomplete="email"{% if form.email.errors %} aria-invalid="true" aria-describedby="login-email-errors"{% endif %} required>
+        {% if form.email.errors %}<div class="field-error-list" id="login-email-errors" role="alert">{% for error in form.email.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>{% endif %}
+      </div>
       <div class="field">
         <label for="login-password">Password</label>
-        <div class="password-field"><input id="login-password" name="password" type="password" autocomplete="current-password" required><button class="icon-button password-toggle" type="button" aria-label="Show password" data-password-toggle><i data-lucide="eye" aria-hidden="true"></i></button></div>
+        <div class="password-field"><input id="login-password" name="password" type="password" autocomplete="current-password"{% if form.password.errors %} aria-invalid="true" aria-describedby="login-password-errors"{% endif %} required><button class="icon-button password-toggle" type="button" aria-label="Show password" data-password-toggle><i data-lucide="eye" aria-hidden="true"></i></button></div>
+        {% if form.password.errors %}<div class="field-error-list" id="login-password-errors" role="alert">{% for error in form.password.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>{% endif %}
       </div>
       <div class="auth-form-actions">
         <label class="checkbox-field"><input name="remember_me" type="checkbox"><span>Remember me</span></label>

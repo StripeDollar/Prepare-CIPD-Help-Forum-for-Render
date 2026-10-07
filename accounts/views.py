@@ -433,8 +433,12 @@ def verify_email(request, uidb64, token):
             if _is_safe_local_url(request, pending_next):
                 return redirect(pending_next)
         return redirect("dashboard" if request.user.is_authenticated else "accounts:login")
-    messages.error(request, "This verification link is invalid or has expired.")
-    return redirect("accounts:login")
+    return render(
+        request,
+        "accounts/verification_failed.html",
+        {"verification_error": "This verification link is invalid or has expired."},
+        status=400,
+    )
 
 
 @require_POST
@@ -446,8 +450,12 @@ def resend_verification(request):
             _send_verification_email(request, request.user)
         except VerificationEmailDeliveryError:
             logger.exception("Unable to deliver verification resend email")
-            messages.error(request, "We could not send a verification link. Please try again later.")
-            return redirect("accounts:verification_pending")
+            return render(
+                request,
+                "accounts/verification_pending.html",
+                {"verification_error": "We could not send a verification link. Please try again later."},
+                status=503,
+            )
         messages.success(request, "A new verification link has been sent.")
     return redirect("accounts:verification_pending")
 
@@ -1134,16 +1142,38 @@ def user_edit(request, user_id):
     profile, _ = Profile.objects.get_or_create(user=account)
     form = AdminUserProfileForm(request.POST or None, instance=profile, user=account)
     if request.method == "POST" and form.is_valid():
+        previous_email = account.email
+        previous_email_verified = account.is_email_verified
         profile = form.save()
+        verification_delivery_failed = False
+        if form.email_changed:
+            try:
+                _send_verification_email(request, account)
+            except VerificationEmailDeliveryError:
+                logger.exception("Unable to deliver administrator-initiated email verification")
+                verification_delivery_failed = True
+                # Do not strand the account on an unverified or mistyped
+                # replacement address when its verification message fails.
+                account.email = previous_email
+                account.is_email_verified = previous_email_verified
+                account.save(update_fields=["email", "is_email_verified", "updated_at"])
         from audit.services import log_event
 
         log_event(
             request,
             "account.admin_updated",
             account,
-            {"role": account.role},
+            {"role": account.role, "email_changed": form.email_changed and not verification_delivery_failed},
         )
-        messages.success(request, "Account profile and settings have been updated.")
+        if form.email_changed and verification_delivery_failed:
+            messages.warning(
+                request,
+                "Other account details were updated, but the email address was kept unchanged because its verification message was not delivered.",
+            )
+        elif form.email_changed:
+            messages.success(request, "Account details were updated. A verification link was sent to the new email address.")
+        else:
+            messages.success(request, "Account profile and settings have been updated.")
         return redirect("accounts:user_detail", user_id=account.pk)
     return render(
         request,

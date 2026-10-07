@@ -7,11 +7,11 @@ from django.core.exceptions import ValidationError
 from django.utils import timezone
 
 from .models import AccountStatus, Country, Profile, User, UserRole
-from .validators import validate_allowed_account_email
+from .validators import APPROVED_EMAIL_FORMAT_MESSAGE, validate_allowed_account_email
 
 
 class EmailAuthenticationForm(forms.Form):
-    email = forms.EmailField()
+    email = forms.EmailField(error_messages={"invalid": APPROVED_EMAIL_FORMAT_MESSAGE})
     password = forms.CharField(widget=forms.PasswordInput)
 
     def __init__(self, request=None, *args, **kwargs):
@@ -38,8 +38,11 @@ class EmailAuthenticationForm(forms.Form):
 class RegistrationForm(forms.Form):
     first_name = forms.CharField(max_length=150)
     last_name = forms.CharField(max_length=150)
-    email = forms.EmailField()
-    phone_number = forms.CharField(max_length=20, help_text="Use international format, e.g. +447700900000.")
+    email = forms.EmailField(error_messages={"invalid": APPROVED_EMAIL_FORMAT_MESSAGE})
+    phone_number = forms.CharField(
+        max_length=20,
+        help_text="Use international E.164 format with no spaces, for example +447700900000.",
+    )
     country = forms.ChoiceField(choices=Country.choices)
     password1 = forms.CharField(widget=forms.PasswordInput)
     password2 = forms.CharField(widget=forms.PasswordInput)
@@ -56,7 +59,7 @@ class RegistrationForm(forms.Form):
     def clean_phone_number(self):
         value = self.cleaned_data["phone_number"].strip()
         if not value.startswith("+") or not value[1:].isdigit() or not 8 <= len(value) <= 15:
-            raise ValidationError("Use international E.164 format, e.g. +447700900000.")
+            raise ValidationError("Use international E.164 format with no spaces, for example +447700900000.")
         return value
 
     def clean(self):
@@ -225,7 +228,7 @@ class PhoneChangeRequestForm(forms.Form):
         max_length=20,
         label="New phone number",
         widget=forms.TextInput(attrs={"autocomplete": "tel"}),
-        help_text="Use international E.164 format, for example +447700900000.",
+        help_text="Use international E.164 format with no spaces, for example +447700900000.",
     )
     confirm_phone_number = forms.CharField(
         max_length=20,
@@ -246,7 +249,7 @@ class PhoneChangeRequestForm(forms.Form):
     def _clean_e164(value):
         value = value.strip()
         if not value.startswith("+") or not value[1:].isdigit() or not 8 <= len(value) <= 15:
-            raise ValidationError("Use international E.164 format, e.g. +447700900000.")
+            raise ValidationError("Use international E.164 format with no spaces, for example +447700900000.")
         return value
 
     def clean_current_phone_number(self):
@@ -296,10 +299,20 @@ class PhoneChangeConfirmationForm(forms.Form):
 class EmailChangeRequestForm(forms.Form):
     """Require current account knowledge before sending a new-email challenge."""
 
-    current_email = forms.EmailField(label="Current email address", widget=forms.EmailInput(attrs={"autocomplete": "email"}))
-    new_email = forms.EmailField(label="New email address", widget=forms.EmailInput(attrs={"autocomplete": "email"}))
+    current_email = forms.EmailField(
+        label="Current email address",
+        widget=forms.EmailInput(attrs={"autocomplete": "email"}),
+        error_messages={"invalid": APPROVED_EMAIL_FORMAT_MESSAGE},
+    )
+    new_email = forms.EmailField(
+        label="New email address",
+        widget=forms.EmailInput(attrs={"autocomplete": "email"}),
+        error_messages={"invalid": APPROVED_EMAIL_FORMAT_MESSAGE},
+    )
     confirm_new_email = forms.EmailField(
-        label="Confirm new email address", widget=forms.EmailInput(attrs={"autocomplete": "email"})
+        label="Confirm new email address",
+        widget=forms.EmailInput(attrs={"autocomplete": "email"}),
+        error_messages={"invalid": APPROVED_EMAIL_FORMAT_MESSAGE},
     )
     current_password = forms.CharField(
         label="Current password", widget=forms.PasswordInput(attrs={"autocomplete": "current-password"})
@@ -371,8 +384,8 @@ class AdminWriterCreateForm(forms.Form):
 
     first_name = forms.CharField(max_length=150)
     last_name = forms.CharField(max_length=150)
-    email = forms.EmailField()
-    phone_number = forms.CharField(max_length=20, help_text="Use international E.164 format, e.g. +447700900000.")
+    email = forms.EmailField(error_messages={"invalid": APPROVED_EMAIL_FORMAT_MESSAGE})
+    phone_number = forms.CharField(max_length=20, help_text="Use international E.164 format with no spaces, for example +447700900000.")
     country = forms.ChoiceField(choices=Country.choices)
     password1 = forms.CharField(label="Temporary password", widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}))
     password2 = forms.CharField(label="Confirm temporary password", widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}))
@@ -390,7 +403,7 @@ class AdminWriterCreateForm(forms.Form):
     def clean_phone_number(self):
         value = self.cleaned_data["phone_number"].strip()
         if not value.startswith("+") or not value[1:].isdigit() or not 8 <= len(value) <= 15:
-            raise ValidationError("Use international E.164 format, e.g. +447700900000.")
+            raise ValidationError("Use international E.164 format with no spaces, for example +447700900000.")
         return value
 
     def clean(self):
@@ -434,6 +447,17 @@ class AdminUserProfileForm(forms.ModelForm):
 
     first_name = forms.CharField(max_length=150)
     last_name = forms.CharField(max_length=150)
+    email = forms.EmailField(
+        help_text=(
+            "Approved formats include Gmail, Yahoo, Microsoft or Apple addresses, "
+            "a business .com address, or an educational address."
+        ),
+        error_messages={"invalid": APPROVED_EMAIL_FORMAT_MESSAGE},
+    )
+    phone_number = forms.CharField(
+        max_length=20,
+        help_text="Use international E.164 format with no spaces, for example +447700900000.",
+    )
     country = forms.ChoiceField(choices=Country.choices)
     status = forms.ChoiceField(choices=AccountStatus.choices)
     is_email_verified = forms.BooleanField(required=False, label="Email address is verified")
@@ -454,14 +478,28 @@ class AdminUserProfileForm(forms.ModelForm):
 
     def __init__(self, *args, user, **kwargs):
         self.user = user
+        self.email_changed = False
         super().__init__(*args, **kwargs)
-        for name in ("first_name", "last_name", "country", "status", "is_email_verified"):
+        for name in ("first_name", "last_name", "email", "phone_number", "country", "status", "is_email_verified"):
             self.fields[name].initial = getattr(user, name)
         if user.role == UserRole.WRITER:
             self.fields["is_writer_approved"].initial = user.is_writer_approved
         else:
             self.fields.pop("is_writer_approved")
             self.fields.pop("submission_workflow")
+
+    def clean_email(self):
+        email = User.objects.normalize_email(self.cleaned_data["email"])
+        validate_allowed_account_email(email)
+        if User.objects.filter(email__iexact=email).exclude(pk=self.user.pk).exists():
+            raise ValidationError("An account already uses this email address.")
+        return email
+
+    def clean_phone_number(self):
+        value = self.cleaned_data["phone_number"].strip()
+        if not value.startswith("+") or not value[1:].isdigit() or not 8 <= len(value) <= 15:
+            raise ValidationError("Use international E.164 format with no spaces, for example +447700900000.")
+        return value
 
     def clean(self):
         cleaned = super().clean()
@@ -475,10 +513,12 @@ class AdminUserProfileForm(forms.ModelForm):
 
     def save(self, commit=True):
         profile = super().save(commit=False)
-        for field in ("first_name", "last_name", "country", "status"):
+        self.email_changed = self.cleaned_data["email"].lower() != self.user.email.lower()
+        for field in ("first_name", "last_name", "email", "phone_number", "country", "status"):
             setattr(self.user, field, self.cleaned_data[field])
         self.user.is_active = self.user.status == AccountStatus.ACTIVE
-        self.user.is_email_verified = self.cleaned_data["is_email_verified"]
+        # A replacement mailbox must prove ownership before it is trusted.
+        self.user.is_email_verified = False if self.email_changed else self.cleaned_data["is_email_verified"]
         if self.user.role == UserRole.WRITER:
             approved = self.cleaned_data["is_writer_approved"]
             if approved and not self.user.is_writer_approved:

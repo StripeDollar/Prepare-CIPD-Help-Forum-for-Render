@@ -220,6 +220,43 @@ ASSIGNMENT_SUPPORT_PAGES = {
 }
 
 
+# These routes are deliberately separate public landing experiences rather than
+# catalogue-only views.  The level lists remain visible even while an
+# administrator is still building the corresponding catalogue records.
+COURSE_LANDING_PAGES = {
+    "cipd": {
+        "template": "course_landing_cipd.html",
+        "levels": (
+            (3, "Build a clear foundation in people practice and work from the exact unit brief."),
+            (5, "Develop applied people-practice work with evidence, context and a realistic plan."),
+            (7, "Structure advanced people-practice research, analysis and strategic recommendations."),
+        ),
+    },
+    "cmi": {
+        "template": "course_landing_cmi.html",
+        "levels": (
+            (2, "Start with practical management knowledge and a clearly defined assignment task."),
+            (3, "Connect day-to-day management responsibilities to the assessment criteria."),
+            (4, "Develop management practice with a well-organised evidence and action plan."),
+            (5, "Apply leadership and management ideas to the organisational context in your brief."),
+            (6, "Build a focused response around strategy, professional practice and analysis."),
+            (7, "Frame senior-management work with critical evaluation and confident recommendations."),
+            (8, "Plan executive-level work around the precise outcomes and evidence in the brief."),
+        ),
+    },
+    "cips": {
+        "template": "course_landing_cips.html",
+        "levels": (
+            (2, "Begin your procurement and supply learning route with a well-scoped brief."),
+            (3, "Connect your unit requirements to practical procurement and supply decisions."),
+            (4, "Develop a structured response using the exact assessment scope and unit materials."),
+            (5, "Bring strategic procurement thinking, evidence and practical context together."),
+            (6, "Frame advanced procurement and supply work around critical analysis and outcomes."),
+        ),
+    },
+}
+
+
 def _site_context():
     return site_context()
 
@@ -262,18 +299,40 @@ def _course_unit_picker_data(course_levels):
     }
 
 
-def _place_order_context(order_data=None):
+def _place_order_context(order_data=None, *, order_errors=None, order_non_field_errors=None):
     course_levels = CourseLevel.objects.filter(is_active=True).order_by("provider", "level")
+    order_errors = order_errors or {}
+    order_non_field_errors = order_non_field_errors or []
     context = _site_context()
     context.update(
         {
             "course_levels": course_levels,
             "course_unit_picker_data": _course_unit_picker_data(course_levels),
             "order_data": order_data or {},
+            "order_errors": order_errors,
+            "order_non_field_errors": order_non_field_errors,
+            "order_has_errors": bool(order_errors or order_non_field_errors),
             "order_login_url": f"{reverse('login')}?next={reverse('orders:create')}",
         }
     )
     return context
+
+
+def _render_place_order_errors(request, order_data, *, errors=None, non_field_errors=None):
+    """Re-render the public brief with accessible, field-level feedback."""
+
+    errors = errors or {}
+    if errors and not non_field_errors:
+        non_field_errors = ["Please correct the highlighted fields and try again."]
+    return render(
+        request,
+        "place_order.html",
+        _place_order_context(
+            order_data,
+            order_errors=errors,
+            order_non_field_errors=non_field_errors,
+        ),
+    )
 
 
 def _validate_public_order_uploads(uploads):
@@ -332,7 +391,7 @@ def home(request):
 
 
 def course_assignment_support(request, provider):
-    """Render a provider-specific, crawlable assignment-support landing page."""
+    """Render a provider-specific, crawlable course home page."""
 
     provider_key = provider.lower()
     page = ASSIGNMENT_SUPPORT_PAGES.get(provider_key)
@@ -342,24 +401,48 @@ def course_assignment_support(request, provider):
         raise Http404("Unknown course provider")
 
     provider_code = page["provider"]
+    landing = COURSE_LANDING_PAGES[provider_key]
     support_url = reverse(f"{provider_key}_assignment_support")
+    course_directory_url = reverse(
+        "catalog:provider",
+        kwargs={"provider": provider_code.lower()},
+    )
+    active_levels = list(
+        CourseLevel.objects.filter(
+            provider=provider_code,
+            is_active=True,
+        ).order_by("level")
+    )
+    active_levels_by_number = {course_level.level: course_level for course_level in active_levels}
+    landing_levels = []
+    for number, summary in landing["levels"]:
+        course_level = active_levels_by_number.get(number)
+        landing_levels.append(
+            {
+                "number": number,
+                "route_label": f"{provider_code} Level {number}",
+                "display_name": course_level.display_name if course_level else f"{provider_code} Level {number}",
+                "summary": summary,
+                "detail_url": (
+                    reverse("catalog:level_detail", kwargs={"pk": course_level.pk})
+                    if course_level
+                    else course_directory_url
+                ),
+                "has_catalogue_record": course_level is not None,
+            }
+        )
     context = _site_context()
     context.update(
         {
             "page": page,
-            "course_levels": CourseLevel.objects.filter(
-                provider=provider_code,
-                is_active=True,
-            ).order_by("level"),
-            "course_directory_url": reverse(
-                "catalog:provider",
-                kwargs={"provider": provider_code.lower()},
-            ),
+            "course_levels": active_levels,
+            "course_directory_url": course_directory_url,
+            "landing_levels": landing_levels,
             "canonical_url": _public_absolute_url(request, support_url),
             "home_canonical_url": _public_absolute_url(request, reverse("home")),
         }
     )
-    return render(request, "course_assignment_support.html", context)
+    return render(request, landing["template"], context)
 
 
 def healthz(request):
@@ -385,6 +468,7 @@ def place_order(request):
         messages.info(request, "Place orders with a learner account. Your current account cannot create learner orders.")
         return redirect("dashboard")
     if request.method == "POST":
+        selected_provider = request.POST.get("course_type", "").strip().upper()
         selected_level = request.POST.get("course_level", "").strip()
         course_level = None
         if selected_level.isdigit():
@@ -392,9 +476,22 @@ def place_order(request):
                 pk=selected_level,
                 is_active=True,
             ).first()
+        course_errors = {}
+        if selected_provider not in CourseProvider.values:
+            course_errors["course_type"] = ["Choose CIPD, CMI, or CIPS as the course provider."]
         if not course_level:
-            messages.error(request, "Choose an active course level before continuing.")
-            return render(request, "place_order.html", _place_order_context(request.POST))
+            course_errors["course_level"] = ["Choose an active course level before continuing."]
+        elif selected_provider != course_level.provider:
+            course_errors["course_type"] = [
+                "Choose a course provider that matches the selected course level."
+            ]
+        if course_errors:
+            return _render_place_order_errors(
+                request,
+                request.POST,
+                errors=course_errors,
+                non_field_errors=[message for messages_for_field in course_errors.values() for message in messages_for_field],
+            )
 
         selected_unit = request.POST.get("unit", "").strip()
         unit = None
@@ -407,19 +504,39 @@ def place_order(request):
         manual_unit_code = request.POST.get("manual_unit_code", "").strip()[:32].upper()
         manual_unit_name = request.POST.get("manual_unit_name", "").strip()[:255]
         if unit and not _valid_listed_cipd_unit(course_level, unit):
-            messages.error(request, "Choose a suggested unit or enter the unit manually.")
-            return render(request, "place_order.html", _place_order_context(request.POST))
+            message = "Choose a suggested unit or enter the unit manually."
+            return _render_place_order_errors(
+                request,
+                request.POST,
+                errors={"manual_unit_name": [message]},
+                non_field_errors=[message],
+            )
         if unit and (manual_unit_code or manual_unit_name):
-            messages.error(request, "Choose a suggested unit or enter a unit manually, not both.")
-            return render(request, "place_order.html", _place_order_context(request.POST))
+            message = "Choose a suggested unit or enter a unit manually, not both."
+            return _render_place_order_errors(
+                request,
+                request.POST,
+                errors={"manual_unit_name": [message]},
+                non_field_errors=[message],
+            )
         if not unit and not manual_unit_name:
-            messages.error(request, "Select a suggested unit or enter the unit name manually.")
-            return render(request, "place_order.html", _place_order_context(request.POST))
+            message = "Select a suggested unit or enter the unit name manually."
+            return _render_place_order_errors(
+                request,
+                request.POST,
+                errors={"manual_unit_name": [message]},
+                non_field_errors=[message],
+            )
 
         referencing_style = request.POST.get("referencing_style", "").strip()
         if referencing_style not in Order.ReferencingStyle.values:
-            messages.error(request, "Choose Harvard, APA, MLA, or Others as the referencing style.")
-            return render(request, "place_order.html", _place_order_context(request.POST))
+            message = "Choose Harvard, APA, MLA, or Others as the referencing style."
+            return _render_place_order_errors(
+                request,
+                request.POST,
+                errors={"referencing_style": [message]},
+                non_field_errors=[message],
+            )
 
         draft = {
             key: request.POST.get(key, "").strip()[:limit]
@@ -442,20 +559,53 @@ def place_order(request):
                 "referencing_style": referencing_style,
             }
         )
-        if not draft["assignment_title"] or not draft["word_count"]:
-            messages.error(request, "Add an assignment title and word count before continuing.")
-            return render(request, "place_order.html", _place_order_context(request.POST))
+        brief_errors = {}
+        if not draft["assignment_title"]:
+            brief_errors["assignment_title"] = ["Enter an assignment title before continuing."]
+        if not draft["assignment_description"]:
+            brief_errors["assignment_description"] = ["Enter the assignment description before continuing."]
+        if not draft["word_count"]:
+            brief_errors["word_count"] = ["Enter the required word count before continuing."]
+        if not draft["deadline"]:
+            brief_errors["deadline"] = ["Choose the assignment deadline before continuing."]
+        if brief_errors:
+            non_field_errors = []
+            if not draft["assignment_title"] or not draft["word_count"]:
+                non_field_errors.append("Add an assignment title and word count before continuing.")
+            return _render_place_order_errors(
+                request,
+                request.POST,
+                errors=brief_errors,
+                non_field_errors=non_field_errors,
+            )
         if not re.fullmatch(r"[1-9]\d{0,10}", draft["word_count"]):
-            messages.error(request, "Enter a positive whole-word count.")
-            return render(request, "place_order.html", _place_order_context(request.POST))
+            message = "Enter a positive whole-word count."
+            return _render_place_order_errors(
+                request,
+                request.POST,
+                errors={"word_count": [message]},
+                non_field_errors=[message],
+            )
 
         uploads = request.FILES.getlist("attachments")
         try:
             _validate_public_order_uploads(uploads)
         except ValidationError as error:
-            for message in error.messages:
-                messages.error(request, message)
-            return render(request, "place_order.html", _place_order_context(request.POST))
+            return _render_place_order_errors(
+                request,
+                request.POST,
+                errors={"attachments": error.messages},
+                non_field_errors=error.messages,
+            )
+
+        if request.POST.get("terms_accepted") not in {"1", "on", "true", "True"}:
+            message = "Accept the Terms & Conditions and Refund Policy before continuing."
+            return _render_place_order_errors(
+                request,
+                request.POST,
+                errors={"terms_accepted": [message]},
+                non_field_errors=[message],
+            )
 
         previous_upload_batch = request.session.get(PUBLIC_ORDER_UPLOAD_SESSION_KEY)
         with transaction.atomic():

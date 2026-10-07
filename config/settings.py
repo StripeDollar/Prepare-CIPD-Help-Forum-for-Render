@@ -83,6 +83,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "accounts.middleware.ActiveUserTrackingMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "config.seo.PrivateRouteNoIndexMiddleware",
@@ -189,6 +190,8 @@ PHONE_CHANGE_CODE_TTL_MINUTES = int(os.environ.get("PHONE_CHANGE_CODE_TTL_MINUTE
 PHONE_CHANGE_CODE_MAX_ATTEMPTS = int(os.environ.get("PHONE_CHANGE_CODE_MAX_ATTEMPTS", "5"))
 WRITER_TWO_FACTOR_CODE_TTL_MINUTES = int(os.environ.get("WRITER_TWO_FACTOR_CODE_TTL_MINUTES", "10"))
 WRITER_TWO_FACTOR_CODE_MAX_ATTEMPTS = int(os.environ.get("WRITER_TWO_FACTOR_CODE_MAX_ATTEMPTS", "5"))
+USER_PRESENCE_TIMEOUT_SECONDS = int(os.environ.get("USER_PRESENCE_TIMEOUT_SECONDS", "300"))
+USER_PRESENCE_UPDATE_INTERVAL_SECONDS = int(os.environ.get("USER_PRESENCE_UPDATE_INTERVAL_SECONDS", "60"))
 
 STRIPE_SECRET_KEY = os.environ.get("STRIPE_SECRET_KEY", "")
 STRIPE_WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET", "")

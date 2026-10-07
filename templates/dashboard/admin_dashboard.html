@@ -61,10 +61,11 @@
   </div>
   <div class="dashboard-nav__group">
     <span class="dashboard-nav__label">Communications</span>
-    <a class="dashboard-nav__link" href="{{ messages_url|default:'#' }}"><i data-lucide="messages-square"></i>Messages{% if unread_messages_count %}<span class="dashboard-nav__badge">{{ unread_messages_count }}</span>{% endif %}</a>
+    <a class="dashboard-nav__link" href="{{ messages_url|default:'#' }}" aria-label="Messages{% if unread_messages_count %}, {{ unread_messages_count }} unread{% endif %}"><i data-lucide="messages-square"></i>Messages{% if unread_messages_count %}<span class="dashboard-nav__badge" aria-hidden="true">{{ unread_messages_count }}</span>{% endif %}</a>
     <a class="dashboard-nav__link" href="{{ quotes_url|default:'#' }}"><i data-lucide="file-question"></i>Quote requests{% if business_counts.quotes %}<span class="dashboard-nav__badge">{{ business_counts.quotes }}</span>{% endif %}</a>
     <a class="dashboard-nav__link" href="{{ complaints_url|default:'#' }}"><i data-lucide="message-square-warning"></i>Complaints</a>
-    <a class="dashboard-nav__link" href="{{ activity_url|default:'#' }}"><i data-lucide="bell-ring"></i>Notifications</a>
+    <a class="dashboard-nav__link" href="{{ notifications_url|default:'#' }}" aria-label="Notifications{% if unread_notifications_count %}, {{ unread_notifications_count }} unread{% endif %}"><i data-lucide="bell-ring"></i>Notifications{% if unread_notifications_count %}<span class="dashboard-nav__badge dashboard-nav__badge--notification" aria-hidden="true">{{ unread_notifications_count }}</span>{% endif %}</a>
+    <a class="dashboard-nav__link" href="{{ activity_url|default:'#' }}"><i data-lucide="history"></i>Activity log</a>
   </div>
   <div class="dashboard-nav__group">
     <span class="dashboard-nav__label">Account</span>

@@ -1,0 +1,106 @@
+{% extends "course_landing_base.html" %}
+{% load static %}
+
+{% block course_landing_css %}
+<style>
+  .cmi-course-home { --cmi-ink: #422a24; --cmi-muted: #705c50; --cmi-accent: #b04c25; --cmi-link: #0d6572; --cmi-canvas: #fff1df; --cmi-paper: #fffdf9; --cmi-line: #e1bf9c; --cmi-dark: #3c2b27; --cmi-highlight: #f4cc62; color: var(--cmi-ink); background: var(--cmi-paper); }
+  .cmi-course-home a { color: var(--cmi-link); }
+  .cmi-course-home__hero { padding: 44px 0 0; background: var(--cmi-canvas); }
+  .cmi-course-home__crumbs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 25px; color: var(--cmi-muted); font-size: .82rem; }
+  .cmi-course-home__crumbs a { font-weight: 800; }
+  .cmi-course-home__hero-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 34px; align-items: stretch; }
+  .cmi-course-home__route-menu { display: grid; align-content: start; gap: 4px; padding: 20px; color: #ffffff; background: var(--cmi-dark); border-radius: 6px 6px 0 0; }
+  .cmi-course-home__route-menu p { margin: 0 0 9px; color: #f8dca0; font-size: .75rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+  .cmi-course-home__route-menu a { display: flex; align-items: center; justify-content: space-between; padding: 8px 0; color: #ffffff; border-bottom: 1px solid rgba(255, 255, 255, .22); font-size: .84rem; font-weight: 700; }
+  .cmi-course-home__route-menu a:last-child { border-bottom: 0; }
+  .cmi-course-home__route-menu a:hover { color: #f8dca0; }
+  .cmi-course-home__hero-copy { padding: 34px 0 60px; }
+  .cmi-course-home__eyebrow { display: inline-flex; margin: 0 0 15px; color: var(--cmi-accent); font-size: .78rem; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; }
+  .cmi-course-home h1, .cmi-course-home h2, .cmi-course-home h3 { color: var(--cmi-ink); }
+  .cmi-course-home__hero h1 { max-width: 760px; margin: 0; font-size: 4rem; line-height: 1.02; }
+  .cmi-course-home__lead { max-width: 680px; margin: 18px 0 0; color: var(--cmi-muted); font-size: 1.06rem; line-height: 1.72; }
+  .cmi-course-home__actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 25px; }
+  .cmi-course-home__actions .button { border-radius: 5px; }
+  .cmi-course-home__actions .button-primary { color: #ffffff; background: var(--cmi-accent); border-color: var(--cmi-accent); }
+  .cmi-course-home__actions .button-secondary { color: var(--cmi-link); background: transparent; border-color: var(--cmi-link); }
+  .cmi-course-home__purpose { padding: 32px 0; background: var(--cmi-dark); }
+  .cmi-course-home__purpose-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 22px; }
+  .cmi-course-home__purpose-item { display: grid; grid-template-columns: 40px 1fr; gap: 12px; align-items: start; color: #ffffff; }
+  .cmi-course-home__purpose-item i { display: grid; width: 38px; height: 38px; place-items: center; color: var(--cmi-dark); background: var(--cmi-highlight); border-radius: 50%; }
+  .cmi-course-home__purpose-item h2 { margin: 0 0 6px; color: #ffffff; font-family: var(--font-body); font-size: .95rem; }
+  .cmi-course-home__purpose-item p { margin: 0; color: #eadad1; font-size: .84rem; line-height: 1.55; }
+  .cmi-course-home__section { padding: 76px 0; }
+  .cmi-course-home__section--map { background: #f8eee4; }
+  .cmi-course-home__section-heading { display: flex; align-items: end; justify-content: space-between; gap: 30px; margin-bottom: 29px; }
+  .cmi-course-home__section-heading h2 { max-width: 620px; margin: 0; font-size: 2rem; }
+  .cmi-course-home__section-heading p { max-width: 410px; margin: 0; color: var(--cmi-muted); line-height: 1.65; }
+  .cmi-course-home__level-map { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .cmi-course-home__level { display: flex; min-height: 230px; flex-direction: column; padding: 20px; background: var(--cmi-paper); border: 1px solid var(--cmi-line); border-radius: 5px; }
+  .cmi-course-home__level:nth-child(2n) { background: #fff8ec; }
+  .cmi-course-home__level:nth-child(3n) { border-top: 4px solid var(--cmi-link); }
+  .cmi-course-home__level:nth-child(3n + 1) { border-top: 4px solid var(--cmi-accent); }
+  .cmi-course-home__level:nth-child(3n + 2) { border-top: 4px solid #a37917; }
+  .cmi-course-home__level h3 { margin: 0; font-family: var(--font-body); font-size: 1rem; }
+  .cmi-course-home__level p { margin: 12px 0 18px; color: var(--cmi-muted); font-size: .84rem; line-height: 1.55; }
+  .cmi-course-home__level .cmi-course-home__level-code { margin: 0 0 16px; color: var(--cmi-accent); font-size: .78rem; font-weight: 900; letter-spacing: .08em; line-height: 1.2; text-transform: uppercase; }
+  .cmi-course-home__level a { margin-top: auto; font-size: .82rem; font-weight: 800; }
+  .cmi-course-home__brief { display: grid; grid-template-columns: minmax(0, .9fr) minmax(330px, 1.1fr); gap: 32px; align-items: center; }
+  .cmi-course-home__brief-image { overflow: hidden; min-height: 360px; background: #e1d2c6; border-radius: 6px; }
+  .cmi-course-home__brief-image img { width: 100%; height: 360px; object-fit: cover; }
+  .cmi-course-home__brief-content { padding: 10px 0; }
+  .cmi-course-home__brief-content h2 { margin: 0; font-size: 2rem; }
+  .cmi-course-home__brief-content > p { color: var(--cmi-muted); line-height: 1.7; }
+  .cmi-course-home__checklist { display: grid; gap: 11px; padding: 0; margin: 23px 0 0; list-style: none; }
+  .cmi-course-home__checklist li { display: flex; gap: 9px; color: var(--cmi-ink); line-height: 1.5; }
+  .cmi-course-home__checklist i { width: 19px; height: 19px; flex: none; margin-top: 2px; color: var(--cmi-accent); }
+  .cmi-course-home__faq { padding: 60px 0; background: #f6e4cd; }
+  .cmi-course-home__faq-grid { display: grid; grid-template-columns: minmax(240px, .75fr) minmax(0, 1.25fr); gap: 42px; }
+  .cmi-course-home__faq h2 { margin: 0; font-size: 1.9rem; }
+  .cmi-course-home__faq-intro p { color: var(--cmi-muted); line-height: 1.6; }
+  .cmi-course-home__faq-list { display: grid; gap: 10px; }
+  .cmi-course-home__faq-list details { padding: 15px 17px; background: var(--cmi-paper); border: 1px solid var(--cmi-line); border-radius: 5px; }
+  .cmi-course-home__faq-list summary { cursor: pointer; font-weight: 800; }
+  .cmi-course-home__faq-list p { margin: 12px 0 0; color: var(--cmi-muted); line-height: 1.6; }
+  .cmi-course-home__closing { padding: 48px 0; color: #ffffff; background: var(--cmi-link); }
+  .cmi-course-home__closing-inner { display: flex; align-items: center; justify-content: space-between; gap: 30px; }
+  .cmi-course-home__closing h2 { margin: 0; color: #ffffff; font-size: 1.95rem; }
+  .cmi-course-home__closing p { margin: 8px 0 0; color: #d9f0ef; }
+  .cmi-course-home__closing .button { color: var(--cmi-ink); background: var(--cmi-highlight); border-color: var(--cmi-highlight); border-radius: 5px; white-space: nowrap; }
+  [data-theme="dark"] .cmi-course-home { --cmi-ink: #fff2e8; --cmi-muted: #e8cfc0; --cmi-accent: #ff9c71; --cmi-link: #82d3da; --cmi-canvas: #34231e; --cmi-paper: #271d1a; --cmi-line: #765646; --cmi-dark: #1d1615; --cmi-highlight: #f6cf6b; }
+  [data-theme="dark"] .cmi-course-home__section--map { background: #35241e; }
+  [data-theme="dark"] .cmi-course-home__level:nth-child(2n) { background: #30231e; }
+  [data-theme="dark"] .cmi-course-home__faq { background: #3d291e; }
+  @media (max-width: 980px) { .cmi-course-home__level-map { grid-template-columns: repeat(3, 1fr); } }
+  @media (max-width: 800px) { .cmi-course-home__hero-layout, .cmi-course-home__brief, .cmi-course-home__faq-grid { grid-template-columns: 1fr; } .cmi-course-home__route-menu { grid-template-columns: repeat(4, 1fr); } .cmi-course-home__route-menu p { grid-column: 1 / -1; } .cmi-course-home__purpose-grid { grid-template-columns: 1fr; } .cmi-course-home__section-heading { display: grid; } }
+  @media (max-width: 620px) { .cmi-course-home__hero h1 { font-size: 2.25rem; } .cmi-course-home__route-menu { grid-template-columns: repeat(2, 1fr); } .cmi-course-home__level-map { grid-template-columns: 1fr; } .cmi-course-home__section { padding: 44px 0; } .cmi-course-home__closing-inner { align-items: flex-start; flex-direction: column; } .cmi-course-home__closing .button { width: 100%; justify-content: center; } }
+</style>
+{% endblock %}
+
+{% block course_landing_content %}
+<div class="cmi-course-home">
+  <section class="cmi-course-home__hero" aria-labelledby="cmi-course-home-heading">
+    <div class="container">
+      <p class="cmi-course-home__crumbs"><a href="{% url 'home' %}">Home</a><span>/</span><span>CMI Courses</span></p>
+      <div class="cmi-course-home__hero-layout">
+        <nav class="cmi-course-home__route-menu" aria-label="CMI levels"><p>CMI level finder</p>{% for level in landing_levels %}<a href="#cmi-level-{{ level.number }}">Level {{ level.number }} <i data-lucide="arrow-down-right" aria-hidden="true"></i></a>{% endfor %}</nav>
+        <div class="cmi-course-home__hero-copy">
+          <p class="cmi-course-home__eyebrow">CMI Courses</p>
+          <h1 id="cmi-course-home-heading">CMI assignment support, organised by your management and leadership level.</h1>
+          <p class="cmi-course-home__lead">Explore a focused route for CMI Level 2 through Level 8. Start with the management setting, unit and assessment criteria behind your assignment.</p>
+          <div class="cmi-course-home__actions"><a class="button button-primary" href="{% url 'place_order' %}">Start a CMI order <i data-lucide="arrow-up-right" aria-hidden="true"></i></a><a class="button button-secondary" href="#cmi-levels">View all levels <i data-lucide="arrow-down" aria-hidden="true"></i></a></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="cmi-course-home__purpose" aria-label="CMI request essentials"><div class="container cmi-course-home__purpose-grid"><article class="cmi-course-home__purpose-item"><i data-lucide="briefcase-business" aria-hidden="true"></i><div><h2>Management context</h2><p>Explain the organisational setting or practical scenario required by the assessment.</p></div></article><article class="cmi-course-home__purpose-item"><i data-lucide="list-checks" aria-hidden="true"></i><div><h2>Assessment criteria</h2><p>Add the brief, grading guidance and outcomes that shape the work.</p></div></article><article class="cmi-course-home__purpose-item"><i data-lucide="calendar-clock" aria-hidden="true"></i><div><h2>Delivery plan</h2><p>Confirm the word count, deadline and referencing style before requesting a quote.</p></div></article></div></section>
+
+  <section class="cmi-course-home__section cmi-course-home__section--map" id="cmi-levels" aria-labelledby="cmi-levels-heading"><div class="container"><div class="cmi-course-home__section-heading"><div><p class="cmi-course-home__eyebrow">Seven CMI pathways</p><h2 id="cmi-levels-heading">Choose the management course level you are studying.</h2></div><p>Each CMI course level is presented separately so users can follow the route relevant to their current qualification.</p></div><div class="cmi-course-home__level-map">{% for level in landing_levels %}<article class="cmi-course-home__level" id="cmi-level-{{ level.number }}"><p class="cmi-course-home__level-code">{{ level.route_label }}</p><h3>{{ level.display_name }}</h3><p>{{ level.summary }}</p><a href="{{ level.detail_url }}">{% if level.has_catalogue_record %}View level and units{% else %}Explore CMI courses{% endif %} <i data-lucide="arrow-right" aria-hidden="true"></i></a></article>{% endfor %}</div></div></section>
+
+  <section class="cmi-course-home__section" aria-labelledby="cmi-brief-heading"><div class="container cmi-course-home__brief"><figure class="cmi-course-home__brief-image"><picture><source type="image/webp" srcset="{% static 'images/home/cmi-leadership-720.webp' %} 720w, {% static 'images/home/cmi-leadership-1200.webp' %} 1200w" sizes="(max-width: 800px) calc(100vw - 32px), 45vw"><img src="{% static 'images/home/cmi-leadership.jpg' %}" width="1400" height="933" loading="lazy" decoding="async" alt="Management professionals collaborating around a meeting table"></picture></figure><div class="cmi-course-home__brief-content"><p class="cmi-course-home__eyebrow">A practical briefing process</p><h2 id="cmi-brief-heading">Give a management assignment the right context from the first step.</h2><p>CMI briefs are often applied to a real management setting. An organised request makes it easier to understand the assignment task before a quote is prepared.</p><ul class="cmi-course-home__checklist"><li><i data-lucide="check-circle-2" aria-hidden="true"></i><span>Enter the exact CMI level, unit code and title from your learning materials.</span></li><li><i data-lucide="check-circle-2" aria-hidden="true"></i><span>Include the management scenario, assessment task and grading criteria.</span></li><li><i data-lucide="check-circle-2" aria-hidden="true"></i><span>Keep briefs, messages, files and payment records in one secure account.</span></li></ul></div></div></section>
+
+  <section class="cmi-course-home__faq" aria-labelledby="cmi-faq-heading"><div class="container cmi-course-home__faq-grid"><div class="cmi-course-home__faq-intro"><p class="cmi-course-home__eyebrow">Questions answered</p><h2 id="cmi-faq-heading">CMI course FAQs</h2><p>CIPD Help Forum is an independent support service and is not affiliated with or endorsed by CMI.</p></div><div class="cmi-course-home__faq-list">{% for faq in page.faq_items %}<details{% if forloop.first %} open{% endif %}><summary>{{ faq.question }}</summary><p>{{ faq.answer }}</p></details>{% endfor %}</div></div></section>
+
+  <section class="cmi-course-home__closing"><div class="container cmi-course-home__closing-inner"><div><h2>Ready to discuss your CMI assignment?</h2><p>Share your level, unit, criteria and deadline for a clear next step.</p></div><a class="button" href="{% url 'quote' %}">Request a quote <i data-lucide="arrow-up-right" aria-hidden="true"></i></a></div></section>
+</div>
+{% endblock %}

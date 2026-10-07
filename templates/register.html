@@ -32,26 +32,60 @@
         <h1>Create your learner account</h1>
         <p>Use your own email address. You will verify it before account access is activated.</p>
       {% endif %}
-      {% if form.non_field_errors %}<div class="notice">{{ form.non_field_errors }}</div>{% endif %}
+      {% if form.non_field_errors %}
+        <div class="form-alert form-alert--error" role="alert" tabindex="-1">
+          <i data-lucide="circle-alert" aria-hidden="true"></i>
+          <div>{{ form.non_field_errors }}</div>
+        </div>
+      {% endif %}
       <div class="form-grid">
-        <div class="field"><label for="register-first">First name</label><input id="register-first" name="first_name" type="text" autocomplete="given-name" value="{{ form.first_name.value|default_if_none:'' }}" required>{% for error in form.first_name.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>
-        <div class="field"><label for="register-last">Last name</label><input id="register-last" name="last_name" type="text" autocomplete="family-name" value="{{ form.last_name.value|default_if_none:'' }}" required>{% for error in form.last_name.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>
-        <div class="field full"><label for="register-email">Email address</label><input id="register-email" name="email" type="email" autocomplete="email" value="{{ form.email.value|default_if_none:'' }}" required>{% for error in form.email.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>
-        <div class="field full"><label for="register-phone">Phone number</label><input id="register-phone" name="phone_number" type="tel" autocomplete="tel" value="{{ form.phone_number.value|default_if_none:'' }}" placeholder="+447700900000" required><p class="field-help">Use international format, including the + calling code.</p>{% for error in form.phone_number.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>
+        <div class="field">
+          <label for="register-first">First name</label>
+          <input id="register-first" name="first_name" type="text" autocomplete="given-name" value="{{ form.first_name.value|default_if_none:'' }}"{% if form.first_name.errors %} aria-invalid="true" aria-describedby="register-first-errors"{% endif %} required>
+          {% if form.first_name.errors %}<div class="field-error-list" id="register-first-errors" role="alert">{% for error in form.first_name.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>{% endif %}
+        </div>
+        <div class="field">
+          <label for="register-last">Last name</label>
+          <input id="register-last" name="last_name" type="text" autocomplete="family-name" value="{{ form.last_name.value|default_if_none:'' }}"{% if form.last_name.errors %} aria-invalid="true" aria-describedby="register-last-errors"{% endif %} required>
+          {% if form.last_name.errors %}<div class="field-error-list" id="register-last-errors" role="alert">{% for error in form.last_name.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>{% endif %}
+        </div>
+        <div class="field full">
+          <label for="register-email">Email address</label>
+          <input id="register-email" name="email" type="email" autocomplete="email" value="{{ form.email.value|default_if_none:'' }}"{% if form.email.errors %} aria-invalid="true"{% endif %} aria-describedby="register-email-guidance{% if form.email.errors %} register-email-errors{% endif %}" required>
+          <p class="field-help" id="register-email-guidance">Use Gmail, Yahoo, Microsoft, Apple, a business .com, or an educational email address.</p>
+          {% if form.email.errors %}<div class="field-error-list" id="register-email-errors" role="alert">{% for error in form.email.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>{% endif %}
+        </div>
+        <div class="field full">
+          <label for="register-phone">Phone number</label>
+          <input id="register-phone" name="phone_number" type="tel" inputmode="tel" autocomplete="tel" value="{{ form.phone_number.value|default_if_none:'' }}" placeholder="+447700900000" pattern="\+[1-9][0-9]{7,14}"{% if form.phone_number.errors %} aria-invalid="true"{% endif %} aria-describedby="register-phone-guidance{% if form.phone_number.errors %} register-phone-errors{% endif %}" required>
+          <p class="field-help" id="register-phone-guidance">Use international format with a + country code, for example +447700900000. Do not use spaces or punctuation.</p>
+          {% if form.phone_number.errors %}<div class="field-error-list" id="register-phone-errors" role="alert">{% for error in form.phone_number.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>{% endif %}
+        </div>
         <div class="field full">
           <label for="register-country">Country</label>
-          <select id="register-country" name="{{ form.country.html_name }}" required>
+          <select id="register-country" name="{{ form.country.html_name }}"{% if form.country.errors %} aria-invalid="true" aria-describedby="register-country-errors"{% endif %} required>
             <option value="">Choose your country</option>
             {% for value, label in form.fields.country.choices %}
               <option value="{{ value }}"{% if form.country.value == value %} selected{% endif %}>{{ label }}</option>
             {% endfor %}
           </select>
-          {% for error in form.country.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+          {% if form.country.errors %}<div class="field-error-list" id="register-country-errors" role="alert">{% for error in form.country.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>{% endif %}
         </div>
-        <div class="field full"><label for="register-password">Create password</label><div class="password-field"><input id="register-password" name="password1" type="password" autocomplete="new-password" data-password-input required><button class="icon-button password-toggle" type="button" aria-label="Show password" data-password-toggle><i data-lucide="eye" aria-hidden="true"></i></button></div><div class="password-strength" data-password-strength data-strength="0"><span></span><span></span><span></span><span></span></div><p class="password-rule">Use 12+ characters with upper- and lower-case letters, a number and a symbol.</p></div>
-        <div class="field full"><label for="register-confirm-password">Confirm password</label><div class="password-field"><input id="register-confirm-password" name="password2" type="password" autocomplete="new-password" required><button class="icon-button password-toggle" type="button" aria-label="Show password" data-password-toggle><i data-lucide="eye" aria-hidden="true"></i></button></div></div>
+        <div class="field full">
+          <label for="register-password">Create password</label>
+          <div class="password-field"><input id="register-password" name="password1" type="password" autocomplete="new-password" minlength="12" data-password-input data-password-policy="true"{% if form.password1.errors %} aria-invalid="true"{% endif %} aria-describedby="register-password-rule{% if form.password1.errors %} register-password-errors{% endif %}" required><button class="icon-button password-toggle" type="button" aria-label="Show password" data-password-toggle><i data-lucide="eye" aria-hidden="true"></i></button></div>
+          <div class="password-strength" data-password-strength data-strength="0"><span></span><span></span><span></span><span></span></div>
+          <p class="password-rule" id="register-password-rule">Use 12+ characters with upper- and lower-case letters, a number and a symbol.</p>
+          {% if form.password1.errors %}<div class="field-error-list" id="register-password-errors" role="alert">{% for error in form.password1.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>{% endif %}
+        </div>
+        <div class="field full">
+          <label for="register-confirm-password">Confirm password</label>
+          <div class="password-field"><input id="register-confirm-password" name="password2" type="password" autocomplete="new-password" minlength="12" data-password-confirm="register-password"{% if form.password2.errors %} aria-invalid="true" aria-describedby="register-confirm-password-errors"{% endif %} required><button class="icon-button password-toggle" type="button" aria-label="Show password" data-password-toggle><i data-lucide="eye" aria-hidden="true"></i></button></div>
+          {% if form.password2.errors %}<div class="field-error-list" id="register-confirm-password-errors" role="alert">{% for error in form.password2.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>{% endif %}
+        </div>
       </div>
-      <label class="checkbox-field"><input name="terms_accepted" type="checkbox" required><span>I accept the <a class="auth-link" href="{{ terms_url|default:'/terms-and-conditions/' }}">Terms &amp; Conditions</a> and agree to the <a class="auth-link" href="{{ privacy_url|default:'/privacy-policy/' }}">Privacy Policy</a>.</span></label>
+      <label class="checkbox-field"><input name="terms_accepted" type="checkbox"{% if form.terms_accepted.errors %} aria-invalid="true" aria-describedby="register-terms-errors"{% endif %} required><span>I accept the <a class="auth-link" href="{{ terms_url|default:'/terms-and-conditions/' }}">Terms &amp; Conditions</a> and agree to the <a class="auth-link" href="{{ privacy_url|default:'/privacy-policy/' }}">Privacy Policy</a>.</span></label>
+      {% if form.terms_accepted.errors %}<div class="field-error-list" id="register-terms-errors" role="alert">{% for error in form.terms_accepted.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>{% endif %}
       <button class="button button-primary" type="submit">Create account <i data-lucide="arrow-right" aria-hidden="true"></i></button>
       <p class="auth-switch">Already registered? <a class="auth-link" href="{{ login_url|default:'/accounts/login/' }}">Log in</a></p>
       {% if form.role == 'writer' %}

@@ -1,12 +1,26 @@
+from datetime import timedelta
 from unittest.mock import patch
 
 from django.core import mail
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from accounts.models import Country, User, UserRole
+from catalog.models import CourseLevel, CourseUnit
+from orders.models import Order
 
-from .models import Complaint, ContactRequest, Conversation, Message, QuoteRequest
+from .models import (
+    AppNotification,
+    Complaint,
+    ContactRequest,
+    Conversation,
+    Message,
+    MessageReadReceipt,
+    OrderPlacementEmailDelivery,
+    QuoteRequest,
+)
+from .services import notify_order_placed
 
 
 @override_settings(SECURE_SSL_REDIRECT=False)
@@ -280,3 +294,199 @@ class MessageNotificationTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertTrue(Message.objects.filter(conversation=self.conversation).exists())
         mocked_send_mail.assert_called_once()
+
+
+@override_settings(SECURE_SSL_REDIRECT=False, EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+class OrderPlacementNotificationTests(TestCase):
+    def setUp(self):
+        self.admin = self.create_user(
+            "order-admin@example.test",
+            UserRole.ADMIN,
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.client_user = self.create_user("order-client@example.test", UserRole.CLIENT)
+        level = CourseLevel.objects.create(provider="CIPD", level=5)
+        unit = CourseUnit.objects.create(course_level=level, code="5CO01", name="Evidence-based practice")
+        self.order = Order.objects.create(
+            client=self.client_user,
+            course_level=level,
+            unit=unit,
+            assignment_title="Order notification assessment",
+            assignment_description="A detailed assessment brief for order notification testing.",
+            word_count=550,
+            referencing_style="Harvard",
+            deadline=timezone.now() + timedelta(days=5),
+        )
+
+    def create_user(self, email, role, **kwargs):
+        return User.objects.create_user(
+            email=email,
+            password="Strong!Pass123",
+            first_name="Order",
+            last_name=role.title(),
+            phone_number=f"+447700{User.objects.count() + 810000:06d}",
+            country=Country.UNITED_KINGDOM,
+            role=role,
+            is_email_verified=True,
+            **kwargs,
+        )
+
+    def test_order_placement_creates_client_and_admin_notices_and_emails(self):
+        order_url = f"https://example.test{reverse('orders:detail', args=[self.order.order_number])}"
+
+        result = notify_order_placed(self.order, order_url=order_url)
+
+        self.assertEqual(result["client_notification_created"], 1)
+        self.assertEqual(result["admin_notifications_created"], 1)
+        self.assertEqual(AppNotification.objects.filter(order=self.order, read_at__isnull=True).count(), 2)
+        self.assertEqual(len(mail.outbox), 2)
+        client_email = next(item for item in mail.outbox if item.to == [self.client_user.email])
+        admin_email = next(item for item in mail.outbox if item.to == [self.admin.email])
+        self.assertIn(self.order.order_number, client_email.subject)
+        self.assertIn("Payment status: Pending", client_email.body)
+        self.assertIn("Order notification assessment", admin_email.body)
+        self.assertIn("Word count: 550", admin_email.body)
+        self.assertIn(order_url, admin_email.body)
+
+        repeated = notify_order_placed(self.order, order_url=order_url)
+        self.assertEqual(repeated["notifications_created"], 0)
+        self.assertEqual(AppNotification.objects.filter(order=self.order).count(), 2)
+        self.assertEqual(OrderPlacementEmailDelivery.objects.filter(order=self.order, sent_at__isnull=False).count(), 2)
+        self.assertEqual(len(mail.outbox), 2)
+
+    @patch("communications.services.send_mail", return_value=0)
+    def test_unsent_order_emails_are_retried_without_duplicate_dashboard_notices(self, mocked_send_mail):
+        order_url = f"https://example.test{reverse('orders:detail', args=[self.order.order_number])}"
+
+        first_attempt = notify_order_placed(self.order, order_url=order_url)
+
+        self.assertEqual(first_attempt["emails_sent"], 0)
+        self.assertEqual(AppNotification.objects.filter(order=self.order).count(), 2)
+        self.assertEqual(OrderPlacementEmailDelivery.objects.filter(order=self.order, sent_at__isnull=True).count(), 2)
+        self.assertEqual(mocked_send_mail.call_count, 2)
+
+        with patch("communications.services.send_mail", return_value=1) as retry_send_mail:
+            second_attempt = notify_order_placed(self.order, order_url=order_url)
+
+        self.assertEqual(second_attempt["notifications_created"], 0)
+        self.assertEqual(second_attempt["emails_sent"], 2)
+        self.assertEqual(AppNotification.objects.filter(order=self.order).count(), 2)
+        self.assertEqual(OrderPlacementEmailDelivery.objects.filter(order=self.order, sent_at__isnull=False).count(), 2)
+        self.assertEqual(retry_send_mail.call_count, 2)
+
+    def test_notification_centre_marks_a_recipients_unread_items_as_read(self):
+        notify_order_placed(
+            self.order,
+            order_url=f"https://example.test{reverse('orders:detail', args=[self.order.order_number])}",
+        )
+        self.client.force_login(self.client_user)
+
+        response = self.client.get(reverse("communications:notifications"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["unread_notifications_count"], 1)
+        self.assertContains(response, self.order.order_number)
+        response = self.client.post(reverse("communications:notifications"))
+        self.assertRedirects(response, reverse("communications:notifications"), fetch_redirect_response=False)
+        self.assertFalse(AppNotification.objects.filter(recipient=self.client_user, read_at__isnull=True).exists())
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class DashboardUnreadBadgeTests(TestCase):
+    """Keep the message count visible wherever each role enters its workspace."""
+
+    def setUp(self):
+        self.admin = self.create_user(
+            "badge-admin@example.test",
+            UserRole.ADMIN,
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.writer = self.create_user(
+            "badge-writer@example.test",
+            UserRole.WRITER,
+            is_writer_approved=True,
+        )
+        self.client_user = self.create_user("badge-client@example.test", UserRole.CLIENT)
+
+    def create_user(self, email, role, **kwargs):
+        return User.objects.create_user(
+            email=email,
+            password="Strong!Pass123",
+            first_name="Badge",
+            last_name=role.title(),
+            phone_number=f"+447700{User.objects.count() + 850000:06d}",
+            country=Country.UNITED_KINGDOM,
+            role=role,
+            is_email_verified=True,
+            **kwargs,
+        )
+
+    def create_unread_message(self, recipient, sender=None):
+        sender = sender or self.admin
+        conversation = Conversation.objects.create(created_by=sender, subject="Unread dashboard message")
+        conversation.participants.add(sender, recipient)
+        return Message.objects.create(conversation=conversation, sender=sender, body="Please review this update.")
+
+    def assert_unread_message_badge(self, response):
+        self.assertEqual(response.context["unread_messages_count"], 1)
+        self.assertContains(response, 'aria-label="Messages, 1 unread"')
+        self.assertContains(
+            response,
+            '<span class="dashboard-nav__badge" aria-hidden="true">1</span>',
+            html=True,
+        )
+
+    def assert_notification_link(self, response):
+        self.assertContains(response, f'href="{reverse("communications:notifications")}"')
+
+    def test_writer_dashboard_shows_the_unread_message_badge(self):
+        self.create_unread_message(self.writer)
+        self.client.force_login(self.writer)
+
+        response = self.client.get(reverse("dashboard:writer"))
+
+        self.assert_unread_message_badge(response)
+        self.assert_notification_link(response)
+
+    def test_client_dashboard_shows_the_unread_message_badge(self):
+        self.create_unread_message(self.client_user)
+        self.client.force_login(self.client_user)
+
+        response = self.client.get(reverse("dashboard:client"))
+
+        self.assert_unread_message_badge(response)
+        self.assert_notification_link(response)
+
+    def test_admin_dashboard_shows_message_and_notification_navigation(self):
+        self.create_unread_message(self.admin, sender=self.writer)
+        self.client.force_login(self.admin)
+
+        response = self.client.get(reverse("dashboard:admin"))
+
+        self.assert_unread_message_badge(response)
+        self.assertEqual(response.context["unread_notifications_count"], 0)
+        self.assertContains(response, 'aria-label="Notifications"')
+        self.assert_notification_link(response)
+
+    def test_message_list_keeps_the_badge_in_the_shared_dashboard_navigation(self):
+        self.create_unread_message(self.writer)
+        self.client.force_login(self.writer)
+
+        response = self.client.get(reverse("communications:list"))
+
+        self.assert_unread_message_badge(response)
+
+    def test_polling_a_visible_message_marks_it_as_read(self):
+        message = self.create_unread_message(self.writer)
+        self.client.force_login(self.writer)
+
+        response = self.client.get(reverse("communications:poll", args=[message.conversation_id]), {"after": 0})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([item["id"] for item in response.json()["messages"]], [message.pk])
+        self.assertTrue(MessageReadReceipt.objects.filter(message=message, user=self.writer).exists())
+
+        dashboard_response = self.client.get(reverse("dashboard:writer"))
+        self.assertEqual(dashboard_response.context["unread_messages_count"], 0)

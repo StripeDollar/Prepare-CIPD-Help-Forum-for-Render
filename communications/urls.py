@@ -7,6 +7,7 @@ app_name = "communications"
 
 urlpatterns = [
     path("", views.conversation_list, name="list"),
+    path("notifications/", views.notification_list, name="notifications"),
     path("new/", views.conversation_start, name="start"),
     path("quote/", views.quote_request, name="quote_request"),
     path("quote/manage/", views.quote_request_list, name="quote_request_list"),

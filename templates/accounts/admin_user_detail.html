@@ -46,6 +46,8 @@
           <li><span class="detail-list__label">Country</span><span class="detail-list__value">{{ account.get_country_display }}</span></li>
           <li><span class="detail-list__label">Email</span><span class="detail-list__value">{% if account.is_email_verified %}Verified{% else %}Pending verification{% endif %}</span></li>
           <li><span class="detail-list__label">Status</span><span class="detail-list__value"><span class="status-badge status-badge--{{ account.status }}">{{ account.get_status_display }}</span></span></li>
+          <li><span class="detail-list__label">Presence</span><span class="detail-list__value">{% if account.is_online %}<span class="status-badge status-badge--active"><i data-lucide="radio"></i>Online now</span>{% else %}<span class="status-badge status-badge--pending"><i data-lucide="circle-off"></i>Offline</span>{% endif %}</span></li>
+          <li><span class="detail-list__label">Last active</span><span class="detail-list__value">{% if account.last_seen_at %}{{ account.last_seen_at|date:'d M Y, H:i' }} ({{ account.last_seen_at|timesince }} ago){% else %}No activity recorded{% endif %}</span></li>
           {% if account.role == 'writer' %}<li><span class="detail-list__label">Writer approval</span><span class="detail-list__value">{% if account.is_writer_approved %}Approved{% else %}Pending{% endif %}</span></li>{% endif %}
           <li><span class="detail-list__label">Address</span><span class="detail-list__value">{{ account.profile.address_line_1|default:'Not supplied' }}{% if account.profile.city %}, {{ account.profile.city }}{% endif %}</span></li>
         </ul>

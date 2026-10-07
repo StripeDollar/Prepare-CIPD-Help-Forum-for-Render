@@ -11,17 +11,30 @@ class CustomUserAdmin(UserAdmin):
     add_form = AdminUserCreateForm
     form = AdminUserChangeForm
     ordering = ("email",)
-    list_display = ("email", "full_name", "role", "account_code", "status", "is_email_verified", "is_writer_approved")
+    list_display = (
+        "email",
+        "full_name",
+        "role",
+        "account_code",
+        "presence",
+        "status",
+        "is_email_verified",
+        "is_writer_approved",
+    )
     list_filter = ("role", "status", "is_email_verified", "is_writer_approved", "is_staff")
     search_fields = ("email", "first_name", "last_name", "account_code")
     fieldsets = (
         (None, {"fields": ("email", "password")} ),
         ("Personal information", {"fields": ("first_name", "last_name", "phone_number", "country", "account_code")} ),
         ("Access", {"fields": ("role", "status", "is_email_verified", "is_writer_approved", "writer_approved_at", "is_active", "is_staff", "is_superuser", "groups", "user_permissions")} ),
-        ("Dates", {"fields": ("last_login", "date_joined", "updated_at")} ),
+        ("Dates", {"fields": ("last_login", "last_seen_at", "date_joined", "updated_at")} ),
     )
     add_fieldsets = ((None, {"classes": ("wide",), "fields": ("email", "first_name", "last_name", "phone_number", "country", "role", "password1", "password2")} ),)
-    readonly_fields = ("account_code", "date_joined", "updated_at")
+    readonly_fields = ("account_code", "last_seen_at", "date_joined", "updated_at")
+
+    @admin.display(description="Presence", ordering="last_seen_at")
+    def presence(self, obj):
+        return "Online" if obj.is_online else "Offline"
 
     def get_readonly_fields(self, request, obj=None):
         if obj is not None:

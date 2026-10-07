@@ -60,6 +60,7 @@
           <tr>
             <th>Account</th>
             <th>Access</th>
+            <th>Presence</th>
             {% if managed_role == 'writer' %}<th>Approval</th>{% endif %}
             <th>{% if managed_role == 'writer' %}Assigned orders{% else %}Orders{% endif %}</th>
             <th>Joined</th>
@@ -79,6 +80,14 @@
                 <span class="status-badge status-badge--{{ account.status }}">{{ account.get_status_display }}</span>
                 <span class="dashboard-table__meta">{% if account.is_email_verified %}Email verified{% else %}Email verification pending{% endif %}</span>
               </td>
+              <td>
+                {% if account.is_online %}
+                  <span class="status-badge status-badge--active"><i data-lucide="radio"></i>Online now</span>
+                {% else %}
+                  <span class="status-badge status-badge--pending"><i data-lucide="circle-off"></i>Offline</span>
+                {% endif %}
+                <span class="dashboard-table__meta">{% if account.last_seen_at %}Last active {{ account.last_seen_at|timesince }} ago{% else %}No activity recorded{% endif %}</span>
+              </td>
               {% if managed_role == 'writer' %}
                 <td><span class="status-badge status-badge--{% if account.is_writer_approved %}active{% else %}pending{% endif %}">{% if account.is_writer_approved %}Approved{% else %}Pending{% endif %}</span></td>
               {% endif %}
@@ -87,7 +96,7 @@
               <td><div class="dashboard-table__actions"><a class="btn btn--sm" href="{{ detail_url }}">Open</a><a class="btn btn--sm" href="{{ edit_url }}" title="Edit account"><i data-lucide="pencil"></i><span class="visually-hidden">Edit</span></a></div></td>
             </tr>
           {% empty %}
-            <tr><td colspan="6"><div class="empty-state"><div><span class="empty-state__icon"><i data-lucide="users-round"></i></span><h3>No matching {{ managed_role_label|lower }}</h3><p>Change the filters or create a new writer account.</p>{% if managed_role == 'writer' %}<a class="btn btn--primary" href="{{ writer_create_url }}">Add writer</a>{% endif %}</div></div></td></tr>
+            <tr><td colspan="{% if managed_role == 'writer' %}7{% else %}6{% endif %}"><div class="empty-state"><div><span class="empty-state__icon"><i data-lucide="users-round"></i></span><h3>No matching {{ managed_role_label|lower }}</h3><p>Change the filters or create a new writer account.</p>{% if managed_role == 'writer' %}<a class="btn btn--primary" href="{{ writer_create_url }}">Add writer</a>{% endif %}</div></div></td></tr>
           {% endfor %}
         </tbody>
       </table>

@@ -64,6 +64,79 @@ class MessageReadReceipt(models.Model):
         constraints = [models.UniqueConstraint(fields=["message", "user"], name="unique_message_read_receipt")]
 
 
+class AppNotification(models.Model):
+    """A durable, recipient-specific dashboard notification.
+
+    These records are intentionally separate from chat messages. They support
+    operational events such as an order being placed and retain their unread
+    state until the recipient explicitly clears it.
+    """
+
+    class Kind(models.TextChoices):
+        ORDER_PLACED = "order_placed", "Order placed"
+
+    recipient = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="app_notifications",
+    )
+    order = models.ForeignKey(
+        Order,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="app_notifications",
+    )
+    kind = models.CharField(max_length=40, choices=Kind.choices)
+    title = models.CharField(max_length=255)
+    body = models.TextField(max_length=3000)
+    link = models.CharField(max_length=500, blank=True)
+    read_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["recipient", "order", "kind"],
+                name="unique_app_notification_event",
+            )
+        ]
+        indexes = [models.Index(fields=["recipient", "read_at", "created_at"])]
+
+    def __str__(self):
+        return self.title
+
+
+class OrderPlacementEmailDelivery(models.Model):
+    """Retry-safe email delivery record for a placed order notification."""
+
+    class RecipientType(models.TextChoices):
+        CLIENT = "client", "Client"
+        ADMIN = "admin", "Administrator"
+
+    order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="placement_email_deliveries")
+    recipient = models.EmailField()
+    recipient_type = models.CharField(max_length=12, choices=RecipientType.choices)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    last_attempt_at = models.DateTimeField(null=True, blank=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at", "pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["order", "recipient", "recipient_type"],
+                name="unique_order_placement_email_recipient",
+            )
+        ]
+        indexes = [models.Index(fields=["sent_at", "created_at"])]
+
+    def __str__(self):
+        return f"{self.order.order_number} placement email to {self.recipient}"
+
+
 class TypingIndicator(models.Model):
     conversation = models.ForeignKey(Conversation, on_delete=models.CASCADE, related_name="typing_indicators")
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="typing_indicators")

@@ -34,6 +34,12 @@ EDUCATIONAL_DOMAIN_LABELS = frozenset(
     }
 )
 
+APPROVED_EMAIL_FORMAT_MESSAGE = (
+    "Use an approved consumer email such as Gmail (@gmail.com), Yahoo (@yahoo.com), "
+    "Microsoft (@outlook.com, @hotmail.com, or @live.com), Apple (@icloud.com or @me.com), "
+    "a business .com address, or an educational email such as .edu or .ac.xx."
+)
+
 
 def validate_allowed_account_email(value):
     """Allow approved consumer, business, and clearly educational emails.
@@ -63,7 +69,7 @@ def validate_allowed_account_email(value):
         return
 
     raise ValidationError(
-        "Use an approved consumer email, a business .com address, or an educational email address.",
+        APPROVED_EMAIL_FORMAT_MESSAGE,
         code="disallowed_email_domain",
     )
 

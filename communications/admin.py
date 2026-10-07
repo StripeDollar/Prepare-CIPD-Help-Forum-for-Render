@@ -1,6 +1,16 @@
 from django.contrib import admin
 
-from .models import Complaint, ContactRequest, Conversation, Message, MessageReadReceipt, QuoteRequest, TypingIndicator
+from .models import (
+    AppNotification,
+    Complaint,
+    ContactRequest,
+    Conversation,
+    Message,
+    MessageReadReceipt,
+    OrderPlacementEmailDelivery,
+    QuoteRequest,
+    TypingIndicator,
+)
 
 
 class MessageInline(admin.TabularInline):
@@ -42,3 +52,19 @@ class ComplaintAdmin(admin.ModelAdmin):
 
 admin.site.register(MessageReadReceipt)
 admin.site.register(TypingIndicator)
+
+
+@admin.register(AppNotification)
+class AppNotificationAdmin(admin.ModelAdmin):
+    list_display = ("created_at", "recipient", "kind", "order", "title", "read_at")
+    list_filter = ("kind", "read_at")
+    search_fields = ("recipient__email", "order__order_number", "title", "body")
+    readonly_fields = ("created_at",)
+
+
+@admin.register(OrderPlacementEmailDelivery)
+class OrderPlacementEmailDeliveryAdmin(admin.ModelAdmin):
+    list_display = ("order", "recipient", "recipient_type", "attempts", "last_attempt_at", "sent_at")
+    list_filter = ("recipient_type", "sent_at")
+    search_fields = ("order__order_number", "recipient")
+    readonly_fields = ("created_at", "last_attempt_at", "sent_at", "attempts")
