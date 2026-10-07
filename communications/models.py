@@ -74,6 +74,12 @@ class AppNotification(models.Model):
 
     class Kind(models.TextChoices):
         ORDER_PLACED = "order_placed", "Order placed"
+        ORDER_ASSIGNED = "order_assigned", "Order assigned"
+        ORDER_REASSIGNED = "order_reassigned", "Order reassigned"
+        ORDER_CANCELLED = "order_cancelled", "Order cancelled"
+        ORDER_CLIENT_CANCELLED = "order_client_cancelled", "Order cancelled by client"
+        ORDER_DELIVERED = "order_delivered", "Completed work delivered"
+        WRITER_BID = "writer_bid", "Writer bid submitted"
 
     recipient = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -88,6 +94,10 @@ class AppNotification(models.Model):
         related_name="app_notifications",
     )
     kind = models.CharField(max_length=40, choices=Kind.choices)
+    # A lifecycle event can occur more than once for one order, for example
+    # when it is reassigned to a different writer.  Keep a stable per-event
+    # key so retries remain idempotent without collapsing later events.
+    event_key = models.CharField(max_length=96, blank=True, default="")
     title = models.CharField(max_length=255)
     body = models.TextField(max_length=3000)
     link = models.CharField(max_length=500, blank=True)
@@ -98,7 +108,7 @@ class AppNotification(models.Model):
         ordering = ["-created_at", "-pk"]
         constraints = [
             models.UniqueConstraint(
-                fields=["recipient", "order", "kind"],
+                fields=["recipient", "order", "kind", "event_key"],
                 name="unique_app_notification_event",
             )
         ]
@@ -137,6 +147,43 @@ class OrderPlacementEmailDelivery(models.Model):
         return f"{self.order.order_number} placement email to {self.recipient}"
 
 
+class OrderLifecycleEmailDelivery(models.Model):
+    """Retry-safe delivery record for an operational order lifecycle email.
+
+    Lifecycle notices are distinct from placement confirmations because a
+    single order may be assigned, reassigned, cancelled, and delivered over
+    time.  The event key keeps each specific event independently idempotent.
+    """
+
+    order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="lifecycle_email_deliveries")
+    recipient = models.EmailField()
+    kind = models.CharField(max_length=40, choices=AppNotification.Kind.choices)
+    event_key = models.CharField(max_length=96)
+    subject = models.CharField(max_length=255)
+    body = models.TextField()
+    attempts = models.PositiveSmallIntegerField(default=0)
+    last_attempt_at = models.DateTimeField(null=True, blank=True)
+    # A short-lived claim prevents two web workers from sending the same
+    # operational notice at once.  A stale claim is eligible for retry.
+    send_claimed_at = models.DateTimeField(null=True, blank=True)
+    send_claim_token = models.CharField(max_length=64, blank=True, default="")
+    sent_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at", "pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["order", "recipient", "kind", "event_key"],
+                name="unique_order_lifecycle_email_event",
+            )
+        ]
+        indexes = [models.Index(fields=["sent_at", "created_at"])]
+
+    def __str__(self):
+        return f"{self.order.order_number} {self.kind} email to {self.recipient}"
+
+
 class TypingIndicator(models.Model):
     conversation = models.ForeignKey(Conversation, on_delete=models.CASCADE, related_name="typing_indicators")
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="typing_indicators")
@@ -163,6 +210,7 @@ class QuoteRequest(models.Model):
     message = models.TextField(max_length=5000)
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.NEW)
     admin_response = models.TextField(blank=True)
+    read_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     responded_at = models.DateTimeField(null=True, blank=True)
 
@@ -189,6 +237,7 @@ class ContactRequest(models.Model):
     message = models.TextField(max_length=5000)
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.NEW)
     admin_response = models.TextField(blank=True, max_length=5000)
+    read_at = models.DateTimeField(null=True, blank=True)
     responded_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

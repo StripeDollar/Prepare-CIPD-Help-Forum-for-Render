@@ -11,7 +11,7 @@ from django.utils import timezone
 from catalog.models import CourseLevel, CourseUnit
 from orders.models import Order
 
-from .forms import AdminUserCreateForm, AdminWriterCreateForm, ClientRegistrationForm
+from .forms import AdminUserCreateForm, AdminUserProfileForm, AdminWriterCreateForm, ClientRegistrationForm
 from .models import Country, EmailChangeRequest, PhoneChangeRequest, User, UserRole
 from .validators import validate_allowed_account_email
 
@@ -382,6 +382,69 @@ class AccountManagementTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "assigned orders")
         self.assertTrue(User.objects.filter(pk=self.writer.pk).exists())
+
+    def test_writer_delete_is_blocked_when_order_bids_exist(self):
+        from catalog.models import CourseLevel, CourseUnit
+        from orders.models import Order, OrderBid
+
+        level = CourseLevel.objects.create(provider="CIPD", level=5)
+        unit = CourseUnit.objects.create(course_level=level, code="5CO01", name="Evidence-based practice")
+        order = Order.objects.create(
+            client=self.client_user,
+            course_level=level,
+            unit=unit,
+            assignment_title="Bid history must be retained",
+            assignment_description="A detailed assignment brief with an allocation request.",
+            word_count=500,
+            referencing_style="Harvard",
+            deadline=timezone.now() + timedelta(days=4),
+            payment_status=Order.PaymentStatus.PAID,
+            status=Order.Status.AVAILABLE,
+        )
+        OrderBid.objects.create(order=order, writer=self.writer)
+        self.client.force_login(self.admin)
+
+        response = self.client.post(reverse("accounts:writer_delete", args=[self.writer.pk]), {"confirmation": "DELETE"})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "order bids")
+        self.assertTrue(User.objects.filter(pk=self.writer.pk).exists())
+
+    def test_admin_available_order_metric_excludes_unpaid_available_rows(self):
+        level = CourseLevel.objects.create(provider="CIPD", level=3)
+        unit = CourseUnit.objects.create(course_level=level, code="3CO01", name="Business context")
+        paid_order = Order.objects.create(
+            client=self.client_user,
+            course_level=level,
+            unit=unit,
+            assignment_title="Paid marketplace order",
+            assignment_description="A paid order ready for a writer allocation.",
+            word_count=500,
+            referencing_style="Harvard",
+            deadline=timezone.now() + timedelta(days=4),
+            payment_status=Order.PaymentStatus.PAID,
+            status=Order.Status.AVAILABLE,
+        )
+        unpaid_order = Order.objects.create(
+            client=self.client_user,
+            course_level=level,
+            unit=unit,
+            assignment_title="Unpaid row with a stale available status",
+            assignment_description="This row must not be shown as ready for writer allocation.",
+            word_count=500,
+            referencing_style="Harvard",
+            deadline=timezone.now() + timedelta(days=4),
+            payment_status=Order.PaymentStatus.PENDING,
+            status=Order.Status.AVAILABLE,
+        )
+        self.client.force_login(self.admin)
+
+        response = self.client.get(reverse("dashboard:admin"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["admin_metrics"]["available_orders"], 1)
+        self.assertTrue(Order.objects.available_to_writers().filter(pk=paid_order.pk).exists())
+        self.assertFalse(Order.objects.available_to_writers().filter(pk=unpaid_order.pk).exists())
 
     def test_unread_message_context_is_scoped_to_participating_client(self):
         from communications.models import Conversation, Message
@@ -909,6 +972,43 @@ class AllowedEmailDomainTests(TestCase):
         )
         self.assertFalse(admin_add.is_valid())
         self.assertIn("email", admin_add.errors)
+
+    def test_admin_profile_can_keep_a_legacy_unapproved_email_but_cannot_replace_it_with_one(self):
+        user = User.objects.create_user(
+            email="legacy.person@example.net",
+            password="Strong!Pass123",
+            first_name="Legacy",
+            last_name="Person",
+            phone_number="+447700900099",
+            country=Country.UNITED_KINGDOM,
+            role=UserRole.CLIENT,
+            is_email_verified=True,
+        )
+        common_data = {
+            "first_name": "Updated",
+            "last_name": "Person",
+            "phone_number": "+447700900099",
+            "country": Country.UNITED_KINGDOM,
+            "status": "active",
+            "is_email_verified": "on",
+            "notification_email": "on",
+            "notification_messages": "on",
+        }
+
+        unchanged = AdminUserProfileForm(
+            data={**common_data, "email": "LEGACY.PERSON@EXAMPLE.NET"},
+            instance=user.profile,
+            user=user,
+        )
+        self.assertTrue(unchanged.is_valid(), unchanged.errors)
+
+        changed = AdminUserProfileForm(
+            data={**common_data, "email": "replacement@example.net"},
+            instance=user.profile,
+            user=user,
+        )
+        self.assertFalse(changed.is_valid())
+        self.assertIn("email", changed.errors)
 
 
 @override_settings(

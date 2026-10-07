@@ -12,6 +12,7 @@ from django.http import FileResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_http_methods, require_POST
 
 from accounts.models import UserRole
@@ -40,6 +41,45 @@ def _get_conversation(request, conversation_id):
     return conversation
 
 
+def _incoming_messages_for_user(user):
+    """Return only messages that can contribute to this user's unread count."""
+
+    incoming_messages = Message.objects.exclude(sender=user)
+    if not user.is_administrator:
+        incoming_messages = incoming_messages.filter(conversation__participants=user)
+    return incoming_messages.distinct()
+
+
+def _mark_conversation_messages_read(*, conversation, user):
+    """Record a recipient's deliberate read action for a conversation."""
+
+    unread_messages = conversation.messages.exclude(sender=user).exclude(read_receipts__user=user)
+    unread_ids = list(unread_messages.values_list("pk", flat=True))
+    if not unread_ids:
+        return 0
+    MessageReadReceipt.objects.bulk_create(
+        [MessageReadReceipt(message_id=message_id, user=user) for message_id in unread_ids],
+        ignore_conflicts=True,
+    )
+    return len(unread_ids)
+
+
+def _apply_bulk_read_state(request, queryset, item_label):
+    """Change only read state, never the item's workflow status."""
+
+    action = request.POST.get("action")
+    if action == "read":
+        changed_count = queryset.filter(read_at__isnull=True).update(read_at=timezone.now())
+        if changed_count:
+            messages.success(request, f"All {item_label} have been marked as read.")
+    elif action == "unread":
+        changed_count = queryset.filter(read_at__isnull=False).update(read_at=None)
+        if changed_count:
+            messages.success(request, f"All {item_label} have been marked as unread.")
+    else:
+        messages.error(request, "Choose whether to mark the items as read or unread.")
+
+
 @role_required(UserRole.ADMIN, UserRole.WRITER, UserRole.CLIENT)
 def conversation_list(request):
     conversations = Conversation.objects.all() if request.user.is_administrator else request.user.conversations.all()
@@ -50,15 +90,81 @@ def conversation_list(request):
 
 
 @role_required(UserRole.ADMIN, UserRole.WRITER, UserRole.CLIENT)
+@require_POST
+def messages_mark_all(request):
+    """Set the current user's read state for all accessible incoming messages."""
+
+    incoming_messages = _incoming_messages_for_user(request.user)
+    action = request.POST.get("action")
+    if action == "read":
+        unread_ids = list(
+            incoming_messages.exclude(read_receipts__user=request.user)
+            .values_list("pk", flat=True)
+            .distinct()
+        )
+        if unread_ids:
+            MessageReadReceipt.objects.bulk_create(
+                [MessageReadReceipt(message_id=message_id, user=request.user) for message_id in unread_ids],
+                ignore_conflicts=True,
+            )
+            messages.success(request, "All accessible messages have been marked as read.")
+    elif action == "unread":
+        read_receipts = MessageReadReceipt.objects.filter(user=request.user, message__in=incoming_messages)
+        changed_count = read_receipts.count()
+        if changed_count:
+            read_receipts.delete()
+            messages.success(request, "All accessible messages have been marked as unread.")
+    else:
+        messages.error(request, "Choose whether to mark the messages as read or unread.")
+    return redirect("communications:list")
+
+
+@role_required(UserRole.ADMIN, UserRole.WRITER, UserRole.CLIENT)
 @require_http_methods(["GET", "POST"])
 def notification_list(request):
     notifications = request.user.app_notifications.select_related("order")
     if request.method == "POST":
-        marked_count = notifications.filter(read_at__isnull=True).update(read_at=timezone.now())
-        if marked_count:
-            messages.success(request, "All notifications have been marked as read.")
+        _apply_bulk_read_state(request, notifications, "notifications")
         return redirect("communications:notifications")
     return render(request, "communications/notification_list.html", {"notifications": notifications})
+
+
+@role_required(UserRole.ADMIN, UserRole.WRITER, UserRole.CLIENT)
+@require_POST
+def notification_open(request, notification_id):
+    """Open a recipient-owned notification and clear its unread state."""
+
+    notification = get_object_or_404(
+        request.user.app_notifications.select_related("order"),
+        pk=notification_id,
+    )
+    if notification.read_at is None:
+        notification.read_at = timezone.now()
+        notification.save(update_fields=["read_at"])
+
+    if notification.link and url_has_allowed_host_and_scheme(
+        notification.link,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        return redirect(notification.link)
+    return redirect("communications:notifications")
+
+
+@role_required(UserRole.ADMIN, UserRole.WRITER, UserRole.CLIENT)
+@require_POST
+def notification_read_state(request, notification_id):
+    notification = get_object_or_404(request.user.app_notifications, pk=notification_id)
+    action = request.POST.get("action")
+    if action == "read" and notification.read_at is None:
+        notification.read_at = timezone.now()
+        notification.save(update_fields=["read_at"])
+    elif action == "unread" and notification.read_at is not None:
+        notification.read_at = None
+        notification.save(update_fields=["read_at"])
+    elif action not in {"read", "unread"}:
+        messages.error(request, "Choose whether to mark the notification as read or unread.")
+    return redirect("communications:notifications")
 
 
 @role_required(UserRole.ADMIN, UserRole.WRITER, UserRole.CLIENT)
@@ -80,6 +186,16 @@ def conversation_start(request):
 
 
 @role_required(UserRole.ADMIN, UserRole.WRITER, UserRole.CLIENT)
+@require_POST
+def conversation_open(request, conversation_id):
+    """Open a permitted conversation after recording an explicit read action."""
+
+    conversation = _get_conversation(request, conversation_id)
+    _mark_conversation_messages_read(conversation=conversation, user=request.user)
+    return redirect("communications:detail", conversation_id=conversation.pk)
+
+
+@role_required(UserRole.ADMIN, UserRole.WRITER, UserRole.CLIENT)
 @require_http_methods(["GET", "POST"])
 def conversation_detail(request, conversation_id):
     conversation = _get_conversation(request, conversation_id)
@@ -95,16 +211,18 @@ def conversation_detail(request, conversation_id):
             message,
             dashboard_url=request.build_absolute_uri(reverse("dashboard")),
         )
+        _mark_conversation_messages_read(conversation=conversation, user=request.user)
         return redirect("communications:detail", conversation_id=conversation.pk)
-    unread = conversation.messages.exclude(sender=request.user).exclude(read_receipts__user=request.user)
-    MessageReadReceipt.objects.bulk_create(
-        [MessageReadReceipt(message=message, user=request.user) for message in unread],
-        ignore_conflicts=True,
-    )
+    has_unread_messages = conversation.messages.exclude(sender=request.user).exclude(read_receipts__user=request.user).exists()
     return render(
         request,
         "communications/conversation_detail.html",
-        {"conversation": conversation, "messages": conversation.messages.select_related("sender").prefetch_related("read_receipts"), "form": form},
+        {
+            "conversation": conversation,
+            "messages": conversation.messages.select_related("sender").prefetch_related("read_receipts"),
+            "form": form,
+            "has_unread_messages": has_unread_messages,
+        },
     )
 
 
@@ -124,12 +242,6 @@ def conversation_poll(request, conversation_id):
     except ValueError:
         after = 0
     polled_messages = list(conversation.messages.filter(pk__gt=after).select_related("sender")[:50])
-    newly_read = [message for message in polled_messages if message.sender_id != request.user.pk]
-    if newly_read:
-        MessageReadReceipt.objects.bulk_create(
-            [MessageReadReceipt(message=message, user=request.user) for message in newly_read],
-            ignore_conflicts=True,
-        )
     data = [
         {
             "id": message.pk,
@@ -178,8 +290,25 @@ def quote_request(request):
 
 
 @role_required(UserRole.ADMIN)
+@require_http_methods(["GET", "POST"])
 def quote_request_list(request):
-    return render(request, "communications/quote_request_list.html", {"quote_requests": QuoteRequest.objects.all()})
+    quote_requests = QuoteRequest.objects.all()
+    if request.method == "POST":
+        _apply_bulk_read_state(request, quote_requests, "quote requests")
+        return redirect("communications:quote_request_list")
+    return render(request, "communications/quote_request_list.html", {"quote_requests": quote_requests})
+
+
+@role_required(UserRole.ADMIN)
+@require_POST
+def quote_request_open(request, quote_id):
+    """Mark an enquiry as read only after an administrator explicitly opens it."""
+
+    quote = get_object_or_404(QuoteRequest, pk=quote_id)
+    if quote.read_at is None:
+        quote.read_at = timezone.now()
+        quote.save(update_fields=["read_at"])
+    return redirect("communications:quote_request_manage", quote_id=quote.pk)
 
 
 @role_required(UserRole.ADMIN)
@@ -207,8 +336,25 @@ def quote_request_manage(request, quote_id):
 
 
 @role_required(UserRole.ADMIN)
+@require_http_methods(["GET", "POST"])
 def contact_request_list(request):
-    return render(request, "communications/contact_request_list.html", {"contact_requests": ContactRequest.objects.all()})
+    contact_requests = ContactRequest.objects.all()
+    if request.method == "POST":
+        _apply_bulk_read_state(request, contact_requests, "contact enquiries")
+        return redirect("communications:contact_request_list")
+    return render(request, "communications/contact_request_list.html", {"contact_requests": contact_requests})
+
+
+@role_required(UserRole.ADMIN)
+@require_POST
+def contact_request_open(request, contact_id):
+    """Mark a contact enquiry as read only after an administrator opens it."""
+
+    enquiry = get_object_or_404(ContactRequest, pk=contact_id)
+    if enquiry.read_at is None:
+        enquiry.read_at = timezone.now()
+        enquiry.save(update_fields=["read_at"])
+    return redirect("communications:contact_request_manage", contact_id=enquiry.pk)
 
 
 @role_required(UserRole.ADMIN)

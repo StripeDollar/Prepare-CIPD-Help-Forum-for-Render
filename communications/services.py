@@ -6,20 +6,23 @@ recipient must authenticate to view a message in the dashboard.
 
 from __future__ import annotations
 
+from datetime import timedelta
 import logging
+import uuid
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ObjectDoesNotExist
 from django.core.mail import send_mail
+from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.urls import reverse
 from django.utils import timezone
 
 from accounts.models import UserRole
-from orders.models import Order
+from orders.models import Order, OrderBid, format_currency
 
-from .models import AppNotification, Message, OrderPlacementEmailDelivery
+from .models import AppNotification, Message, OrderLifecycleEmailDelivery, OrderPlacementEmailDelivery
 
 
 logger = logging.getLogger(__name__)
@@ -56,13 +59,563 @@ def _wants_order_email(user) -> bool:
 
 
 def _send_order_email(subject: str, body: str, recipient: str) -> bool:
-    """Best-effort transactional delivery that never blocks order creation."""
+    """Best-effort transactional delivery that never blocks an order action."""
 
     try:
         return send_mail(subject, body, settings.DEFAULT_FROM_EMAIL, [recipient], fail_silently=True) == 1
     except Exception:
-        logger.warning("Unable to send order placement notification.", exc_info=True)
+        logger.warning("Unable to send transactional order notification.", exc_info=True)
         return False
+
+
+def _event_key(prefix: str, occurred_at, *, suffix: str = "") -> str:
+    """Return a stable, compact idempotency key for one lifecycle event."""
+
+    stamp = occurred_at.strftime("%Y%m%dT%H%M%S%f%z") if occurred_at else "unknown"
+    return f"{prefix}-{stamp}{('-' + suffix) if suffix else ''}"
+
+
+def _event_snapshot_matches(
+    *,
+    actual_at,
+    actual_event_key: str,
+    expected_at=None,
+    expected_event_key: str | None = None,
+) -> bool:
+    """Check that a deferred callback still represents the current event."""
+
+    if expected_at is not None and actual_at != expected_at:
+        return False
+    return expected_event_key is None or actual_event_key == expected_event_key
+
+
+def _lifecycle_order(order: Order, *, lock=False) -> Order:
+    """Reload an order and optionally retain its row lock for an event send."""
+
+    queryset = Order.objects.select_related(
+        "client",
+        "client__profile",
+        "assigned_writer",
+        "assigned_writer__profile",
+        "course_level",
+        "unit",
+    )
+    if lock:
+        queryset = queryset.select_for_update()
+    return queryset.get(pk=order.pk)
+
+
+def _due_timing(order: Order) -> tuple[str, str]:
+    """Return a human due-time phrase and precise local deadline."""
+
+    now = timezone.now()
+    seconds_remaining = (order.deadline - now).total_seconds()
+    if seconds_remaining <= 0:
+        due_phrase = "is overdue"
+    else:
+        days_remaining = max(1, int((seconds_remaining + 86399) // 86400))
+        unit = "day" if days_remaining == 1 else "days"
+        due_phrase = f"is due in {days_remaining} {unit}"
+    deadline = timezone.localtime(order.deadline).strftime("%d %b %Y, %H:%M %Z")
+    return due_phrase, deadline
+
+
+def _assignment_message_details(order: Order) -> str:
+    """Build the detailed, non-sensitive assignment summary for a writer."""
+
+    due_phrase, deadline = _due_timing(order)
+    writer_payout = (
+        f"{format_currency(order.writer_total, 'GBP')} (writer payout)"
+        if order.writer_total is not None
+        else "To be confirmed by Support Department"
+    )
+    return (
+        "A new message has been sent to you.\n\n"
+        f"You have been assigned order {order.order_number}, which {due_phrase}.\n"
+        "Please complete the work by the deadline.\n\n"
+        "Message details\n"
+        "From: Support Department\n"
+        "Subject: New Order Assignment\n"
+        f"Order ID: {order.order_number}\n"
+        f"Priority: {order.get_priority_display()}\n"
+        f"Deadline: {deadline}\n"
+        f"Word count: {order.word_count}\n"
+        f"Writer payout: {writer_payout}\n\n"
+        f"Message: You have been assigned to do order {order.order_number}."
+    )
+
+
+def lifecycle_email_claim_timeout() -> timedelta:
+    """Return the maximum age of an in-progress lifecycle email claim.
+
+    The default is deliberately longer than a normal email-provider request.
+    It prevents duplicate sends during ordinary concurrent requests while
+    allowing a deployment or worker crash to recover automatically.
+    """
+
+    try:
+        seconds = int(getattr(settings, "ORDER_LIFECYCLE_EMAIL_CLAIM_TTL_SECONDS", 600))
+    except (TypeError, ValueError):
+        seconds = 600
+    return timedelta(seconds=max(1, seconds))
+
+
+def _get_or_create_lifecycle_delivery(
+    *,
+    order: Order,
+    recipient: str,
+    kind: str,
+    event_key: str,
+    subject: str,
+    body: str,
+) -> OrderLifecycleEmailDelivery:
+    """Create one delivery record, tolerating a concurrent first request."""
+
+    lookup = {
+        "order": order,
+        "recipient": recipient,
+        "kind": kind,
+        "event_key": event_key,
+    }
+    try:
+        delivery, _ = OrderLifecycleEmailDelivery.objects.get_or_create(
+            **lookup,
+            defaults={"subject": subject, "body": body},
+        )
+        return delivery
+    except IntegrityError:
+        # Another transaction won the unique-key race.  Its stored copy is
+        # the canonical event email and remains safe to retry.
+        return OrderLifecycleEmailDelivery.objects.get(**lookup)
+
+
+def _claim_lifecycle_delivery(delivery_id: int) -> tuple[OrderLifecycleEmailDelivery, str] | None:
+    """Atomically reserve one unsent lifecycle delivery for this worker."""
+
+    now = timezone.now()
+    expires_before = now - lifecycle_email_claim_timeout()
+    with transaction.atomic():
+        delivery = OrderLifecycleEmailDelivery.objects.select_for_update().get(pk=delivery_id)
+        if delivery.sent_at is not None:
+            return None
+        if delivery.send_claimed_at is not None and delivery.send_claimed_at > expires_before:
+            return None
+
+        claim_token = uuid.uuid4().hex
+        delivery.attempts += 1
+        delivery.last_attempt_at = now
+        delivery.send_claimed_at = now
+        delivery.send_claim_token = claim_token
+        delivery.save(
+            update_fields=[
+                "attempts",
+                "last_attempt_at",
+                "send_claimed_at",
+                "send_claim_token",
+            ]
+        )
+    return delivery, claim_token
+
+
+def _finish_lifecycle_delivery(delivery_id: int, claim_token: str, *, delivered: bool) -> bool:
+    """Record a completed send attempt only when this worker owns the claim."""
+
+    now = timezone.now()
+    with transaction.atomic():
+        delivery = OrderLifecycleEmailDelivery.objects.select_for_update().get(pk=delivery_id)
+        if delivery.sent_at is not None or delivery.send_claim_token != claim_token:
+            return False
+
+        if delivered:
+            delivery.sent_at = now
+        delivery.send_claimed_at = None
+        delivery.send_claim_token = ""
+        delivery.save(update_fields=["sent_at", "send_claimed_at", "send_claim_token"])
+    return delivered
+
+
+def _deliver_lifecycle_email(
+    *,
+    order: Order,
+    recipient: str,
+    kind: str,
+    event_key: str,
+    subject: str,
+    body: str,
+) -> bool:
+    """Deliver one event-specific email without duplicating a prior success.
+
+    Email providers cannot offer a fully transactional handoff to our
+    database.  This durable claim gives normal concurrent requests exactly
+    one sender, and safely exposes an unfinished claim for a later retry if
+    the worker stops before recording its result.
+    """
+
+    delivery = _get_or_create_lifecycle_delivery(
+        order=order,
+        recipient=recipient,
+        kind=kind,
+        event_key=event_key,
+        subject=subject,
+        body=body,
+    )
+    claim = _claim_lifecycle_delivery(delivery.pk)
+    if claim is None:
+        return False
+
+    claimed_delivery, claim_token = claim
+    delivered = _send_order_email(claimed_delivery.subject, claimed_delivery.body, recipient)
+    finalized = _finish_lifecycle_delivery(claimed_delivery.pk, claim_token, delivered=delivered)
+    if not delivered:
+        logger.warning(
+            "Order lifecycle email delivery needs a retry.",
+            extra={"order_id": order.pk, "kind": kind},
+        )
+    return finalized
+
+
+def retry_order_lifecycle_email_delivery(delivery_id: int) -> bool:
+    """Retry one persisted lifecycle email delivery if it is still unsent."""
+
+    delivery = (
+        OrderLifecycleEmailDelivery.objects.select_related("order")
+        .filter(pk=delivery_id, sent_at__isnull=True)
+        .first()
+    )
+    if delivery is None:
+        return False
+    return _deliver_lifecycle_email(
+        order=delivery.order,
+        recipient=delivery.recipient,
+        kind=delivery.kind,
+        event_key=delivery.event_key,
+        subject=delivery.subject,
+        body=delivery.body,
+    )
+
+
+def _notify_order_recipient(
+    *,
+    order: Order,
+    recipient,
+    kind: str,
+    event_key: str,
+    title: str,
+    notification_body: str,
+    email_subject: str,
+    email_body: str,
+    order_url: str,
+    link: str | None = None,
+    email_url: str | None = None,
+) -> dict[str, int]:
+    """Create an in-app notice and, when enabled, its event-safe email."""
+
+    notice, created = AppNotification.objects.get_or_create(
+        recipient=recipient,
+        order=order,
+        kind=kind,
+        event_key=event_key,
+        defaults={
+            "title": title,
+            "body": notification_body,
+            "link": link or reverse("orders:detail", kwargs={"order_number": order.order_number}),
+        },
+    )
+    # A legacy record may pre-date the link or copy improvements.  Never
+    # overwrite a recipient's read state while processing a repeat request.
+    del notice
+    emails_sent = 0
+    if _wants_order_email(recipient):
+        emails_sent = int(
+            _deliver_lifecycle_email(
+                order=order,
+                recipient=recipient.email,
+                kind=kind,
+                event_key=event_key,
+                subject=email_subject,
+                body=f"{email_body}\n\nView this update securely: {email_url or order_url}",
+            )
+        )
+    return {"notifications_created": int(created), "emails_sent": emails_sent}
+
+
+def _combine_delivery_counts(*results: dict[str, int]) -> dict[str, int]:
+    return {
+        "notifications_created": sum(result["notifications_created"] for result in results),
+        "emails_sent": sum(result["emails_sent"] for result in results),
+    }
+
+
+@transaction.atomic
+def notify_order_assigned(
+    order: Order,
+    *,
+    order_url: str,
+    previous_writer_id: int | None = None,
+    notification_url: str | None = None,
+    expected_writer_id: int | None = None,
+    expected_assigned_at=None,
+    expected_event_key: str | None = None,
+    expected_status: str | None = None,
+) -> dict[str, int]:
+    """Notify assignment recipients when the expected event is still current."""
+
+    # Lock the event source while checking its deferred snapshot and creating
+    # recipient records. A competing transition is then ordered either before
+    # this guard (which suppresses it) or after this coherent event.
+    order = _lifecycle_order(order, lock=True)
+    if not order.assigned_writer_id:
+        return {"notifications_created": 0, "emails_sent": 0}
+
+    event_key = _event_key(
+        "assignment",
+        order.assigned_at,
+        suffix=f"writer-{order.assigned_writer_id}",
+    )
+    if (
+        (expected_writer_id is not None and order.assigned_writer_id != expected_writer_id)
+        or (expected_status is not None and order.status != expected_status)
+        or not _event_snapshot_matches(
+            actual_at=order.assigned_at,
+            actual_event_key=event_key,
+            expected_at=expected_assigned_at,
+            expected_event_key=expected_event_key,
+        )
+    ):
+        return {"notifications_created": 0, "emails_sent": 0}
+    is_reassignment = bool(previous_writer_id and previous_writer_id != order.assigned_writer_id)
+    writer_details = _assignment_message_details(order)
+    results = [
+        _notify_order_recipient(
+            order=order,
+            recipient=order.assigned_writer,
+            kind=AppNotification.Kind.ORDER_ASSIGNED,
+            event_key=event_key,
+            title=f"New order assignment: {order.order_number}",
+            notification_body=(
+                f"You have been assigned this {order.get_priority_display().lower()} priority order. "
+                f"{_due_timing(order)[0].capitalize()}."
+            ),
+            email_subject=f"New order assignment: {order.order_number}",
+            email_body=writer_details,
+            order_url=order_url,
+        ),
+    ]
+
+    if is_reassignment:
+        User = get_user_model()
+        previous_writer = User.objects.filter(pk=previous_writer_id).select_related("profile").first()
+        if previous_writer is not None:
+            results.append(
+                _notify_order_recipient(
+                    order=order,
+                    recipient=previous_writer,
+                    kind=AppNotification.Kind.ORDER_REASSIGNED,
+                    event_key=event_key,
+                    title=f"Order {order.order_number} has been reassigned",
+                    notification_body="This order is no longer assigned to you. No further work is required.",
+                    email_subject=f"Order {order.order_number} has been reassigned",
+                    email_body=(
+                        f"Order {order.order_number} has been reassigned to another writer. "
+                        "No further work is required from you."
+                    ),
+                    order_url=order_url,
+                    link=reverse("communications:notifications"),
+                    email_url=notification_url,
+                )
+            )
+
+    client_kind = AppNotification.Kind.ORDER_REASSIGNED if is_reassignment else AppNotification.Kind.ORDER_ASSIGNED
+    client_title = (
+        f"Order {order.order_number} has been reassigned"
+        if is_reassignment
+        else f"A writer has been assigned to order {order.order_number}"
+    )
+    client_message = (
+        "Your order has been reassigned to another writer and work will continue."
+        if is_reassignment
+        else "A writer has been allocated to your order and it is now being worked on."
+    )
+    results.append(
+        _notify_order_recipient(
+            order=order,
+            recipient=order.client,
+            kind=client_kind,
+            event_key=event_key,
+            title=client_title,
+            notification_body=client_message,
+            email_subject=client_title,
+            email_body=(
+                f"{client_message}\n\n{_order_summary(order)}"
+            ),
+            order_url=order_url,
+        )
+    )
+    return _combine_delivery_counts(*results)
+
+
+@transaction.atomic
+def notify_order_cancelled(
+    order: Order,
+    *,
+    order_url: str,
+    cancelled_by_client: bool = False,
+    expected_cancelled_at=None,
+    expected_event_key: str | None = None,
+    expected_status: str | None = None,
+) -> dict[str, int]:
+    """Notify cancellation recipients when the expected event is still current."""
+
+    order = _lifecycle_order(order, lock=True)
+    event_key = _event_key("cancellation", order.cancelled_at)
+    if (
+        (expected_status is not None and order.status != expected_status)
+        or not _event_snapshot_matches(
+            actual_at=order.cancelled_at,
+            actual_event_key=event_key,
+            expected_at=expected_cancelled_at,
+            expected_event_key=expected_event_key,
+        )
+    ):
+        return {"notifications_created": 0, "emails_sent": 0}
+    reason = (order.cancellation_reason or "No reason was recorded.").strip()
+    short_reason = reason[:800]
+    if cancelled_by_client:
+        client_title = f"You cancelled order {order.order_number}"
+        client_body = "Your cancellation has been recorded. Support will review any eligible refund separately."
+        client_kind = AppNotification.Kind.ORDER_CLIENT_CANCELLED
+        client_email_body = f"{client_body}\n\nReason recorded: {reason}\n\n{_order_summary(order)}"
+    else:
+        client_title = f"Order {order.order_number} has been cancelled"
+        client_body = "This order has been cancelled. Review the recorded reason and contact support if you need help."
+        client_kind = AppNotification.Kind.ORDER_CANCELLED
+        client_email_body = f"{client_body}\n\nReason: {reason}\n\n{_order_summary(order)}"
+
+    results = [
+        _notify_order_recipient(
+            order=order,
+            recipient=order.client,
+            kind=client_kind,
+            event_key=event_key,
+            title=client_title,
+            notification_body=f"{client_body} Reason: {short_reason}",
+            email_subject=client_title,
+            email_body=client_email_body,
+            order_url=order_url,
+        )
+    ]
+    if not cancelled_by_client and order.assigned_writer_id:
+        writer_title = f"Order {order.order_number} has been cancelled"
+        results.append(
+            _notify_order_recipient(
+                order=order,
+                recipient=order.assigned_writer,
+                kind=AppNotification.Kind.ORDER_CANCELLED,
+                event_key=event_key,
+                title=writer_title,
+                notification_body="This assigned order has been cancelled. No further work is required.",
+                email_subject=writer_title,
+                email_body=(
+                    f"Order {order.order_number}, which was assigned to you, has been cancelled.\n\n"
+                    f"Reason: {reason}\n\nNo further work is required."
+                ),
+                order_url=order_url,
+            )
+        )
+    return _combine_delivery_counts(*results)
+
+
+@transaction.atomic
+def notify_order_delivered(
+    order: Order,
+    *,
+    order_url: str,
+    submission_id: int | None = None,
+    expected_completed_at=None,
+    expected_event_key: str | None = None,
+    expected_status: str | None = None,
+) -> dict[str, int]:
+    """Tell the client about the expected completed-work delivery event."""
+
+    order = _lifecycle_order(order, lock=True)
+    event_key = _event_key("delivery", order.completed_at, suffix=f"submission-{submission_id or 'none'}")
+    if (
+        (expected_status is not None and order.status != expected_status)
+        or not _event_snapshot_matches(
+            actual_at=order.completed_at,
+            actual_event_key=event_key,
+            expected_at=expected_completed_at,
+            expected_event_key=expected_event_key,
+        )
+    ):
+        return {"notifications_created": 0, "emails_sent": 0}
+    title = f"Completed work is available for order {order.order_number}"
+    body = "Completed work has been submitted and is now available to preview or download from your order."
+    return _notify_order_recipient(
+        order=order,
+        recipient=order.client,
+        kind=AppNotification.Kind.ORDER_DELIVERED,
+        event_key=event_key,
+        title=title,
+        notification_body=body,
+        email_subject=title,
+        email_body=f"{body}\n\n{_order_summary(order)}",
+        order_url=order_url,
+    )
+
+
+def notify_order_bid_submitted(order: Order, bid) -> dict[str, int]:
+    """Create an in-app assignment-queue alert for each active administrator.
+
+    Writer bids are intentionally dashboard-only. They are operational queue
+    items, not a client-visible order update and do not require an email.
+    """
+
+    with transaction.atomic():
+        # Match Order.assign_to's lock order.  If assignment won the race,
+        # this waits for it and then observes the settled order and bid rather
+        # than adding a stale administrative queue item.
+        order = Order.objects.select_for_update().get(pk=order.pk)
+        if (
+            order.status != Order.Status.AVAILABLE
+            or order.payment_status != Order.PaymentStatus.PAID
+            or order.assigned_writer_id
+        ):
+            return {"notifications_created": 0, "emails_sent": 0}
+        bid = (
+            OrderBid.objects.select_for_update()
+            .select_related("writer")
+            .filter(pk=bid.pk, order_id=order.pk, status=OrderBid.Status.PENDING)
+            .first()
+        )
+        if bid is None:
+            # An administrator may settle a bid immediately after a writer
+            # submits it.  Locking and checking its current state avoids
+            # adding a stale assignment-queue alert in that race.
+            return {"notifications_created": 0, "emails_sent": 0}
+        User = get_user_model()
+        administrators = (
+            User.objects.filter(Q(role=UserRole.ADMIN) | Q(is_superuser=True), is_active=True)
+            .distinct()
+        )
+        event_key = f"bid-{bid.pk}"
+        writer_name = bid.writer.full_name or bid.writer.email
+        created_count = 0
+        assignment_link = reverse("orders:assign", kwargs={"order_number": order.order_number})
+        for administrator in administrators:
+            _, created = AppNotification.objects.get_or_create(
+                recipient=administrator,
+                order=order,
+                kind=AppNotification.Kind.WRITER_BID,
+                event_key=event_key,
+                defaults={
+                    "title": f"New writer bid for order {order.order_number}",
+                    "body": f"{writer_name} submitted a bid. Review the writer and assign the order when ready.",
+                    "link": assignment_link,
+                },
+            )
+            created_count += int(created)
+    return {"notifications_created": created_count, "emails_sent": 0}
 
 
 def _deliver_order_email(

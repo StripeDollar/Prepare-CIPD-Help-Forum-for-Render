@@ -1,0 +1,42 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Request assignment{% endblock %}
+{% block dashboard_heading %}Request assignment{% endblock %}
+{% block dashboard_subheading %}Send the administrator a bid for this paid, available order.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'orders:detail' order.order_number as order_url %}
+  <div class="dashboard-page-heading">
+    <div>
+      <a class="btn btn--text" href="{{ order_url|default:'#' }}"><i data-lucide="arrow-left"></i>Back to order</a>
+      <h2 style="margin-top:14px;">Bid for {{ order.order_number }}</h2>
+      <p>{{ order.assignment_title }} | Due {{ order.deadline|date:'d M Y, H:i' }}</p>
+    </div>
+  </div>
+
+  <section class="dashboard-panel" style="max-width:800px;">
+    <div class="dashboard-panel__body">
+      {% if existing_bid and existing_bid.status == 'pending' %}
+        <div class="alert alert--info"><i data-lucide="clock-3"></i><span>Your bid was submitted on {{ existing_bid.submitted_at|date:'d M Y, H:i' }} and is awaiting an administrator decision.</span></div>
+        {% if existing_bid.message %}<div class="form-section"><h3 class="form-section__heading">Your message</h3><p style="margin:0; line-height:1.55;">{{ existing_bid.message|linebreaksbr }}</p></div>{% endif %}
+        <div style="display:flex; justify-content:flex-end; margin-top:20px;"><a class="btn btn--primary" href="{{ order_url|default:'#' }}">Return to order</a></div>
+      {% else %}
+        <p class="text-muted" style="margin-top:0; line-height:1.55;">Your request is visible to administrators. They may assign you after reviewing your bid, or assign another eligible writer directly.</p>
+        <form method="post">
+          {% csrf_token %}
+          {% if form.non_field_errors %}<div class="alert alert--error"><i data-lucide="circle-alert"></i><span>{{ form.non_field_errors }}</span></div>{% endif %}
+          <div class="field">
+            {{ form.message.label_tag }}
+            {{ form.message }}
+            <span class="field__help">{{ form.message.help_text }}</span>
+            {% for error in form.message.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+          </div>
+          <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:20px;">
+            <a class="btn" href="{{ order_url|default:'#' }}">Cancel</a>
+            <button class="btn btn--primary" type="submit"><i data-lucide="send"></i>Submit bid</button>
+          </div>
+        </form>
+      {% endif %}
+    </div>
+  </section>
+{% endblock %}

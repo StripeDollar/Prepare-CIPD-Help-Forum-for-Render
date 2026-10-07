@@ -17,6 +17,21 @@
 
   <section class="dashboard-panel" style="max-width:800px;">
     <div class="dashboard-panel__body">
+      <div class="form-section" style="padding-top:0; margin-top:0; border-top:0;">
+        <h3 class="form-section__heading">Writer bid requests</h3>
+        {% if pending_bids %}
+          <div class="detail-list">
+            {% for bid in pending_bids %}
+              <div>
+                <span class="detail-list__label">{{ bid.writer.full_name|default:bid.writer.email }}</span>
+                <span class="detail-list__value">Requested {{ bid.submitted_at|date:'d M Y, H:i' }}{% if bid.message %}<br><span class="text-muted">{{ bid.message|linebreaksbr }}</span>{% endif %}</span>
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="text-muted" style="margin:0;">No pending bids. You may select any eligible writer below.</p>
+        {% endif %}
+      </div>
       <form method="post">
         {% csrf_token %}
         {% if form.non_field_errors %}<div class="alert alert--error">{{ form.non_field_errors }}</div>{% endif %}

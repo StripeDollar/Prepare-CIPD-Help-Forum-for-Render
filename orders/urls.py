@@ -16,6 +16,7 @@ urlpatterns = [
     path("<str:order_number>/confirm-external-payment/", views.confirm_external_payment, name="confirm_external_payment"),
     path("<str:order_number>/client-edit/", views.client_order_edit, name="client_edit"),
     path("<str:order_number>/assign/", views.assign_order, name="assign"),
+    path("<str:order_number>/bid/", views.submit_order_bid, name="submit_bid"),
     path("<str:order_number>/take/", views.take_order, name="take"),
     path("<str:order_number>/accept/", views.accept_assignment, name="accept_assignment"),
     path("<str:order_number>/decline/", views.decline_order, name="decline"),

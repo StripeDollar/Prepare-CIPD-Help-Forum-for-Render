@@ -387,7 +387,7 @@ class OrderPlacementNotificationTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["unread_notifications_count"], 1)
         self.assertContains(response, self.order.order_number)
-        response = self.client.post(reverse("communications:notifications"))
+        response = self.client.post(reverse("communications:notifications"), {"action": "read"})
         self.assertRedirects(response, reverse("communications:notifications"), fetch_redirect_response=False)
         self.assertFalse(AppNotification.objects.filter(recipient=self.client_user, read_at__isnull=True).exists())
 
@@ -478,7 +478,7 @@ class DashboardUnreadBadgeTests(TestCase):
 
         self.assert_unread_message_badge(response)
 
-    def test_polling_a_visible_message_marks_it_as_read(self):
+    def test_polling_a_visible_message_does_not_mutate_its_read_state(self):
         message = self.create_unread_message(self.writer)
         self.client.force_login(self.writer)
 
@@ -486,7 +486,206 @@ class DashboardUnreadBadgeTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual([item["id"] for item in response.json()["messages"]], [message.pk])
-        self.assertTrue(MessageReadReceipt.objects.filter(message=message, user=self.writer).exists())
+        self.assertFalse(MessageReadReceipt.objects.filter(message=message, user=self.writer).exists())
 
         dashboard_response = self.client.get(reverse("dashboard:writer"))
-        self.assertEqual(dashboard_response.context["unread_messages_count"], 0)
+        self.assertEqual(dashboard_response.context["unread_messages_count"], 1)
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class DashboardReadStateTests(TestCase):
+    """Unread counters must track opened records and explicit bulk actions."""
+
+    def setUp(self):
+        self.admin = self.create_user(
+            "read-state-admin@example.test",
+            UserRole.ADMIN,
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.writer = self.create_user(
+            "read-state-writer@example.test",
+            UserRole.WRITER,
+            is_writer_approved=True,
+        )
+
+    def create_user(self, email, role, **kwargs):
+        return User.objects.create_user(
+            email=email,
+            password="Strong!Pass123",
+            first_name="Read",
+            last_name=role.title(),
+            phone_number=f"+447700{User.objects.count() + 860000:06d}",
+            country=Country.UNITED_KINGDOM,
+            role=role,
+            is_email_verified=True,
+            **kwargs,
+        )
+
+    def create_incoming_message(self, index):
+        conversation = Conversation.objects.create(created_by=self.admin, subject=f"Unread message {index}")
+        conversation.participants.add(self.admin, self.writer)
+        return Message.objects.create(conversation=conversation, sender=self.admin, body=f"Message {index}")
+
+    def create_notification(self, index):
+        return AppNotification.objects.create(
+            recipient=self.writer,
+            kind=AppNotification.Kind.ORDER_PLACED,
+            title=f"Notification {index}",
+            body="A dashboard update is ready.",
+            link=reverse("dashboard:writer"),
+        )
+
+    def test_opening_one_of_three_messages_reduces_badge_to_two(self):
+        first, _, _ = [self.create_incoming_message(index) for index in range(1, 4)]
+        self.client.force_login(self.writer)
+
+        before = self.client.get(reverse("dashboard:writer"))
+        self.assertEqual(before.context["unread_messages_count"], 3)
+
+        detail_response = self.client.get(reverse("communications:detail", args=[first.conversation_id]))
+        self.assertEqual(detail_response.status_code, 200)
+
+        still_unread = self.client.get(reverse("dashboard:writer"))
+        self.assertEqual(still_unread.context["unread_messages_count"], 3)
+
+        response = self.client.post(reverse("communications:conversation_open", args=[first.conversation_id]))
+        self.assertRedirects(
+            response,
+            reverse("communications:detail", args=[first.conversation_id]),
+            fetch_redirect_response=False,
+        )
+
+        after = self.client.get(reverse("dashboard:writer"))
+        self.assertEqual(after.context["unread_messages_count"], 2)
+        self.assertContains(after, 'aria-label="Messages, 2 unread"')
+
+    def test_message_bulk_actions_mark_all_read_and_unread(self):
+        [self.create_incoming_message(index) for index in range(1, 4)]
+        self.client.force_login(self.writer)
+
+        read_response = self.client.post(reverse("communications:messages_mark_all"), {"action": "read"})
+        self.assertRedirects(read_response, reverse("communications:list"), fetch_redirect_response=False)
+        self.assertEqual(self.client.get(reverse("dashboard:writer")).context["unread_messages_count"], 0)
+        self.assertEqual(MessageReadReceipt.objects.filter(user=self.writer).count(), 3)
+
+        unread_response = self.client.post(reverse("communications:messages_mark_all"), {"action": "unread"})
+        self.assertRedirects(unread_response, reverse("communications:list"), fetch_redirect_response=False)
+        self.assertEqual(self.client.get(reverse("dashboard:writer")).context["unread_messages_count"], 3)
+        self.assertFalse(MessageReadReceipt.objects.filter(user=self.writer).exists())
+
+    def test_opening_one_of_three_notifications_reduces_badge_to_two(self):
+        first, _, _ = [self.create_notification(index) for index in range(1, 4)]
+        self.client.force_login(self.writer)
+
+        before = self.client.get(reverse("dashboard:writer"))
+        self.assertEqual(before.context["unread_notifications_count"], 3)
+
+        response = self.client.post(reverse("communications:notification_open", args=[first.pk]))
+        self.assertRedirects(response, reverse("dashboard:writer"), fetch_redirect_response=False)
+
+        after = self.client.get(reverse("dashboard:writer"))
+        self.assertEqual(after.context["unread_notifications_count"], 2)
+        self.assertContains(after, 'aria-label="Notifications, 2 unread"')
+
+    def test_notification_bulk_actions_mark_all_read_and_unread(self):
+        [self.create_notification(index) for index in range(1, 4)]
+        self.client.force_login(self.writer)
+
+        read_response = self.client.post(reverse("communications:notifications"), {"action": "read"})
+        self.assertRedirects(read_response, reverse("communications:notifications"), fetch_redirect_response=False)
+        self.assertEqual(self.client.get(reverse("dashboard:writer")).context["unread_notifications_count"], 0)
+
+        unread_response = self.client.post(reverse("communications:notifications"), {"action": "unread"})
+        self.assertRedirects(unread_response, reverse("communications:notifications"), fetch_redirect_response=False)
+        self.assertEqual(self.client.get(reverse("dashboard:writer")).context["unread_notifications_count"], 3)
+
+    def test_opening_quote_and_contact_enquiries_decrements_their_admin_badges(self):
+        quotes = [
+            QuoteRequest.objects.create(
+                first_name=f"Quote{index}",
+                last_name="Learner",
+                email=f"quote-read-{index}@example.test",
+                phone_number="+447700900000",
+                country=Country.UNITED_KINGDOM,
+                word_count=500,
+                message="Please provide a quote.",
+            )
+            for index in range(1, 3)
+        ]
+        contacts = [
+            ContactRequest.objects.create(
+                name=f"Contact {index}",
+                email=f"contact-read-{index}@example.test",
+                subject="Support request",
+                message="Please help with this enquiry.",
+            )
+            for index in range(1, 3)
+        ]
+        self.client.force_login(self.admin)
+
+        before = self.client.get(reverse("dashboard:admin"))
+        self.assertEqual(before.context["unread_quote_requests_count"], 2)
+        self.assertEqual(before.context["unread_contact_requests_count"], 2)
+
+        quote_detail_response = self.client.get(reverse("communications:quote_request_manage", args=[quotes[0].pk]))
+        contact_detail_response = self.client.get(reverse("communications:contact_request_manage", args=[contacts[0].pk]))
+        self.assertEqual(quote_detail_response.status_code, 200)
+        self.assertEqual(contact_detail_response.status_code, 200)
+
+        still_unread = self.client.get(reverse("dashboard:admin"))
+        self.assertEqual(still_unread.context["unread_quote_requests_count"], 2)
+        self.assertEqual(still_unread.context["unread_contact_requests_count"], 2)
+
+        quote_response = self.client.post(reverse("communications:quote_request_open", args=[quotes[0].pk]))
+        contact_response = self.client.post(reverse("communications:contact_request_open", args=[contacts[0].pk]))
+        self.assertRedirects(
+            quote_response,
+            reverse("communications:quote_request_manage", args=[quotes[0].pk]),
+            fetch_redirect_response=False,
+        )
+        self.assertRedirects(
+            contact_response,
+            reverse("communications:contact_request_manage", args=[contacts[0].pk]),
+            fetch_redirect_response=False,
+        )
+
+        after = self.client.get(reverse("dashboard:admin"))
+        self.assertEqual(after.context["unread_quote_requests_count"], 1)
+        self.assertEqual(after.context["unread_contact_requests_count"], 1)
+        self.assertContains(after, 'aria-label="Quote requests, 1 unread"')
+        self.assertContains(after, 'aria-label="Contact enquiries, 1 unread"')
+
+    def test_open_routes_require_post(self):
+        message = self.create_incoming_message(1)
+        quote = QuoteRequest.objects.create(
+            first_name="Quote",
+            last_name="Learner",
+            email="quote-open@example.test",
+            phone_number="+447700900000",
+            country=Country.UNITED_KINGDOM,
+            word_count=500,
+            message="Please provide a quote.",
+        )
+        contact = ContactRequest.objects.create(
+            name="Contact Learner",
+            email="contact-open@example.test",
+            subject="Support request",
+            message="Please help with this enquiry.",
+        )
+
+        self.client.force_login(self.writer)
+        self.assertEqual(
+            self.client.get(reverse("communications:conversation_open", args=[message.conversation_id])).status_code,
+            405,
+        )
+
+        self.client.force_login(self.admin)
+        self.assertEqual(
+            self.client.get(reverse("communications:quote_request_open", args=[quote.pk])).status_code,
+            405,
+        )
+        self.assertEqual(
+            self.client.get(reverse("communications:contact_request_open", args=[contact.pk])).status_code,
+            405,
+        )

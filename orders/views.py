@@ -25,6 +25,7 @@ from .forms import (
     ExternalPaymentConfirmationForm,
     OrderCancellationForm,
     OrderAssignmentForm,
+    OrderBidForm,
     OrderForm,
     OrderSearchForm,
     OrderStatusForm,
@@ -37,6 +38,7 @@ from .models import (
     PUBLIC_ORDER_UPLOAD_SESSION_KEY,
     Order,
     OrderAttachment,
+    OrderBid,
     OrderSubmission,
     PricingConfiguration,
     PublicOrderUpload,
@@ -48,6 +50,97 @@ from .models import (
 
 
 logger = logging.getLogger(__name__)
+
+
+def _schedule_assignment_notification(*, order, order_url, previous_writer_id=None, notification_url=None):
+    """Send an assignment notice only after its locked state change commits."""
+
+    order_id = order.pk
+    expected_writer_id = order.assigned_writer_id
+    expected_assigned_at = order.assigned_at
+    expected_status = order.status
+
+    def notify_after_commit():
+        try:
+            from communications.services import notify_order_assigned
+
+            current_order = Order.objects.get(pk=order_id)
+            # A later reassignment can commit before a deferred callback runs.
+            # Never attach this transition's previous-writer attribution to a
+            # newer assignment event.
+            if (
+                current_order.assigned_writer_id != expected_writer_id
+                or current_order.assigned_at != expected_assigned_at
+                or current_order.status != expected_status
+            ):
+                return
+            notify_order_assigned(
+                current_order,
+                order_url=order_url,
+                previous_writer_id=previous_writer_id,
+                notification_url=notification_url,
+                expected_writer_id=expected_writer_id,
+                expected_assigned_at=expected_assigned_at,
+                expected_status=expected_status,
+            )
+        except Exception:
+            logger.exception("Unable to create order-assignment notifications", extra={"order_id": order_id})
+
+    transaction.on_commit(notify_after_commit)
+
+
+def _schedule_cancellation_notification(*, order, order_url, cancelled_by_client=False):
+    """Send a cancellation notice only after its locked state change commits."""
+
+    order_id = order.pk
+    expected_cancelled_at = order.cancelled_at
+    expected_status = order.status
+
+    def notify_after_commit():
+        try:
+            from communications.services import notify_order_cancelled
+
+            current_order = Order.objects.get(pk=order_id)
+            if current_order.status != expected_status or current_order.cancelled_at != expected_cancelled_at:
+                return
+            notify_order_cancelled(
+                current_order,
+                order_url=order_url,
+                cancelled_by_client=cancelled_by_client,
+                expected_cancelled_at=expected_cancelled_at,
+                expected_status=expected_status,
+            )
+        except Exception:
+            logger.exception("Unable to create order-cancellation notifications", extra={"order_id": order_id})
+
+    transaction.on_commit(notify_after_commit)
+
+
+def _schedule_delivery_notification(*, order, order_url, submission_id):
+    """Send a client delivery notice only after the delivery commits."""
+
+    order_id = order.pk
+    expected_completed_at = order.completed_at
+    expected_status = order.status
+
+    def notify_after_commit():
+        try:
+            from communications.services import notify_order_delivered
+
+            current_order = Order.objects.get(pk=order_id)
+            if current_order.status != expected_status or current_order.completed_at != expected_completed_at:
+                return
+            notify_order_delivered(
+                current_order,
+                order_url=order_url,
+                submission_id=submission_id,
+                expected_completed_at=expected_completed_at,
+                expected_status=expected_status,
+            )
+        except Exception:
+            logger.exception("Unable to create order-delivery notification", extra={"order_id": order_id})
+
+    transaction.on_commit(notify_after_commit)
 
 
 # Only formats that browsers render safely and natively are served inline.
@@ -185,8 +278,6 @@ def _can_access_order(user, order):
             user.role == UserRole.WRITER
             and order.status == Order.Status.AVAILABLE
             and order.payment_status == Order.PaymentStatus.PAID
-            and order.writer_rate_per_page is not None
-            and order.writer_rate_per_page > 0
             and user.is_writer_approved
         )
     )
@@ -496,6 +587,16 @@ def _render_order_detail(request, order, *, external_payment_confirmation_form=N
         and order.assigned_writer_id == request.user.pk
         and order.submissions.exists()
     )
+    writer_bid = None
+    pending_bids = []
+    if request.user.role == UserRole.WRITER:
+        writer_bid = OrderBid.objects.filter(order=order, writer=request.user).first()
+    elif request.user.is_administrator:
+        pending_bids = list(
+            OrderBid.objects.filter(order=order, status=OrderBid.Status.PENDING)
+            .select_related("writer")
+            .order_by("-submitted_at", "-pk")
+        )
     # Keep the page list and the preview/download endpoints on exactly the
     # same visibility policy.  A delivered file remains accessible even if
     # the parent order later enters another revision.
@@ -540,6 +641,8 @@ def _render_order_detail(request, order, *, external_payment_confirmation_form=N
             "visible_attachments": visible_attachments,
             "writer_can_submit_work": writer_can_submit_work,
             "writer_has_prior_submission": writer_has_prior_submission,
+            "writer_bid": writer_bid,
+            "pending_bids": pending_bids,
             "has_processing_payment": has_processing_payment,
             "client_can_edit_order": is_order_client and _client_can_edit_order(order, has_processing_payment=has_processing_payment),
             "client_can_cancel_order": is_order_client and _client_can_cancel_order(order, has_processing_payment=has_processing_payment),
@@ -627,11 +730,69 @@ def assign_order(request, order_number):
     order = get_object_or_404(Order, order_number=order_number)
     form = OrderAssignmentForm(request.POST or None, instance=order)
     if request.method == "POST" and form.is_valid():
-        order = form.save()
-        log_event(request, "order.assigned", order, {"writer_id": order.assigned_writer_id})
-        messages.success(request, "Writer assigned.")
-        return redirect("orders:detail", order_number=order.order_number)
-    return render(request, "orders/order_assign.html", {"form": form, "order": order})
+        assigned_writer_id = form.cleaned_data["assigned_writer"].pk
+        try:
+            with transaction.atomic():
+                order = form.save()
+                previous_writer_id = form.previous_writer_id
+                if previous_writer_id != assigned_writer_id:
+                    _schedule_assignment_notification(
+                        order=order,
+                        order_url=request.build_absolute_uri(
+                            reverse("orders:detail", kwargs={"order_number": order.order_number})
+                        ),
+                        previous_writer_id=previous_writer_id,
+                        notification_url=request.build_absolute_uri(reverse("communications:notifications")),
+                    )
+        except ValueError as exc:
+            # A concurrent payment, cancellation, or account change can make
+            # a form valid at render time invalid at the locked transition.
+            form.add_error(None, str(exc))
+            order.refresh_from_db()
+        else:
+            log_event(request, "order.assigned", order, {"writer_id": order.assigned_writer_id})
+            messages.success(request, "Writer assigned.")
+            return redirect("orders:detail", order_number=order.order_number)
+    pending_bids = OrderBid.objects.filter(order=order, status=OrderBid.Status.PENDING).select_related("writer")
+    return render(request, "orders/order_assign.html", {"form": form, "order": order, "pending_bids": pending_bids})
+
+
+@role_required(UserRole.WRITER)
+@require_http_methods(["GET", "POST"])
+def submit_order_bid(request, order_number):
+    """Let an eligible writer request allocation of an available paid order."""
+
+    if request.user.role != UserRole.WRITER:
+        raise PermissionDenied("Only writer accounts can submit order bids.")
+
+    order = _get_accessible_order(request, order_number)
+    form = OrderBidForm(request.POST or None, order=order, writer=request.user)
+    existing_bid = OrderBid.objects.filter(order=order, writer=request.user).first()
+    if request.method == "POST" and form.is_valid():
+        try:
+            # Keep the order lock held until the administrator alert exists.
+            # An administrator assignment waits on this transaction, so it
+            # cannot resolve the bid and leave a stale unread queue alert.
+            with transaction.atomic():
+                bid, submitted = OrderBid.submit(
+                    order_id=order.pk,
+                    writer=request.user,
+                    message=form.cleaned_data["message"],
+                )
+                if submitted:
+                    from communications.services import notify_order_bid_submitted
+
+                    notify_order_bid_submitted(order, bid)
+        except ValueError as exc:
+            form.add_error(None, str(exc))
+        else:
+            if submitted:
+                log_event(request, "order.bid_submitted", bid.order, {"bid_id": bid.pk, "writer_id": request.user.pk})
+                messages.success(request, "Your request has been sent to the administrator for assignment review.")
+            else:
+                messages.info(request, "You already have a pending request for this order.")
+            return redirect("orders:detail", order_number=order.order_number)
+    return render(request, "orders/order_bid.html", {"form": form, "order": order, "existing_bid": existing_bid})
 
 
 @role_required(UserRole.WRITER)
@@ -645,6 +806,12 @@ def take_order(request, order_number):
     except ValueError as exc:
         messages.error(request, str(exc))
     else:
+        _schedule_assignment_notification(
+            order=order,
+            order_url=request.build_absolute_uri(
+                reverse("orders:detail", kwargs={"order_number": order.order_number})
+            ),
+        )
         log_event(request, "order.taken", order, {"writer_id": request.user.pk})
         messages.success(request, "Order accepted.")
     return redirect("orders:detail", order_number=order.order_number)
@@ -653,13 +820,16 @@ def take_order(request, order_number):
 @role_required(UserRole.WRITER)
 @require_POST
 def decline_order(request, order_number):
-    order = _get_accessible_order(request, order_number)
-    if order.assigned_writer_id != request.user.pk or order.status != Order.Status.ASSIGNED:
-        raise PermissionDenied("Only the assigned writer may decline this order before work begins.")
-    order.assigned_writer = None
-    order.assigned_at = None
-    order.status = Order.Status.AVAILABLE
-    order.save(update_fields=["assigned_writer", "assigned_at", "status", "updated_at"])
+    with transaction.atomic():
+        order = get_object_or_404(Order.objects.select_for_update(), order_number=order_number)
+        # A reassignment or acceptance may have occurred after the writer
+        # loaded the page, so authorize against the locked current row.
+        if order.assigned_writer_id != request.user.pk or order.status != Order.Status.ASSIGNED:
+            raise PermissionDenied("Only the assigned writer may decline this order before work begins.")
+        order.assigned_writer = None
+        order.assigned_at = None
+        order.status = Order.Status.AVAILABLE
+        order.save(update_fields=["assigned_writer", "assigned_at", "status", "updated_at"])
     log_event(request, "order.declined", order, {"writer_id": request.user.pk})
     messages.success(request, "Order declined and returned to the available queue.")
     return redirect("orders:list")
@@ -715,10 +885,17 @@ def update_order_status(request, order_number):
     order = _get_accessible_order(request, order_number)
     form = OrderStatusForm(request.POST or None, order=order, actor=request.user)
     if request.method == "POST" and form.is_valid():
-        form.save()
-        log_event(request, "order.status_changed", order, {"status": order.status})
-        messages.success(request, "Order status updated.")
-        return redirect("orders:detail", order_number=order.order_number)
+        try:
+            order = form.save()
+        except ValueError as exc:
+            # The state can change after the browser loaded its transition
+            # choices.  Never write the stale form value over that change.
+            form.add_error("status", str(exc))
+            order.refresh_from_db()
+        else:
+            log_event(request, "order.status_changed", order, {"status": order.status})
+            messages.success(request, "Order status updated.")
+            return redirect("orders:detail", order_number=order.order_number)
     return render(request, "orders/order_status_form.html", {"form": form, "order": order})
 
 
@@ -726,39 +903,53 @@ def update_order_status(request, order_number):
 @require_POST
 def approve_submission(request, order_number):
     """Approve the latest writer delivery and expose it to the client."""
-    order = get_object_or_404(
-        Order.objects.prefetch_related("submissions", "attachments"),
-        order_number=order_number,
-    )
-    if order.status != Order.Status.AWAITING_REVIEW:
-        messages.error(request, "This order is not awaiting administrator review.")
-        return redirect("orders:detail", order_number=order.order_number)
-    submission = _latest_non_draft_submission(order)
-    deliverable_exists = submission and submission.attachments.filter(
-        kind__in=[OrderAttachment.AttachmentKind.COMPLETED_WORK, OrderAttachment.AttachmentKind.REVISION]
-    ).exists()
-    if not submission or not deliverable_exists:
-        messages.error(request, "A completed writer submission and deliverable file are required before approval.")
-        return redirect("orders:detail", order_number=order.order_number)
-    now = timezone.now()
-    submission.delivered_at = now
-    submission.reviewed_at = now
-    submission.reviewed_by = request.user
-    submission.save(update_fields=["delivered_at", "reviewed_at", "reviewed_by"])
-    order.status = Order.Status.COMPLETED
-    order.completed_at = now
-    order.save(update_fields=["status", "completed_at", "updated_at"])
-    from payments.models import WriterPayout
+    with transaction.atomic():
+        order = get_object_or_404(Order.objects.select_for_update(), order_number=order_number)
+        # Recheck the state after taking the row lock.  This prevents two
+        # administrators from independently approving the same work and
+        # creating delivery events with different completion timestamps.
+        if order.status != Order.Status.AWAITING_REVIEW:
+            messages.error(request, "This order is not awaiting administrator review.")
+            return redirect("orders:detail", order_number=order.order_number)
+        submission = (
+            order.submissions.select_for_update()
+            .exclude(kind=OrderSubmission.SubmissionKind.DRAFT)
+            .order_by("-submitted_at", "-pk")
+            .first()
+        )
+        deliverable_exists = submission and OrderAttachment.objects.select_for_update().filter(
+            submission=submission,
+            kind__in=[OrderAttachment.AttachmentKind.COMPLETED_WORK, OrderAttachment.AttachmentKind.REVISION],
+        ).exists()
+        if not submission or not deliverable_exists:
+            messages.error(request, "A completed writer submission and deliverable file are required before approval.")
+            return redirect("orders:detail", order_number=order.order_number)
+        now = timezone.now()
+        submission.delivered_at = now
+        submission.reviewed_at = now
+        submission.reviewed_by = request.user
+        submission.save(update_fields=["delivered_at", "reviewed_at", "reviewed_by"])
+        order.status = Order.Status.COMPLETED
+        order.completed_at = now
+        order.save(update_fields=["status", "completed_at", "updated_at"])
+        from payments.models import WriterPayout
 
-    WriterPayout.ensure_for_order(order)
-    if submission.kind == OrderSubmission.SubmissionKind.REVISED:
-        order.revision_requests.exclude(
-            status__in=[RevisionRequest.Status.RESOLVED, RevisionRequest.Status.DECLINED]
-        ).update(
-            status=RevisionRequest.Status.RESOLVED,
-            resolution_note="Revised work approved and delivered.",
-            resolved_by=request.user,
-            resolved_at=now,
+        WriterPayout.ensure_for_order(order)
+        if submission.kind == OrderSubmission.SubmissionKind.REVISED:
+            order.revision_requests.exclude(
+                status__in=[RevisionRequest.Status.RESOLVED, RevisionRequest.Status.DECLINED]
+            ).update(
+                status=RevisionRequest.Status.RESOLVED,
+                resolution_note="Revised work approved and delivered.",
+                resolved_by=request.user,
+                resolved_at=now,
+            )
+        _schedule_delivery_notification(
+            order=order,
+            order_url=request.build_absolute_uri(
+                reverse("orders:detail", kwargs={"order_number": order.order_number})
+            ),
+            submission_id=submission.pk,
         )
     log_event(request, "order.submission_approved", order, {"submission_id": submission.pk})
     messages.success(request, "Submission approved and delivered to the client workspace.")
@@ -779,60 +970,97 @@ def process_revision(request, order_number):
     if request.method == "POST" and form.is_valid():
         action = form.cleaned_data["action"]
         note = form.cleaned_data["note"]
-        now = timezone.now()
-        if action == "in_progress":
-            if not order.assigned_writer_id:
-                form.add_error(None, "Assign a writer before sending a revision for work.")
-            else:
-                open_revisions.update(status=RevisionRequest.Status.IN_PROGRESS, resolution_note=note)
-                order.status = Order.Status.REVISION
-                order.save(update_fields=["status", "updated_at"])
-                log_event(request, "order.revision_started", order, {"note": note})
-                messages.success(request, "Revision request sent to the assigned writer.")
-                return redirect("orders:detail", order_number=order.order_number)
-        elif action == "deliver":
-            revision_submission = (
-                order.submissions.filter(
-                    kind=OrderSubmission.SubmissionKind.REVISED,
-                    attachments__kind=OrderAttachment.AttachmentKind.REVISION,
-                )
-                .order_by("-submitted_at", "-pk")
-                .first()
+        transition = None
+        revision_submission = None
+        with transaction.atomic():
+            order = get_object_or_404(Order.objects.select_for_update(), order_number=order_number)
+            # Re-read every active revision under the same order lock.  A
+            # concurrent delivery can otherwise let two administrators create
+            # separate completion events and client notices.
+            locked_revisions = list(
+                order.revision_requests.select_for_update()
+                .exclude(status__in=[RevisionRequest.Status.RESOLVED, RevisionRequest.Status.DECLINED])
             )
-            if revision_submission is None:
-                form.add_error(None, "Upload a revised work file before delivering the revision.")
+            if not locked_revisions:
+                messages.info(request, "There are no active revision requests for this order.")
+                return redirect("orders:detail", order_number=order.order_number)
+            if order.status == Order.Status.CANCELLED:
+                form.add_error(None, "Cancelled orders cannot be processed for revision.")
+            elif action == "in_progress":
+                if not order.assigned_writer_id:
+                    form.add_error(None, "Assign a writer before sending a revision for work.")
+                else:
+                    now = timezone.now()
+                    RevisionRequest.objects.filter(pk__in=[revision.pk for revision in locked_revisions]).update(
+                        status=RevisionRequest.Status.IN_PROGRESS,
+                        resolution_note=note,
+                    )
+                    order.status = Order.Status.REVISION
+                    order.save(update_fields=["status", "updated_at"])
+                    transition = "in_progress"
+            elif action == "deliver":
+                revision_submission = (
+                    OrderSubmission.objects.select_for_update()
+                    .filter(
+                        order=order,
+                        kind=OrderSubmission.SubmissionKind.REVISED,
+                        attachments__kind=OrderAttachment.AttachmentKind.REVISION,
+                    )
+                    .distinct()
+                    .order_by("-submitted_at", "-pk")
+                    .first()
+                )
+                if revision_submission is None:
+                    form.add_error(None, "Upload a revised work file before delivering the revision.")
+                else:
+                    now = timezone.now()
+                    revision_submission.delivered_at = now
+                    revision_submission.reviewed_at = now
+                    revision_submission.reviewed_by = request.user
+                    revision_submission.save(update_fields=["delivered_at", "reviewed_at", "reviewed_by"])
+                    RevisionRequest.objects.filter(pk__in=[revision.pk for revision in locked_revisions]).update(
+                        status=RevisionRequest.Status.RESOLVED,
+                        resolution_note=note,
+                        resolved_by=request.user,
+                        resolved_at=now,
+                    )
+                    order.status = Order.Status.COMPLETED
+                    order.completed_at = now
+                    order.save(update_fields=["status", "completed_at", "updated_at"])
+                    from payments.models import WriterPayout
+
+                    WriterPayout.ensure_for_order(order)
+                    _schedule_delivery_notification(
+                        order=order,
+                        order_url=request.build_absolute_uri(
+                            reverse("orders:detail", kwargs={"order_number": order.order_number})
+                        ),
+                        submission_id=revision_submission.pk,
+                    )
+                    transition = "deliver"
             else:
-                revision_submission.delivered_at = now
-                revision_submission.reviewed_at = now
-                revision_submission.reviewed_by = request.user
-                revision_submission.save(update_fields=["delivered_at", "reviewed_at", "reviewed_by"])
-                open_revisions.update(
-                    status=RevisionRequest.Status.RESOLVED,
+                now = timezone.now()
+                RevisionRequest.objects.filter(pk__in=[revision.pk for revision in locked_revisions]).update(
+                    status=RevisionRequest.Status.DECLINED,
                     resolution_note=note,
                     resolved_by=request.user,
                     resolved_at=now,
                 )
                 order.status = Order.Status.COMPLETED
-                order.completed_at = now
-                order.save(update_fields=["status", "completed_at", "updated_at"])
+                order.save(update_fields=["status", "updated_at"])
                 from payments.models import WriterPayout
 
                 WriterPayout.ensure_for_order(order)
-                log_event(request, "order.revision_delivered", order, {"note": note})
-                messages.success(request, "Revised work approved and delivered to the client.")
-                return redirect("orders:detail", order_number=order.order_number)
-        else:
-            open_revisions.update(
-                status=RevisionRequest.Status.DECLINED,
-                resolution_note=note,
-                resolved_by=request.user,
-                resolved_at=now,
-            )
-            order.status = Order.Status.COMPLETED
-            order.save(update_fields=["status", "updated_at"])
-            from payments.models import WriterPayout
-
-            WriterPayout.ensure_for_order(order)
+                transition = "decline"
+        if transition == "in_progress":
+            log_event(request, "order.revision_started", order, {"note": note})
+            messages.success(request, "Revision request sent to the assigned writer.")
+            return redirect("orders:detail", order_number=order.order_number)
+        if transition == "deliver":
+            log_event(request, "order.revision_delivered", order, {"note": note})
+            messages.success(request, "Revised work approved and delivered to the client.")
+            return redirect("orders:detail", order_number=order.order_number)
+        if transition == "decline":
             log_event(request, "order.revision_declined", order, {"note": note})
             messages.success(request, "Revision request declined; the original delivery remains available.")
             return redirect("orders:detail", order_number=order.order_number)
@@ -855,10 +1083,27 @@ def cancel_order(request, order_number):
         return redirect("orders:detail", order_number=order.order_number)
     form = OrderCancellationForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
-        order.status = Order.Status.CANCELLED
-        order.cancellation_reason = form.cleaned_data["reason"]
-        order.cancelled_at = timezone.now()
-        order.save(update_fields=["status", "cancellation_reason", "cancelled_at", "updated_at"])
+        with transaction.atomic():
+            order = get_object_or_404(Order.objects.select_for_update(), order_number=order_number)
+            # Recheck after taking the lock because delivery or another
+            # cancellation can happen after this page was rendered.
+            if order.status == Order.Status.COMPLETED:
+                messages.error(request, "Completed orders cannot be cancelled. Process a refund separately if required.")
+                return redirect("orders:detail", order_number=order.order_number)
+            if order.status == Order.Status.CANCELLED:
+                messages.info(request, "This order is already cancelled.")
+                return redirect("orders:detail", order_number=order.order_number)
+            order.status = Order.Status.CANCELLED
+            order.cancellation_reason = form.cleaned_data["reason"]
+            order.cancelled_at = timezone.now()
+            order.save(update_fields=["status", "cancellation_reason", "cancelled_at", "updated_at"])
+            OrderBid.resolve_for_cancellation(order=order)
+            _schedule_cancellation_notification(
+                order=order,
+                order_url=request.build_absolute_uri(
+                    reverse("orders:detail", kwargs={"order_number": order.order_number})
+                ),
+            )
         log_event(request, "order.cancelled", order, {"reason": order.cancellation_reason})
         messages.success(request, "Order cancelled. Use the payments area to record any applicable refund.")
         return redirect("orders:detail", order_number=order.order_number)
@@ -892,6 +1137,14 @@ def client_cancel_order(request, order_number):
             order.cancellation_reason = form.cleaned_data["reason"]
             order.cancelled_at = timezone.now()
             order.save(update_fields=["status", "cancellation_reason", "cancelled_at", "updated_at"])
+            OrderBid.resolve_for_cancellation(order=order)
+            _schedule_cancellation_notification(
+                order=order,
+                order_url=request.build_absolute_uri(
+                    reverse("orders:detail", kwargs={"order_number": order.order_number})
+                ),
+                cancelled_by_client=True,
+            )
         log_event(request, "order.client_cancelled", order, {"order_number": order.order_number})
         messages.success(
             request,
@@ -923,6 +1176,7 @@ def upload_submission(request, order_number):
             OrderAttachment.AttachmentKind.COMPLETED_WORK: OrderSubmission.SubmissionKind.COMPLETED,
             OrderAttachment.AttachmentKind.REVISION: OrderSubmission.SubmissionKind.REVISED,
         }[attachment_kind]
+        delivery_submission_id = None
         with transaction.atomic():
             # Recheck the mutable assignment state under a row lock before
             # accepting a batch so concurrent actions cannot submit stale work.
@@ -979,6 +1233,7 @@ def upload_submission(request, order_number):
                         resolved_at=order.completed_at,
                     )
                 event_name = "order.submitted"
+                delivery_submission_id = submission.pk
                 event_data = {
                     "submission_id": submission.pk,
                     "attachment_ids": [attachment.pk for attachment in attachments],
@@ -1013,6 +1268,14 @@ def upload_submission(request, order_number):
                     WriterPayout.ensure_for_order(order)
 
         log_event(request, event_name, order, event_data)
+        if delivery_submission_id is not None:
+            _schedule_delivery_notification(
+                order=order,
+                order_url=request.build_absolute_uri(
+                    reverse("orders:detail", kwargs={"order_number": order.order_number})
+                ),
+                submission_id=delivery_submission_id,
+            )
         messages.success(request, success_message)
         return redirect("orders:detail", order_number=order.order_number)
     return render(
@@ -1051,15 +1314,30 @@ def request_revision(request, order_number):
         raise PermissionDenied("A revision can be requested only after completed work has been delivered.")
     form = RevisionRequestForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
-        revision = form.save(commit=False)
-        revision.order = order
-        revision.requested_by = request.user
-        revision.save()
-        order.status = Order.Status.REVISION
-        order.save(update_fields=["status", "updated_at"])
-        log_event(request, "order.revision_requested", order, {"revision_id": revision.pk})
-        messages.success(request, "Your revision request was sent.")
-        return redirect("orders:detail", order_number=order.order_number)
+        revision = None
+        with transaction.atomic():
+            order = get_object_or_404(
+                Order.objects.select_for_update().for_client(request.user),
+                order_number=order_number,
+            )
+            if order.status != Order.Status.COMPLETED:
+                raise PermissionDenied("A revision can be requested only after completed work has been delivered.")
+            active_revision_exists = order.revision_requests.select_for_update().exclude(
+                status__in=[RevisionRequest.Status.RESOLVED, RevisionRequest.Status.DECLINED]
+            ).exists()
+            if active_revision_exists:
+                form.add_error(None, "A revision request is already active for this order.")
+            else:
+                revision = form.save(commit=False)
+                revision.order = order
+                revision.requested_by = request.user
+                revision.save()
+                order.status = Order.Status.REVISION
+                order.save(update_fields=["status", "updated_at"])
+        if revision is not None:
+            log_event(request, "order.revision_requested", order, {"revision_id": revision.pk})
+            messages.success(request, "Your revision request was sent.")
+            return redirect("orders:detail", order_number=order.order_number)
     return render(request, "orders/revision_request.html", {"form": form, "order": order})
 
 

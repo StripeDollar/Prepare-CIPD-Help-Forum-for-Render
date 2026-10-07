@@ -19,6 +19,7 @@ from .validators import validate_uploaded_file
 MONEY_ZERO = Decimal("0.00")
 PAGE_PRECISION = Decimal("0.1")
 MONEY_PRECISION = Decimal("0.01")
+_UNSET = object()
 CURRENCY_SYMBOLS = {
     "GBP": "\u00a3",
     "EUR": "\u20ac",
@@ -121,11 +122,13 @@ class OrderQuerySet(models.QuerySet):
         return self.filter(assigned_writer=user)
 
     def available_to_writers(self):
+        # A published writer rate is required only for immediate acceptance.
+        # Paid briefs without a rate remain visible so approved writers can
+        # submit an allocation bid for administrator review.
         return self.filter(
             status=Order.Status.AVAILABLE,
             assigned_writer__isnull=True,
             payment_status=Order.PaymentStatus.PAID,
-            writer_rate_per_page__gt=MONEY_ZERO,
         )
 
 
@@ -356,17 +359,55 @@ class Order(models.Model):
             self.order_number = f"#{self.pk:06d}"
             type(self).objects.filter(pk=self.pk, order_number__isnull=True).update(order_number=self.order_number)
 
-    def assign_to(self, writer, actor=None):
+    @transaction.atomic
+    def assign_to(self, writer, actor=None, *, writer_rate_per_page=_UNSET, admin_notes=_UNSET):
+        """Assign an eligible writer while preserving the locked prior state.
+
+        The assignment form is rendered from an ordinary model instance, which
+        can become stale before an administrator submits it.  All mutable
+        assignment fields therefore move through this locked transition rather
+        than being saved from the form instance after the assignment itself.
+        """
+
+        locked = type(self).objects.select_for_update().get(pk=self.pk)
+        try:
+            writer.refresh_from_db()
+        except writer.__class__.DoesNotExist as exc:
+            raise ValueError("Writer is no longer eligible for an assignment.") from exc
         if writer.role != UserRole.WRITER or not writer.is_writer_approved or not writer.is_email_verified or not writer.is_active:
             raise ValueError("Writer is not eligible for an assignment.")
-        if self.payment_status != self.PaymentStatus.PAID:
+        if locked.payment_status != self.PaymentStatus.PAID:
             raise ValueError("Only paid orders can be assigned to a writer.")
-        if self.status in {self.Status.CANCELLED, self.Status.COMPLETED}:
+        if locked.status in {self.Status.CANCELLED, self.Status.COMPLETED}:
             raise ValueError("Completed or cancelled orders cannot be assigned.")
-        self.assigned_writer = writer
-        self.assigned_at = timezone.now()
-        self.status = self.Status.ASSIGNED
-        self.save(update_fields=["assigned_writer", "assigned_at", "status", "updated_at"])
+
+        previous_writer_id = locked.assigned_writer_id
+        assignment_changed = previous_writer_id != writer.pk
+        update_fields = []
+        if assignment_changed:
+            locked.assigned_writer = writer
+            locked.assigned_at = timezone.now()
+            # A new assignment must be explicitly accepted before work starts.
+            locked.status = self.Status.ASSIGNED
+            update_fields.extend(["assigned_writer", "assigned_at", "status"])
+
+        if writer_rate_per_page is not _UNSET:
+            if writer_rate_per_page is None or writer_rate_per_page <= MONEY_ZERO:
+                raise ValueError("Set a positive writer rate before assigning an order.")
+            locked.writer_rate_per_page = writer_rate_per_page
+            update_fields.extend(["writer_rate_per_page", "writer_total"])
+        if admin_notes is not _UNSET:
+            locked.admin_notes = admin_notes or ""
+            update_fields.append("admin_notes")
+
+        if update_fields:
+            if locked.writer_rate_per_page is not None and "writer_total" not in update_fields:
+                update_fields.append("writer_total")
+            locked.save(update_fields=[*dict.fromkeys(update_fields), "updated_at"])
+        if assignment_changed:
+            OrderBid.resolve_for_assignment(order=locked, writer=writer)
+        self.refresh_from_db()
+        return previous_writer_id
 
     @transaction.atomic
     def take_by(self, writer):
@@ -391,6 +432,125 @@ class Order(models.Model):
         locked.save(update_fields=["status", "delivery_workflow", "updated_at"])
         self.refresh_from_db()
         return self
+
+
+class OrderBid(models.Model):
+    """A writer's request for an administrator to allocate an open order."""
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending review"
+        SELECTED = "selected", "Selected"
+        NOT_SELECTED = "not_selected", "Not selected"
+        WITHDRAWN = "withdrawn", "Withdrawn"
+
+    order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="bids")
+    writer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="order_bids",
+        limit_choices_to={"role": UserRole.WRITER},
+    )
+    message = models.TextField(blank=True, max_length=1000)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
+    submitted_at = models.DateTimeField(auto_now_add=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-submitted_at", "-pk"]
+        constraints = [
+            models.UniqueConstraint(fields=["order", "writer"], name="orders_one_bid_per_writer_order"),
+        ]
+        indexes = [
+            models.Index(fields=["order", "status"]),
+            models.Index(fields=["writer", "status"]),
+        ]
+
+    def __str__(self):
+        return f"{self.writer} bid for {self.order}"
+
+    @staticmethod
+    def _writer_is_eligible(writer):
+        return bool(
+            writer
+            and writer.role == UserRole.WRITER
+            and writer.is_active
+            and writer.is_email_verified
+            and writer.is_writer_approved
+        )
+
+    @classmethod
+    @transaction.atomic
+    def submit(cls, *, order_id, writer, message=""):
+        """Create or renew a bid only while a paid order remains open."""
+
+        if not cls._writer_is_eligible(writer):
+            raise ValueError("Writer approval and email verification are required before submitting a bid.")
+
+        order = Order.objects.select_for_update().get(pk=order_id)
+        if (
+            order.status != Order.Status.AVAILABLE
+            or order.payment_status != Order.PaymentStatus.PAID
+            or order.assigned_writer_id
+        ):
+            raise ValueError("This order is no longer available for bid requests.")
+
+        bid = cls.objects.select_for_update().filter(order=order, writer=writer).first()
+        if bid and bid.status == cls.Status.PENDING:
+            return bid, False
+
+        if bid:
+            bid.message = (message or "").strip()
+            bid.status = cls.Status.PENDING
+            bid.submitted_at = timezone.now()
+            bid.reviewed_at = None
+            bid.save(update_fields=["message", "status", "submitted_at", "reviewed_at"])
+            return bid, True
+
+        return cls.objects.create(order=order, writer=writer, message=(message or "").strip()), True
+
+    @classmethod
+    def resolve_for_assignment(cls, *, order, writer):
+        """Close pending bids when an order is allocated, with or without a bid."""
+
+        now = timezone.now()
+        bids = cls.objects.select_for_update().filter(order=order)
+        # A reassignment must demote a previously selected writer as well as
+        # pending competitors.  Preserve withdrawn history, and select the
+        # newly assigned writer's bid only when one exists.
+        bids.filter(status__in=[cls.Status.PENDING, cls.Status.SELECTED]).exclude(writer=writer).update(
+            status=cls.Status.NOT_SELECTED,
+            reviewed_at=now,
+        )
+        bids.filter(writer=writer).exclude(status=cls.Status.WITHDRAWN).update(
+            status=cls.Status.SELECTED,
+            reviewed_at=now,
+        )
+        # Assignment settles every queue alert for this order, including an
+        # alert for a writer the administrator did not select.
+        from communications.models import AppNotification
+
+        AppNotification.objects.filter(
+            order=order,
+            kind=AppNotification.Kind.WRITER_BID,
+            read_at__isnull=True,
+        ).update(read_at=now)
+
+    @classmethod
+    def resolve_for_cancellation(cls, *, order):
+        """Close pending bids and their unread assignment-queue alerts."""
+
+        now = timezone.now()
+        cls.objects.select_for_update().filter(order=order, status=cls.Status.PENDING).update(
+            status=cls.Status.NOT_SELECTED,
+            reviewed_at=now,
+        )
+        from communications.models import AppNotification
+
+        AppNotification.objects.filter(
+            order=order,
+            kind=AppNotification.Kind.WRITER_BID,
+            read_at__isnull=True,
+        ).update(read_at=now)
 
 
 class OrderAttachment(models.Model):

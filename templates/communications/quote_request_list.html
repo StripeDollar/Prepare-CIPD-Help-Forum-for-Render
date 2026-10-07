@@ -12,7 +12,23 @@
       <h2>Quote requests</h2>
       <p>Incoming enquiries submitted before account registration or order creation.</p>
     </div>
-    <div class="dashboard-page-heading__actions"><a class="btn" href="{{ contact_requests_url|default:'#' }}"><i data-lucide="mail"></i>Contact enquiries</a></div>
+    <div class="dashboard-page-heading__actions">
+      {% if unread_quote_requests_count %}
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="read">
+          <button class="btn btn--secondary" type="submit"><i data-lucide="check-check"></i>Mark all read</button>
+        </form>
+      {% endif %}
+      {% if read_quote_requests_count %}
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="unread">
+          <button class="btn" type="submit"><i data-lucide="mail-warning"></i>Mark all unread</button>
+        </form>
+      {% endif %}
+      <a class="btn" href="{{ contact_requests_url|default:'#' }}"><i data-lucide="mail"></i>Contact enquiries</a>
+    </div>
   </div>
 
   <section class="dashboard-panel">
@@ -30,8 +46,8 @@
         </thead>
         <tbody>
           {% for quote_request in quote_requests %}
-            {% url 'communications:quote_request_manage' quote_request.pk as manage_url %}
-            <tr>
+            {% url 'communications:quote_request_open' quote_request.pk as open_url %}
+            <tr class="{% if not quote_request.read_at %}notification-row--unread{% endif %}">
               <td>
                 <span class="dashboard-table__title">{{ quote_request.first_name }} {{ quote_request.last_name }}</span>
                 <span class="dashboard-table__meta">{{ quote_request.email }} | {{ quote_request.phone_number }}</span>
@@ -40,13 +56,13 @@
                 {% if quote_request.course_interest %}<span class="dashboard-table__title">{{ quote_request.course_interest }}</span>{% endif %}
                 <span class="dashboard-table__meta">{% if quote_request.word_count %}{{ quote_request.word_count }} words{% elif quote_request.requested_pages %}{{ quote_request.requested_pages }} pages{% else %}No length supplied{% endif %}</span>
               </td>
-              <td><span class="status-badge status-badge--{% if quote_request.status == 'closed' %}completed{% elif quote_request.status == 'contacted' %}assigned{% else %}pending{% endif %}">{{ quote_request.get_status_display }}</span></td>
+              <td><span class="status-badge status-badge--{% if quote_request.status == 'closed' %}completed{% elif quote_request.status == 'contacted' %}assigned{% else %}pending{% endif %}">{{ quote_request.get_status_display }}</span>{% if quote_request.read_at %}<span class="dashboard-table__meta">Read</span>{% else %}<span class="dashboard-table__meta">Unread</span>{% endif %}</td>
               <td>{{ quote_request.created_at|date:'d M Y, H:i' }}</td>
               <td>
                 <span class="dashboard-table__meta">{{ quote_request.message|truncatechars:160 }}</span>
                 {% if quote_request.admin_response %}<span class="dashboard-table__meta"><strong>Response:</strong> {{ quote_request.admin_response|truncatechars:120 }}</span>{% endif %}
               </td>
-              <td><a class="btn btn--sm" href="{{ manage_url|default:'#' }}"><i data-lucide="message-square"></i>Respond</a></td>
+              <td><form method="post" action="{{ open_url }}">{% csrf_token %}<button class="btn btn--sm" type="submit"><i data-lucide="message-square"></i>Respond</button></form></td>
             </tr>
           {% empty %}
             <tr>

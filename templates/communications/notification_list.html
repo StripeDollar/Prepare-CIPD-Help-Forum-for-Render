@@ -11,10 +11,22 @@
       <p>Unread items stay here until you mark them as read.</p>
     </div>
     {% if notifications %}
-      <form method="post">
-        {% csrf_token %}
-        <button class="btn btn--secondary" type="submit"><i data-lucide="check-check"></i>Mark all as read</button>
-      </form>
+      <div class="dashboard-page-heading__actions">
+        {% if unread_notifications_count %}
+          <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="read">
+            <button class="btn btn--secondary" type="submit"><i data-lucide="check-check"></i>Mark all read</button>
+          </form>
+        {% endif %}
+        {% if read_notifications_count %}
+          <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="unread">
+            <button class="btn" type="submit"><i data-lucide="bell-ring"></i>Mark all unread</button>
+          </form>
+        {% endif %}
+      </div>
     {% endif %}
   </div>
   <section class="dashboard-panel">
@@ -24,10 +36,21 @@
         <tbody>
           {% for notification in notifications %}
             <tr class="{% if not notification.read_at %}notification-row--unread{% endif %}">
-              <td>{% if notification.link %}<a class="dashboard-table__title" href="{{ notification.link }}">{{ notification.title }}</a>{% else %}<span class="dashboard-table__title">{{ notification.title }}</span>{% endif %}<span class="dashboard-table__meta">{{ notification.body }}</span></td>
+              {% url 'communications:notification_open' notification.pk as notification_open_url %}
+              {% url 'communications:notification_read_state' notification.pk as notification_state_url %}
+              <td><span class="dashboard-table__title">{{ notification.title }}</span><span class="dashboard-table__meta">{{ notification.body }}</span></td>
               <td>{% if notification.order %}{{ notification.order.order_number }}{% else %}<span class="text-muted">Account update</span>{% endif %}</td>
               <td>{{ notification.created_at|date:"d M Y, H:i" }}</td>
-              <td>{% if notification.read_at %}<span class="status-badge status-badge--completed">Read</span>{% else %}<span class="status-badge status-badge--pending">Unread</span>{% endif %}</td>
+              <td>
+                {% if notification.read_at %}
+                  <span class="status-badge status-badge--completed">Read</span>
+                  {% if notification.link %}<form method="post" action="{{ notification_open_url }}" style="margin-top:8px;">{% csrf_token %}<button class="btn btn--sm" type="submit">Open</button></form>{% endif %}
+                  <form method="post" action="{{ notification_state_url }}" style="margin-top:8px;">{% csrf_token %}<input type="hidden" name="action" value="unread"><button class="btn btn--sm" type="submit">Mark unread</button></form>
+                {% else %}
+                  <span class="status-badge status-badge--pending">Unread</span>
+                  <form method="post" action="{{ notification_open_url }}" style="margin-top:8px;">{% csrf_token %}<button class="btn btn--sm" type="submit">{% if notification.link %}Open{% else %}Mark read{% endif %}</button></form>
+                {% endif %}
+              </td>
             </tr>
           {% empty %}
             <tr><td colspan="4"><div class="empty-state"><div><span class="empty-state__icon"><i data-lucide="bell"></i></span><h3>No notifications</h3><p>Order and account updates will appear here.</p></div></div></td></tr>

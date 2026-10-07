@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Order, OrderAttachment, OrderSubmission, PricingConfiguration, RevisionRequest
+from .models import Order, OrderAttachment, OrderBid, OrderSubmission, PricingConfiguration, RevisionRequest
 
 
 class OrderAttachmentInline(admin.TabularInline):
@@ -13,6 +13,12 @@ class RevisionRequestInline(admin.TabularInline):
     model = RevisionRequest
     extra = 0
     readonly_fields = ("requested_by", "created_at", "resolved_at", "resolved_by")
+
+
+class OrderBidInline(admin.TabularInline):
+    model = OrderBid
+    extra = 0
+    readonly_fields = ("writer", "submitted_at", "reviewed_at")
 
 
 @admin.register(PricingConfiguration)
@@ -40,7 +46,7 @@ class OrderAdmin(admin.ModelAdmin):
         "assigned_writer__email",
     )
     readonly_fields = ("order_number", "currency", "page_count", "words_per_page_snapshot", "price_per_page_snapshot", "total_price", "writer_total", "created_at", "updated_at", "cancelled_at")
-    inlines = [OrderAttachmentInline, RevisionRequestInline]
+    inlines = [OrderAttachmentInline, RevisionRequestInline, OrderBidInline]
 
 
 admin.site.register(OrderSubmission)

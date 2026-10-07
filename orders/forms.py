@@ -9,7 +9,7 @@ from accounts.models import User, UserRole
 from catalog.course_picker import CourseUnitSelectionMixin
 from catalog.models import CourseProvider
 
-from .models import Order, OrderAttachment, PricingConfiguration, RevisionRequest
+from .models import Order, OrderAttachment, OrderBid, PricingConfiguration, RevisionRequest
 from .validators import validate_uploaded_file
 
 
@@ -323,6 +323,7 @@ class OrderAssignmentForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.previous_writer_id = None
         self.fields["assigned_writer"].queryset = User.objects.filter(
             role=UserRole.WRITER,
             is_active=True,
@@ -346,12 +347,45 @@ class OrderAssignmentForm(forms.ModelForm):
         order = super().save(commit=False)
         writer = self.cleaned_data["assigned_writer"]
         if commit:
-            order.assign_to(writer)
-            # assign_to saves its fields; persist the negotiated rate and notes separately.
-            order.writer_rate_per_page = self.cleaned_data.get("writer_rate_per_page")
-            order.admin_notes = self.cleaned_data.get("admin_notes", "")
-            order.save(update_fields=["writer_rate_per_page", "writer_total", "admin_notes", "updated_at"])
+            # Do not save this ModelForm instance after assignment.  It can
+            # contain stale values from before another administrator changed
+            # the order.  The model method locks and updates every mutable
+            # assignment field as one transition.
+            self.previous_writer_id = order.assign_to(
+                writer,
+                writer_rate_per_page=self.cleaned_data.get("writer_rate_per_page"),
+                admin_notes=self.cleaned_data.get("admin_notes", ""),
+            )
         return order
+
+
+class OrderBidForm(forms.Form):
+    """A writer's optional note when requesting an administrator assignment."""
+
+    message = forms.CharField(
+        required=False,
+        max_length=1000,
+        label="Message to the administrator",
+        help_text="Optional. Briefly explain why you are available and suitable for this assignment.",
+        widget=forms.Textarea(attrs={"rows": 5, "placeholder": "For example, I am available to complete this brief before the deadline."}),
+    )
+
+    def __init__(self, *args, order, writer, **kwargs):
+        self.order = order
+        self.writer = writer
+        super().__init__(*args, **kwargs)
+
+    def clean(self):
+        cleaned = super().clean()
+        if not OrderBid._writer_is_eligible(self.writer):
+            raise ValidationError("Writer approval and email verification are required before submitting a bid.")
+        if (
+            self.order.status != Order.Status.AVAILABLE
+            or self.order.payment_status != Order.PaymentStatus.PAID
+            or self.order.assigned_writer_id
+        ):
+            raise ValidationError("This order is no longer available for bid requests.")
+        return cleaned
 
 
 class OrderStatusForm(forms.Form):
@@ -364,23 +398,24 @@ class OrderStatusForm(forms.Form):
         transitions = self._allowed_transitions()
         self.fields["status"].choices = [(value, label) for value, label in Order.Status.choices if value in transitions]
 
-    def _allowed_transitions(self):
+    def _allowed_transitions(self, order=None):
+        order = order or self.order
         if self.actor.is_administrator:
             # Keep financial, delivery, revision, and cancellation transitions
             # behind dedicated audited actions. Administrators can still
             # correct the active work state after a writer is assigned.
-            if not self.order.assigned_writer_id:
+            if not order.assigned_writer_id:
                 return set()
             return {
                 Order.Status.ASSIGNED: {Order.Status.IN_PROGRESS},
                 Order.Status.IN_PROGRESS: {Order.Status.ASSIGNED},
-            }.get(self.order.status, set())
-        if self.actor.role == UserRole.WRITER and self.order.assigned_writer_id == self.actor.pk:
+            }.get(order.status, set())
+        if self.actor.role == UserRole.WRITER and order.assigned_writer_id == self.actor.pk:
             return {
                 Order.Status.ASSIGNED: {Order.Status.IN_PROGRESS},
-            }.get(self.order.status, set())
-        if self.actor.role == UserRole.CLIENT and self.order.client_id == self.actor.pk:
-            return {Order.Status.CANCELLED} if self.order.status in {Order.Status.DRAFT, Order.Status.PAYMENT_PENDING} else set()
+            }.get(order.status, set())
+        if self.actor.role == UserRole.CLIENT and order.client_id == self.actor.pk:
+            return {Order.Status.CANCELLED} if order.status in {Order.Status.DRAFT, Order.Status.PAYMENT_PENDING} else set()
         return set()
 
     def clean_status(self):
@@ -390,11 +425,17 @@ class OrderStatusForm(forms.Form):
         return status
 
     def save(self):
-        self.order.status = self.cleaned_data["status"]
-        if self.order.status == Order.Status.COMPLETED:
-            self.order.completed_at = timezone.now()
-        self.order.save(update_fields=["status", "completed_at", "updated_at"])
-        return self.order
+        with transaction.atomic():
+            locked_order = Order.objects.select_for_update().get(pk=self.order.pk)
+            status = self.cleaned_data["status"]
+            if status not in self._allowed_transitions(locked_order):
+                raise ValueError("This status change is no longer permitted.")
+            locked_order.status = status
+            if locked_order.status == Order.Status.COMPLETED:
+                locked_order.completed_at = timezone.now()
+            locked_order.save(update_fields=["status", "completed_at", "updated_at"])
+        self.order = locked_order
+        return locked_order
 
 
 class OrderUploadForm(forms.Form):

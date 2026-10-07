@@ -21,12 +21,13 @@ from .models import (
     PUBLIC_ORDER_UPLOAD_SESSION_KEY,
     Order,
     OrderAttachment,
+    OrderBid,
     OrderSubmission,
     PricingConfiguration,
     PublicOrderUploadBatch,
     RevisionRequest,
 )
-from .forms import OrderForm
+from .forms import OrderAssignmentForm, OrderForm, OrderStatusForm
 
 
 class OrderPricingTests(TestCase):
@@ -1506,6 +1507,28 @@ class AdminOrderWorkflowTests(TestCase):
         order.refresh_from_db()
         self.assertEqual(order.status, Order.Status.IN_PROGRESS)
 
+    def test_status_form_rechecks_the_locked_order_before_saving(self):
+        order = self.make_order(status=Order.Status.ASSIGNED)
+        order.assigned_writer = self.writer
+        order.save(update_fields=["assigned_writer", "updated_at"])
+        stale_order = Order.objects.get(pk=order.pk)
+        form = OrderStatusForm(
+            {"status": Order.Status.IN_PROGRESS},
+            order=stale_order,
+            actor=self.admin_user,
+        )
+        self.assertTrue(form.is_valid())
+
+        # Simulate a competing cancellation after the status choices were
+        # rendered.  The stale form must not bring the order back to life.
+        Order.objects.filter(pk=order.pk).update(status=Order.Status.CANCELLED, cancelled_at=timezone.now())
+
+        with self.assertRaisesMessage(ValueError, "no longer permitted"):
+            form.save()
+
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.CANCELLED)
+
     def test_admin_approval_records_reviewer_and_delivers_writer_submission(self):
         order = self.make_order(status=Order.Status.AWAITING_REVIEW)
         order.assigned_writer = self.writer
@@ -1591,6 +1614,39 @@ class AdminOrderWorkflowTests(TestCase):
         self.assertEqual(order.status, Order.Status.CANCELLED)
         self.assertIn("client requested", order.cancellation_reason)
         self.assertIsNotNone(order.cancelled_at)
+
+    def test_admin_cancellation_settles_pending_bids_and_clears_their_unread_alerts(self):
+        order = self.make_order(status=Order.Status.AVAILABLE)
+        bid = OrderBid.objects.create(order=order, writer=self.writer)
+        alert = AppNotification.objects.create(
+            recipient=self.admin_user,
+            order=order,
+            kind=AppNotification.Kind.WRITER_BID,
+            event_key="bid-alert-before-cancellation",
+            title="Pending writer bid",
+            body="A writer requested this order.",
+        )
+        self.client.force_login(self.admin_user)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(
+                reverse("orders:cancel", args=[order.order_number]),
+                {"reason": "The client withdrew the brief before work began."},
+            )
+
+        self.assertEqual(response.status_code, 302)
+        bid.refresh_from_db()
+        alert.refresh_from_db()
+        self.assertEqual(bid.status, OrderBid.Status.NOT_SELECTED)
+        self.assertIsNotNone(bid.reviewed_at)
+        self.assertIsNotNone(alert.read_at)
+        self.assertFalse(
+            AppNotification.objects.filter(
+                recipient=self.admin_user,
+                kind=AppNotification.Kind.WRITER_BID,
+                read_at__isnull=True,
+            ).exists()
+        )
 
     def test_revision_delivery_requires_a_revised_file(self):
         order = self.make_order(status=Order.Status.REVISION)
@@ -2031,7 +2087,7 @@ class ExternalPaymentConfirmationTests(TestCase):
         send_confirmation.assert_called_once()
 
     @patch("payments.notifications.send_payment_confirmation_once")
-    def test_confirmed_order_is_not_published_to_writers_until_priced(self, send_confirmation):
+    def test_confirmed_order_is_published_to_writers_before_a_rate_is_set(self, send_confirmation):
         self.client.force_login(self.admin_user)
         self.client.post(
             reverse("orders:confirm_external_payment", args=[self.order.order_number]),
@@ -2039,7 +2095,173 @@ class ExternalPaymentConfirmationTests(TestCase):
         )
         self.order.refresh_from_db()
 
-        self.assertFalse(Order.objects.available_to_writers().filter(pk=self.order.pk).exists())
-        self.order.writer_rate_per_page = Decimal("8.00")
-        self.order.save(update_fields=["writer_rate_per_page", "writer_total", "updated_at"])
         self.assertTrue(Order.objects.available_to_writers().filter(pk=self.order.pk).exists())
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class OrderBidWorkflowTests(TestCase):
+    def setUp(self):
+        self.admin_user = self.create_user("bid-admin@example.test", UserRole.ADMIN)
+        self.client_user = self.create_user("bid-client@example.test", UserRole.CLIENT)
+        self.writer = self.create_user("bid-writer@example.test", UserRole.WRITER, approved=True)
+        self.other_writer = self.create_user("other-bid-writer@example.test", UserRole.WRITER, approved=True)
+        self.level = CourseLevel.objects.create(provider="CIPD", level=5)
+        self.unit = CourseUnit.objects.create(course_level=self.level, code="5CO01", name="Performance")
+        self.order = Order.objects.create(
+            client=self.client_user,
+            course_level=self.level,
+            unit=self.unit,
+            assignment_title="Bid-ready paid order",
+            assignment_description="A detailed assignment brief for bid workflow testing.",
+            word_count=550,
+            referencing_style="Harvard",
+            deadline=timezone.now() + timedelta(days=5),
+            payment_status=Order.PaymentStatus.PAID,
+            status=Order.Status.AVAILABLE,
+        )
+
+    def create_user(self, email, role, *, approved=False):
+        user = User.objects.create_user(
+            email=email,
+            password="Strong!Pass123",
+            first_name="Bid",
+            last_name=role.title(),
+            phone_number=f"+447703{User.objects.count() + 100000:06d}",
+            country=Country.UNITED_KINGDOM,
+            role=role,
+            is_email_verified=True,
+        )
+        if approved:
+            user.is_writer_approved = True
+            user.save(update_fields=["is_writer_approved"])
+        return user
+
+    def test_paid_available_order_without_writer_rate_is_visible_and_accepts_a_bid(self):
+        self.assertIsNone(self.order.writer_rate_per_page)
+        self.client.force_login(self.writer)
+
+        list_response = self.client.get(reverse("orders:list"), {"status": Order.Status.AVAILABLE})
+        detail_response = self.client.get(reverse("orders:detail", args=[self.order.order_number]))
+        bid_response = self.client.post(
+            reverse("orders:submit_bid", args=[self.order.order_number]),
+            {"message": "I am available to complete this assignment before its deadline."},
+        )
+
+        self.assertContains(list_response, self.order.order_number)
+        self.assertEqual(detail_response.status_code, 200)
+        self.assertContains(detail_response, "Submit bid")
+        self.assertRedirects(bid_response, reverse("orders:detail", args=[self.order.order_number]), fetch_redirect_response=False)
+        bid = OrderBid.objects.get(order=self.order, writer=self.writer)
+        self.assertEqual(bid.status, OrderBid.Status.PENDING)
+        self.assertIn("available to complete", bid.message)
+        self.assertTrue(
+            AppNotification.objects.filter(
+                recipient=self.admin_user,
+                order=self.order,
+                kind=AppNotification.Kind.WRITER_BID,
+                link=reverse("orders:assign", args=[self.order.order_number]),
+            ).exists()
+        )
+
+    def test_writer_cannot_bid_on_an_unpaid_or_non_available_order(self):
+        self.order.payment_status = Order.PaymentStatus.PENDING
+        self.order.save(update_fields=["payment_status", "updated_at"])
+        self.client.force_login(self.writer)
+
+        response = self.client.post(reverse("orders:submit_bid", args=[self.order.order_number]), {"message": "Please assign me."})
+
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(OrderBid.objects.filter(order=self.order).exists())
+
+    def test_assigning_a_writer_marks_their_bid_selected_and_closes_competing_bids(self):
+        selected_bid, _ = OrderBid.submit(order_id=self.order.pk, writer=self.writer, message="I can take this.")
+        other_bid, _ = OrderBid.submit(order_id=self.order.pk, writer=self.other_writer, message="I am also available.")
+
+        self.order.assign_to(self.writer)
+
+        selected_bid.refresh_from_db()
+        other_bid.refresh_from_db()
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.assigned_writer, self.writer)
+        self.assertEqual(self.order.status, Order.Status.ASSIGNED)
+        self.assertEqual(selected_bid.status, OrderBid.Status.SELECTED)
+        self.assertEqual(other_bid.status, OrderBid.Status.NOT_SELECTED)
+
+        self.order.assign_to(self.other_writer)
+
+        selected_bid.refresh_from_db()
+        other_bid.refresh_from_db()
+        self.assertEqual(selected_bid.status, OrderBid.Status.NOT_SELECTED)
+        self.assertEqual(other_bid.status, OrderBid.Status.SELECTED)
+
+    def test_assignment_form_uses_locked_prior_writer_and_rate_not_stale_instance_values(self):
+        stale_order = Order.objects.get(pk=self.order.pk)
+        form = OrderAssignmentForm(
+            {
+                "assigned_writer": self.writer.pk,
+                "writer_rate_per_page": "9.50",
+                "admin_notes": "New administrator allocation terms.",
+            },
+            instance=stale_order,
+        )
+        self.assertTrue(form.is_valid())
+
+        # Simulate another administrator completing an assignment after this
+        # browser form has been validated but before it is saved.
+        self.order.assign_to(
+            self.other_writer,
+            writer_rate_per_page=Decimal("7.00"),
+            admin_notes="The first administrator's notes.",
+        )
+
+        saved_order = form.save()
+
+        saved_order.refresh_from_db()
+        self.assertEqual(form.previous_writer_id, self.other_writer.pk)
+        self.assertEqual(saved_order.assigned_writer, self.writer)
+        self.assertEqual(saved_order.writer_rate_per_page, Decimal("9.50"))
+        self.assertEqual(saved_order.writer_total, saved_order.page_count * Decimal("9.50"))
+        self.assertEqual(saved_order.admin_notes, "New administrator allocation terms.")
+
+    def test_assignment_settles_pending_bid_alerts_so_they_leave_the_unread_count(self):
+        selected_bid = OrderBid.objects.create(order=self.order, writer=self.writer)
+        other_bid = OrderBid.objects.create(order=self.order, writer=self.other_writer)
+        alert = AppNotification.objects.create(
+            recipient=self.admin_user,
+            order=self.order,
+            kind=AppNotification.Kind.WRITER_BID,
+            event_key="bid-alert-before-assignment",
+            title="Pending writer bid",
+            body="A writer requested this order.",
+        )
+
+        self.order.assign_to(self.writer, writer_rate_per_page=Decimal("8.00"))
+
+        selected_bid.refresh_from_db()
+        other_bid.refresh_from_db()
+        alert.refresh_from_db()
+        self.assertEqual(selected_bid.status, OrderBid.Status.SELECTED)
+        self.assertEqual(other_bid.status, OrderBid.Status.NOT_SELECTED)
+        self.assertIsNotNone(alert.read_at)
+        self.assertFalse(
+            AppNotification.objects.filter(
+                recipient=self.admin_user,
+                kind=AppNotification.Kind.WRITER_BID,
+                read_at__isnull=True,
+            ).exists()
+        )
+
+    def test_admin_can_review_pending_bids_without_losing_direct_assignment_choice(self):
+        OrderBid.submit(order_id=self.order.pk, writer=self.writer, message="I can start promptly.")
+        self.client.force_login(self.admin_user)
+
+        detail_response = self.client.get(reverse("orders:detail", args=[self.order.order_number]))
+        assign_response = self.client.get(reverse("orders:assign", args=[self.order.order_number]))
+
+        self.assertEqual(detail_response.status_code, 200)
+        self.assertContains(detail_response, "Writer bid requests")
+        self.assertContains(detail_response, self.writer.full_name)
+        self.assertContains(detail_response, "assign a writer who has not submitted a bid")
+        self.assertEqual(assign_response.status_code, 200)
+        self.assertContains(assign_response, "Writer bid requests")
+        self.assertContains(assign_response, self.writer.full_name)

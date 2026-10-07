@@ -490,7 +490,9 @@ class AdminUserProfileForm(forms.ModelForm):
 
     def clean_email(self):
         email = User.objects.normalize_email(self.cleaned_data["email"])
-        validate_allowed_account_email(email)
+        current_email = self.user.email if self.user and self.user.pk else ""
+        if email.lower() != current_email.lower():
+            validate_allowed_account_email(email)
         if User.objects.filter(email__iexact=email).exclude(pk=self.user.pk).exists():
             raise ValidationError("An account already uses this email address.")
         return email

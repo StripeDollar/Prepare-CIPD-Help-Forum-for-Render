@@ -9,6 +9,7 @@
   {% url 'communications:list' as messages_url %}
   {% url 'orders:assign' order.order_number as assign_order_url %}
   {% url 'orders:edit' order.order_number as edit_order_url %}
+  {% url 'orders:submit_bid' order.order_number as submit_bid_url %}
   {% url 'orders:take' order.order_number as take_order_url %}
   {% url 'orders:accept_assignment' order.order_number as accept_assignment_url %}
   {% url 'orders:decline' order.order_number as decline_order_url %}
@@ -45,7 +46,14 @@
       {% if client_can_edit_order %}<a class="btn" href="{{ client_edit_url|default:'#' }}"><i data-lucide="file-pen-line"></i>Edit order</a>{% endif %}
       {% if user.role == 'client' and order.status == 'completed' %}<a class="btn" href="{{ review_url|default:'#' }}"><i data-lucide="star"></i>Leave review</a>{% endif %}
       {% if user.role == 'client' %}<a class="btn btn--warning" href="{{ complaint_url|default:'#' }}"><i data-lucide="message-square-warning"></i>Raise complaint</a>{% endif %}
-      {% if user.role == 'writer' and order.status == 'available' %}<form method="post" action="{{ take_order_url|default:'' }}">{% csrf_token %}<button class="btn btn--success" type="submit"><i data-lucide="circle-check"></i>Accept order</button></form>{% endif %}
+      {% if user.role == 'writer' and order.status == 'available' %}
+        {% if writer_bid and writer_bid.status == 'pending' %}
+          <span class="status-badge status-badge--assigned" title="Your request is awaiting an administrator decision">Bid submitted</span>
+        {% else %}
+          <a class="btn btn--primary" href="{{ submit_bid_url|default:'#' }}"><i data-lucide="send"></i>{% if writer_bid %}Submit new bid{% else %}Submit bid{% endif %}</a>
+        {% endif %}
+        {% if order.writer_rate_per_page %}<form method="post" action="{{ take_order_url|default:'' }}">{% csrf_token %}<button class="btn btn--success" type="submit"><i data-lucide="circle-check"></i>Accept order</button></form>{% endif %}
+      {% endif %}
       {% if user.role == 'writer' and order.status == 'assigned' %}<form method="post" action="{{ accept_assignment_url|default:'' }}">{% csrf_token %}<button class="btn btn--primary" type="submit"><i data-lucide="play"></i>Start work</button></form><form method="post" action="{{ decline_order_url|default:'' }}">{% csrf_token %}<button class="btn btn--text" type="submit">Decline</button></form>{% endif %}
       {% if user.role == 'writer' and order.status == 'revision' %}<form method="post" action="{{ take_revision_url|default:'' }}">{% csrf_token %}<button class="btn btn--warning" type="submit"><i data-lucide="rotate-ccw"></i>Take revision</button></form>{% endif %}
       {% if user.is_administrator %}
@@ -106,6 +114,24 @@
               {% if order.status != 'cancelled' and order.status != 'completed' %}<a class="btn btn--danger" href="{{ cancel_order_url|default:'#' }}"><i data-lucide="ban"></i>Cancel order</a>{% endif %}
             </div>
           </div>
+          {% if order.status == 'available' %}
+            <div class="form-section">
+              <h4 class="form-section__heading">Writer bid requests</h4>
+              {% if pending_bids %}
+                <div class="detail-list">
+                  {% for bid in pending_bids %}
+                    <div>
+                      <span class="detail-list__label">{{ bid.writer.full_name|default:bid.writer.email }}</span>
+                      <span class="detail-list__value">Requested {{ bid.submitted_at|date:'d M Y, H:i' }}{% if bid.message %}<br><span class="text-muted">{{ bid.message|linebreaksbr }}</span>{% endif %}</span>
+                    </div>
+                  {% endfor %}
+                </div>
+                <p class="text-muted" style="margin: 12px 0 0; line-height:1.5;">Use Manage assignment to select any eligible writer. You can still assign a writer who has not submitted a bid.</p>
+              {% else %}
+                <p class="text-muted" style="margin:0; line-height:1.5;">No writer bids have been submitted. You can still assign any eligible writer.</p>
+              {% endif %}
+            </div>
+          {% endif %}
         {% endif %}
       </div>
     </article>

@@ -12,6 +12,20 @@
       <p>Start a conversation with support or open an existing thread.</p>
     </div>
     <div class="dashboard-page-heading__actions">
+      {% if unread_messages_count %}
+        <form method="post" action="{% url 'communications:messages_mark_all' %}">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="read">
+          <button class="btn btn--secondary" type="submit"><i data-lucide="check-check"></i>Mark all read</button>
+        </form>
+      {% endif %}
+      {% if read_messages_count %}
+        <form method="post" action="{% url 'communications:messages_mark_all' %}">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="unread">
+          <button class="btn" type="submit"><i data-lucide="mail-warning"></i>Mark all unread</button>
+        </form>
+      {% endif %}
       <a class="btn btn--primary" href="{{ conversation_start_url }}"><i data-lucide="square-pen"></i>New conversation</a>
     </div>
   </div>
@@ -23,15 +37,18 @@
       </header>
       <div class="conversation-list__body">
         {% for conversation in conversations %}
-          {% url 'communications:detail' conversation.pk as conversation_url %}
-          <a class="conversation" href="{{ conversation_url }}">
-            <span class="conversation__avatar">{{ conversation.created_by.first_name|default:'C'|slice:':1' }}{{ conversation.created_by.last_name|default:''|slice:':1' }}</span>
-            <span class="conversation__body">
-              <span class="conversation__name">{{ conversation.subject|default:'Conversation' }}</span>
-              <span class="conversation__snippet">{% if conversation.order %}Order {{ conversation.order.order_number }}{% else %}Started by {{ conversation.created_by.full_name|default:conversation.created_by.email }}{% endif %}</span>
-            </span>
-            <span class="conversation__time">{{ conversation.last_message_at|default:conversation.created_at|date:'d M' }}</span>
-          </a>
+          {% url 'communications:conversation_open' conversation.pk as conversation_open_url %}
+          <form class="conversation-open-form" method="post" action="{{ conversation_open_url }}">
+            {% csrf_token %}
+            <button class="conversation" type="submit">
+              <span class="conversation__avatar">{{ conversation.created_by.first_name|default:'C'|slice:':1' }}{{ conversation.created_by.last_name|default:''|slice:':1' }}</span>
+              <span class="conversation__body">
+                <span class="conversation__name">{{ conversation.subject|default:'Conversation' }}</span>
+                <span class="conversation__snippet">{% if conversation.order %}Order {{ conversation.order.order_number }}{% else %}Started by {{ conversation.created_by.full_name|default:conversation.created_by.email }}{% endif %}</span>
+              </span>
+              <span class="conversation__time">{{ conversation.last_message_at|default:conversation.created_at|date:'d M' }}</span>
+            </button>
+          </form>
         {% empty %}
           <div class="empty-state">
             <div>

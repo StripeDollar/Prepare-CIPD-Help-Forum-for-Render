@@ -7,13 +7,22 @@
 {% block dashboard_content %}
   {% url 'communications:list' as conversations_url %}
   {% url 'communications:start' as conversation_start_url %}
+  {% url 'communications:conversation_open' conversation.pk as conversation_open_url %}
   <div class="dashboard-page-heading">
     <div>
       <a class="btn btn--text" href="{{ conversations_url }}"><i data-lucide="arrow-left"></i>All conversations</a>
       <h2 style="margin-top:14px;">{{ conversation.subject|default:'Conversation' }}</h2>
       <p>{% if conversation.order %}Related order: {{ conversation.order.order_number }}{% else %}Conversation started {{ conversation.created_at|date:'d M Y, H:i' }}{% endif %}</p>
     </div>
-    <div class="dashboard-page-heading__actions"><a class="btn btn--primary" href="{{ conversation_start_url }}"><i data-lucide="square-pen"></i>New conversation</a></div>
+    <div class="dashboard-page-heading__actions">
+      {% if has_unread_messages %}
+        <form method="post" action="{{ conversation_open_url }}">
+          {% csrf_token %}
+          <button class="btn btn--secondary" type="submit"><i data-lucide="check"></i>Mark thread read</button>
+        </form>
+      {% endif %}
+      <a class="btn btn--primary" href="{{ conversation_start_url }}"><i data-lucide="square-pen"></i>New conversation</a>
+    </div>
   </div>
 
   <section class="message-layout">

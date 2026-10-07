@@ -840,7 +840,10 @@ def admin_dashboard(request):
         status=Order.Status.DRAFT,
         payment_status=Order.PaymentStatus.PENDING,
     ).count()
-    available_orders = Order.objects.filter(status=Order.Status.AVAILABLE).count()
+    # Match the writer marketplace exactly.  A stale or malformed unpaid row
+    # with an available status is not ready for allocation and must not inflate
+    # the dashboard queue badge.
+    available_orders = Order.objects.available_to_writers().count()
     assigned_orders = Order.objects.filter(
         status__in=[Order.Status.ASSIGNED, Order.Status.IN_PROGRESS]
     ).count()
@@ -1218,6 +1221,7 @@ def _writer_deletion_blockers(writer):
 
     checks = {
         "assigned orders": writer.assigned_orders.exists(),
+        "order bids": writer.order_bids.exists(),
         "uploaded order files": writer.order_uploads.exists(),
         "submitted work": writer.order_submissions.exists(),
         "reviewed submissions": writer.reviewed_submissions.exists(),

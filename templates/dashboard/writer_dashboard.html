@@ -110,14 +110,14 @@
 
   <section class="dashboard-grid dashboard-grid--two writer-section-gap">
     <article class="dashboard-panel">
-      <header class="dashboard-panel__header"><div><h3>Available opportunities</h3><p>Review paid briefs before accepting work into your queue.</p></div><a class="btn btn--text" href="{{ orders_url|default:'#' }}?status=available">Browse all<i data-lucide="arrow-right"></i></a></header>
+      <header class="dashboard-panel__header"><div><h3>Available opportunities</h3><p>Review paid briefs, submit a bid for administrator allocation, or accept a priced order.</p></div><a class="btn btn--text" href="{{ orders_url|default:'#' }}?status=available">Browse all<i data-lucide="arrow-right"></i></a></header>
       <div class="dashboard-panel__body">
         <div class="deadline-list writer-opportunity-list">
           {% for order in available_orders|slice:':3' %}
             {% url 'orders:detail' order.order_number as order_url %}
             <div class="deadline-item"><span class="deadline-item__date">{{ order.page_count|default:'-' }} pg</span><span class="deadline-item__content"><a class="deadline-item__title" href="{{ order_url|default:'#' }}">{{ order.course_level.provider|default:'Course' }} {{ order.course_level|default:'' }}: {{ order.assignment_title|default:'Assignment brief' }}</a><span class="deadline-item__meta">Due {{ order.deadline|date:'d M, H:i'|default:'not set' }}{% if order.writer_rate_per_page %} | Rate GBP {{ order.writer_rate_per_page }} per page{% endif %}</span></span><a class="btn btn--sm" href="{{ order_url|default:'#' }}">Review</a></div>
           {% empty %}
-            <div class="empty-state"><div><span class="empty-state__icon"><i data-lucide="inbox"></i></span><h3>No available orders right now</h3><p>Paid work is listed here when it is ready for an approved writer to accept.</p><a class="btn btn--primary" href="{{ orders_url|default:'#' }}?status=available">Refresh list</a></div></div>
+            <div class="empty-state"><div><span class="empty-state__icon"><i data-lucide="inbox"></i></span><h3>No available orders right now</h3><p>Paid work is listed here when it is ready for an approved writer to review or bid on.</p><a class="btn btn--primary" href="{{ orders_url|default:'#' }}?status=available">Refresh list</a></div></div>
           {% endfor %}
         </div>
       </div>
