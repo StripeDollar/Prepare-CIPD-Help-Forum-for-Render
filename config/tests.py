@@ -331,6 +331,9 @@ class PublicSeoPageTests(TestCase):
         self.assertContains(response, 'data-course-carousel-next')
         self.assertContains(response, 'data-course-carousel-toggle')
         self.assertContains(response, '<figcaption>', count=3)
+        self.assertContains(response, 'class="home-assignment-alert"')
+        self.assertContains(response, "Pass Your CIPD, CIPS &amp; CMI Assignments")
+        self.assertContains(response, 'aria-label="Alerts and banners"')
         for provider in ("cipd", "cmi", "cips"):
             route_name = f"{provider}_assignment_support"
             self.assertContains(response, reverse(route_name))

@@ -6,6 +6,18 @@
 {% block nav_home %}active{% endblock %}
 {% block body_class %}home-page{% endblock %}
 
+{% block home_alert %}
+  <aside class="home-assignment-alert" aria-label="Alerts and banners">
+    <span class="home-assignment-alert__icon" aria-hidden="true"><i data-lucide="megaphone"></i></span>
+    <span class="home-assignment-alert__content">
+      <span class="home-assignment-alert__label">Alerts and banners</span>
+      <strong class="home-assignment-alert__message">Pass Your CIPD, CIPS &amp; CMI Assignments</strong>
+      <span class="home-assignment-alert__description">Focused support for your unit, brief and deadline.</span>
+    </span>
+    <a class="home-assignment-alert__cta" href="#support">Explore support <i data-lucide="arrow-down" aria-hidden="true"></i></a>
+  </aside>
+{% endblock %}
+
 {% block extra_head %}
   <meta property="og:type" content="website">
   <meta property="og:title" content="CIPD Help Forum | Get Expert CIPD, CIPS, CMI Assignment Help &amp; Support">
@@ -72,9 +84,9 @@
     </div>
     <p class="hero-writer-link"><i data-lucide="pen-line" aria-hidden="true"></i><span>Are you a writer? <a href="{% url 'register_writer' %}">Register as a writer</a></span></p>
     <nav class="hero-course-links" aria-label="Course support routes">
-      <a href="{% url 'cipd_assignment_support' %}"><span>CIPD</span><small>People practice</small></a>
-      <a href="{% url 'cmi_assignment_support' %}"><span>CMI</span><small>Management</small></a>
-      <a href="{% url 'cips_assignment_support' %}"><span>CIPS</span><small>Procurement</small></a>
+      <a class="hero-course-link hero-course-link--cipd" href="{% url 'cipd_assignment_support' %}"><span>CIPD</span><small>People practice</small></a>
+      <a class="hero-course-link hero-course-link--cmi" href="{% url 'cmi_assignment_support' %}"><span>CMI</span><small>Management</small></a>
+      <a class="hero-course-link hero-course-link--cips" href="{% url 'cips_assignment_support' %}"><span>CIPS</span><small>Procurement</small></a>
     </nav>
     <div class="hero-stat-row" aria-label="Service highlights">
       <div class="hero-stat"><strong data-home-count data-count-to="24" data-count-suffix=" hrs">24 hrs</strong><span>Quote response target</span></div>
@@ -119,10 +131,10 @@
 
 <section class="trust-strip" aria-label="Service standards">
   <div class="container trust-items">
-    <div class="trust-item"><i data-lucide="shield-check" aria-hidden="true"></i><span>Confidential handling</span></div>
-    <div class="trust-item"><i data-lucide="receipt-pound-sterling" aria-hidden="true"></i><span>Clear price before checkout</span></div>
-    <div class="trust-item"><i data-lucide="file-lock-2" aria-hidden="true"></i><span>Secure file sharing</span></div>
-    <div class="trust-item"><i data-lucide="messages-square" aria-hidden="true"></i><span>Human support</span></div>
+    <div class="trust-item trust-item--confidential"><i data-lucide="shield-check" aria-hidden="true"></i><span>Confidential handling</span></div>
+    <div class="trust-item trust-item--pricing"><i data-lucide="receipt-pound-sterling" aria-hidden="true"></i><span>Clear price before checkout</span></div>
+    <div class="trust-item trust-item--files"><i data-lucide="file-lock-2" aria-hidden="true"></i><span>Secure file sharing</span></div>
+    <div class="trust-item trust-item--support"><i data-lucide="messages-square" aria-hidden="true"></i><span>Human support</span></div>
   </div>
 </section>
 
@@ -246,22 +258,22 @@
       <p class="lead">No hidden stages. Your account gives you a record of the brief, updates and deliveries in one place.</p>
     </div>
     <div class="process-grid">
-      <div class="process-step">
+      <div class="process-step process-step--brief">
         <span class="step-number">01</span>
         <h3>Share your brief</h3>
         <p>Tell us your course, unit, deadline, word count and what you need help with.</p>
       </div>
-      <div class="process-step">
+      <div class="process-step process-step--quote">
         <span class="step-number">02</span>
         <h3>Review your quote</h3>
         <p>See page count, price and timeline before you decide whether to proceed.</p>
       </div>
-      <div class="process-step">
+      <div class="process-step process-step--track">
         <span class="step-number">03</span>
         <h3>Track the work</h3>
         <p>Use your secure dashboard for messages, attached files, payments and progress.</p>
       </div>
-      <div class="process-step">
+      <div class="process-step process-step--receive">
         <span class="step-number">04</span>
         <h3>Receive and review</h3>
         <p>Access your completed files, request a revision where applicable, and retain your order record.</p>
