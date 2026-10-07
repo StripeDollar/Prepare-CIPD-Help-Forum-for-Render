@@ -1,20 +1,21 @@
 services:
   - type: web
     name: cipd-help-forum
-    runtime: docker
+    runtime: python
     plan: starter
     region: frankfurt
-    dockerfilePath: ./Dockerfile
-    dockerContext: .
+    buildCommand: "pip install -r requirements.txt && python manage.py collectstatic --noinput"
+    preDeployCommand: "python manage.py migrate --noinput && python manage.py seed_catalogue"
+    startCommand: "gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers ${WEB_CONCURRENCY:-3} --access-logfile - --error-logfile -"
     autoDeployTrigger: commit
     healthCheckPath: /healthz/
-    preDeployCommand: /bin/sh /app/scripts/render_predeploy.sh
-    dockerCommand: /bin/sh /app/scripts/render_start.sh
     disk:
       name: cipd-help-media
       mountPath: /app/media
       sizeGB: 10
     envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.10"
       - key: DJANGO_SECRET_KEY
         generateValue: true
       - key: DJANGO_DEBUG
