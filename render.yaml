@@ -1,21 +1,19 @@
 services:
   - type: web
     name: cipd-help-forum
-    runtime: python
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
     plan: starter
     region: frankfurt
-    buildCommand: "pip install -r requirements.txt && python manage.py collectstatic --noinput"
-    preDeployCommand: "python manage.py migrate --noinput && python manage.py seed_catalogue"
-    startCommand: "gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers ${WEB_CONCURRENCY:-3} --access-logfile - --error-logfile -"
+    preDeployCommand: "sh scripts/render_predeploy.sh"
     autoDeployTrigger: commit
     healthCheckPath: /healthz/
     disk:
       name: cipd-help-media
-      mountPath: /opt/render/project/src/media
+      mountPath: /app/media
       sizeGB: 10
     envVars:
-      - key: PYTHON_VERSION
-        value: "3.12.10"
       - key: DJANGO_SECRET_KEY
         generateValue: true
       - key: DJANGO_DEBUG
@@ -31,7 +29,7 @@ services:
       - key: DJANGO_SECURE_SSL_REDIRECT
         value: "1"
       - key: DJANGO_MEDIA_ROOT
-        value: /opt/render/project/src/media
+        value: /app/media
       - key: DB_CONN_MAX_AGE
         value: "60"
       - key: DATABASE_URL

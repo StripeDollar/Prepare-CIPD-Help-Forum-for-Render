@@ -232,6 +232,7 @@ class ClientComplaintTests(TestCase):
 @override_settings(SECURE_SSL_REDIRECT=False, EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
 class MessageNotificationTests(TestCase):
     def setUp(self):
+        mail.outbox.clear()
         self.admin = self.create_user("admin-notify@example.test", UserRole.ADMIN, is_staff=True, is_superuser=True)
         self.writer = self.create_user(
             "writer-notify@example.test",
@@ -296,9 +297,14 @@ class MessageNotificationTests(TestCase):
         mocked_send_mail.assert_called_once()
 
 
-@override_settings(SECURE_SSL_REDIRECT=False, EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+@override_settings(
+    SECURE_SSL_REDIRECT=False,
+    EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+    ADMIN_EMAIL="",
+)
 class OrderPlacementNotificationTests(TestCase):
     def setUp(self):
+        mail.outbox.clear()
         self.admin = self.create_user(
             "order-admin@example.test",
             UserRole.ADMIN,

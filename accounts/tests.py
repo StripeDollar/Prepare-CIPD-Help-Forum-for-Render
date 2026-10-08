@@ -702,6 +702,7 @@ class EmailChangeSecurityTests(TestCase):
 
     def setUp(self):
         cache.clear()
+        mail.outbox.clear()
         self.user = User.objects.create_user(
             email="admin.legacy@example.test",
             password=self.password,

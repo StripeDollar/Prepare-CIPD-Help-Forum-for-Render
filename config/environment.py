@@ -42,4 +42,5 @@ def database_settings_from_environment(environment: dict[str, str], fallback: di
 def media_root_from_environment(environment: dict[str, str], base_dir: Path) -> Path:
     """Allow a host-mounted media directory without changing local defaults."""
 
-    return Path(environment.get("DJANGO_MEDIA_ROOT", str(base_dir / "media")))
+    configured_root = str(environment.get("DJANGO_MEDIA_ROOT", "") or "").strip()
+    return Path(configured_root) if configured_root else base_dir / "media"

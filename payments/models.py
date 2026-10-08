@@ -418,7 +418,11 @@ class WriterPayout(models.Model):
 
         if not getattr(order, "pk", None):
             return None
-        locked_order = Order.objects.select_for_update().select_related("assigned_writer").get(pk=order.pk)
+        # ``assigned_writer`` is nullable. On PostgreSQL, joining it here
+        # makes ``SELECT ... FOR UPDATE`` try to lock the nullable side of an
+        # outer join, which PostgreSQL rejects. Lock the mutable order row
+        # first, then resolve the assigned writer only after it is eligible.
+        locked_order = Order.objects.select_for_update().get(pk=order.pk)
         existing = cls.objects.select_for_update().filter(order=locked_order).first()
         if existing:
             return existing
@@ -429,6 +433,7 @@ class WriterPayout(models.Model):
             or locked_order.writer_total <= Decimal("0.00")
         ):
             return None
+        writer = locked_order.assigned_writer
         try:
             # The nested transaction keeps an unlikely unique-race from
             # invalidating the outer completion transaction on databases that
@@ -436,7 +441,7 @@ class WriterPayout(models.Model):
             with transaction.atomic():
                 return cls.objects.create(
                     order=locked_order,
-                    writer=locked_order.assigned_writer,
+                    writer=writer,
                     amount=locked_order.writer_total,
                 )
         except IntegrityError:

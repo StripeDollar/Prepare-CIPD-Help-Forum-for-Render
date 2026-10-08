@@ -5,7 +5,9 @@ from unittest.mock import patch
 
 from django.core import mail
 from django.core.management import call_command
+from django.db import connection, transaction
 from django.test import TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
@@ -16,6 +18,7 @@ from orders.models import Order, OrderBid
 from .models import AppNotification, OrderLifecycleEmailDelivery
 from .services import (
     _deliver_lifecycle_email,
+    _lifecycle_order,
     notify_order_assigned,
     notify_order_bid_submitted,
     notify_order_cancelled,
@@ -26,6 +29,7 @@ from .services import (
 @override_settings(SECURE_SSL_REDIRECT=False, EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
 class OrderLifecycleNotificationServiceTests(TestCase):
     def setUp(self):
+        mail.outbox.clear()
         self.admin = self.create_user(
             "lifecycle-admin@example.test",
             UserRole.ADMIN,
@@ -75,6 +79,23 @@ class OrderLifecycleNotificationServiceTests(TestCase):
 
     def order_url(self):
         return f"https://example.test{reverse('orders:detail', args=[self.order.order_number])}"
+
+    def test_lifecycle_lock_targets_only_the_order_with_optional_relations(self):
+        """PostgreSQL permits the lock even when the order has no writer."""
+
+        with transaction.atomic():
+            with CaptureQueriesContext(connection) as captured_queries:
+                locked_order = _lifecycle_order(self.order, lock=True)
+
+        self.assertEqual(locked_order.pk, self.order.pk)
+        if connection.features.has_select_for_update_of:
+            lock_queries = [
+                query["sql"]
+                for query in captured_queries.captured_queries
+                if "FOR UPDATE" in query["sql"].upper()
+            ]
+            self.assertEqual(len(lock_queries), 1)
+            self.assertIn('FOR UPDATE OF "orders_order"', lock_queries[0])
 
     def test_assignment_notifies_writer_and_client_with_detailed_writer_email(self):
         self.order.assign_to(self.writer)

@@ -6,7 +6,9 @@ import json
 from unittest.mock import patch
 
 from django.core.exceptions import ValidationError
+from django.db import connection
 from django.test import TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 
@@ -695,7 +697,11 @@ class WriterPayoutTests(TestCase):
         return order
 
     def test_ensure_for_order_creates_one_pending_payout_for_eligible_completed_order(self):
-        payout = WriterPayout.ensure_for_order(self.completed_order)
+        # PostgreSQL rejects ``FOR UPDATE`` queries that include the nullable
+        # assigned-writer outer join. Capture the first order lookup so this
+        # stays an order-only lock on every supported database backend.
+        with CaptureQueriesContext(connection) as queries:
+            payout = WriterPayout.ensure_for_order(self.completed_order)
         second_call = WriterPayout.ensure_for_order(self.completed_order)
 
         self.assertIsNotNone(payout)
@@ -705,6 +711,13 @@ class WriterPayoutTests(TestCase):
         self.assertEqual(payout.currency, "GBP")
         self.assertEqual(payout.status, WriterPayout.Status.PENDING)
         self.assertEqual(WriterPayout.objects.count(), 1)
+        order_lock_queries = [
+            query["sql"]
+            for query in queries.captured_queries
+            if "SELECT" in query["sql"].upper() and "orders_order" in query["sql"]
+        ]
+        self.assertTrue(order_lock_queries)
+        self.assertNotIn(" JOIN ", order_lock_queries[0].upper())
 
     def test_ensure_for_order_rejects_incomplete_or_unpriced_orders(self):
         incomplete = self.make_order("In progress assignment")

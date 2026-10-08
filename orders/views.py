@@ -999,14 +999,22 @@ def process_revision(request, order_number):
                     order.save(update_fields=["status", "updated_at"])
                     transition = "in_progress"
             elif action == "deliver":
+                # PostgreSQL does not permit ``FOR UPDATE`` on a DISTINCT
+                # result set. Filter the locked submissions through an
+                # attachment subquery instead of joining attachments and
+                # deduplicating the parent rows.
+                revision_submission_ids = OrderAttachment.objects.filter(
+                    order=order,
+                    kind=OrderAttachment.AttachmentKind.REVISION,
+                    submission__isnull=False,
+                ).values("submission_id")
                 revision_submission = (
                     OrderSubmission.objects.select_for_update()
                     .filter(
                         order=order,
                         kind=OrderSubmission.SubmissionKind.REVISED,
-                        attachments__kind=OrderAttachment.AttachmentKind.REVISION,
+                        pk__in=revision_submission_ids,
                     )
-                    .distinct()
                     .order_by("-submitted_at", "-pk")
                     .first()
                 )

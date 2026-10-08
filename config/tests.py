@@ -47,13 +47,34 @@ class DeploymentConfigurationTests(SimpleTestCase):
         self.assertEqual(configuration, fallback)
         self.assertIsNot(configuration, fallback)
         self.assertEqual(media_root_from_environment({}, Path("project")), Path("project") / "media")
+        self.assertEqual(media_root_from_environment({"DJANGO_MEDIA_ROOT": ""}, Path("project")), Path("project") / "media")
 
-    def test_native_render_media_disk_and_environment_use_the_same_path(self):
+    def test_docker_render_media_disk_environment_and_runtime_use_the_same_path(self):
         render_configuration = (Path(__file__).resolve().parent.parent / "render.yaml").read_text(encoding="utf-8")
-        media_root = "/opt/render/project/src/media"
+        media_root = "/app/media"
 
+        self.assertIn("runtime: docker", render_configuration)
+        self.assertIn("dockerfilePath: ./Dockerfile", render_configuration)
+        self.assertIn("dockerContext: .", render_configuration)
+        self.assertIn('preDeployCommand: "sh scripts/render_predeploy.sh"', render_configuration)
+        self.assertNotIn("buildCommand:", render_configuration)
+        self.assertNotIn("startCommand:", render_configuration)
         self.assertIn(f"mountPath: {media_root}", render_configuration)
         self.assertIn(f"value: {media_root}", render_configuration)
+
+    def test_docker_image_collects_static_files_and_repairs_media_disk_ownership_at_runtime(self):
+        project_root = Path(__file__).resolve().parent.parent
+        dockerfile = (project_root / "Dockerfile").read_text(encoding="utf-8")
+        entrypoint = (project_root / "scripts" / "docker-entrypoint.sh").read_text(encoding="utf-8")
+
+        self.assertIn("python manage.py collectstatic --noinput", dockerfile)
+        self.assertIn('ENTRYPOINT ["/usr/local/bin/docker-entrypoint"]', dockerfile)
+        self.assertIn("EXPOSE 10000", dockerfile)
+        self.assertIn("${PORT:-10000}", dockerfile)
+        self.assertIn('media_root="${DJANGO_MEDIA_ROOT:-/app/media}"', entrypoint)
+        self.assertIn('static_root="${DJANGO_STATIC_ROOT:-/app/staticfiles}"', entrypoint)
+        self.assertIn('chown -R app:app "$media_root" "$static_root"', entrypoint)
+        self.assertIn('exec gosu app "$@"', entrypoint)
 
 
 @override_settings(SECURE_SSL_REDIRECT=False)
@@ -512,7 +533,11 @@ class PublicSeoPageTests(TestCase):
         self.assertEqual(entries[provider_url][:10], level_six_updated_at.date().isoformat())
 
 
-@override_settings(SECURE_SSL_REDIRECT=False, PUBLIC_SITE_URL="https://cipdhelpforum.com")
+@override_settings(
+    SECURE_SSL_REDIRECT=False,
+    PUBLIC_SITE_URL="https://cipdhelpforum.com",
+    ALLOWED_HOSTS=["testserver", "cipdhelpforum.com"],
+)
 class PublicDomainConfigurationTests(TestCase):
     def test_public_pages_use_the_configured_canonical_domain(self):
         response = self.client.get(

@@ -101,7 +101,11 @@ def _lifecycle_order(order: Order, *, lock=False) -> Order:
         "unit",
     )
     if lock:
-        queryset = queryset.select_for_update()
+        # ``assigned_writer`` and ``unit`` are optional relationships, so
+        # ``select_related`` uses outer joins for them. PostgreSQL cannot lock
+        # the nullable side of those joins. The lifecycle guard only needs to
+        # serialize changes to the order itself.
+        queryset = queryset.select_for_update(of=("self",))
     return queryset.get(pk=order.pk)
 
 

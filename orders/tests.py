@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from django.core import mail
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import connection
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -28,6 +29,24 @@ from .models import (
     RevisionRequest,
 )
 from .forms import OrderAssignmentForm, OrderForm, OrderStatusForm
+
+
+def release_streaming_response(response):
+    """Release a FileResponse file handle without sending ``request_finished``.
+
+    ``HttpResponseBase.close()`` emits ``request_finished`` after closing its
+    resources. In a ``TestCase``, that signal may close PostgreSQL's shared
+    transactional connection before the test finishes. These assertions only
+    need to release the file handle, so mirror Django's resource cleanup here
+    without calling ``response.close()``.
+    """
+
+    for closer in response._resource_closers:
+        try:
+            closer()
+        except Exception:
+            pass
+    response._resource_closers.clear()
 
 
 class OrderPricingTests(TestCase):
@@ -241,9 +260,14 @@ class OrderPricingTests(TestCase):
             self.assertNotIn(PUBLIC_ORDER_UPLOAD_SESSION_KEY, self.client.session)
 
 
-@override_settings(SECURE_SSL_REDIRECT=False, EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+@override_settings(
+    SECURE_SSL_REDIRECT=False,
+    EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+    ADMIN_EMAIL="",
+)
 class OrderPlacementNotificationIntegrationTests(TestCase):
     def setUp(self):
+        mail.outbox.clear()
         self.client_user = User.objects.create_user(
             email="order-flow-client@example.test",
             password="Strong!Pass123",
@@ -762,7 +786,7 @@ class OrderPermissionTests(TestCase):
             corrected_download = self.client.get(
                 reverse("orders:download_attachment", args=[self.order.order_number, latest_submission.attachments.get().pk])
             )
-            corrected_download.close()
+            release_streaming_response(corrected_download)
 
         self.assertEqual(old_download.status_code, 403)
         self.assertEqual(corrected_download.status_code, 200)
@@ -827,7 +851,7 @@ class OrderPermissionTests(TestCase):
             replacement_download = self.client.get(
                 reverse("orders:download_attachment", args=[self.order.order_number, replacement_attachment.pk])
             )
-            delivered_download.close()
+            release_streaming_response(delivered_download)
 
         self.assertEqual(delivered_download.status_code, 200)
         self.assertEqual(replacement_download.status_code, 403)
@@ -886,8 +910,8 @@ class OrderPermissionTests(TestCase):
             correction_download = self.client.get(
                 reverse("orders:download_attachment", args=[self.order.order_number, latest_submission.attachments.get().pk])
             )
-            original_download.close()
-            correction_download.close()
+            release_streaming_response(original_download)
+            release_streaming_response(correction_download)
 
         self.assertEqual(original_download.status_code, 200)
         self.assertEqual(correction_download.status_code, 200)
@@ -1258,7 +1282,7 @@ class AttachmentPreviewAccessTests(TestCase):
 
             response = self.client.get(self.preview_url(attachment))
             response_body = b"".join(response.streaming_content)
-            response.close()
+            release_streaming_response(response)
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response["Content-Type"], "application/pdf")
@@ -1279,7 +1303,7 @@ class AttachmentPreviewAccessTests(TestCase):
 
             response = self.client.get(self.preview_url(attachment))
             response_body = b"".join(response.streaming_content)
-            response.close()
+            release_streaming_response(response)
 
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response["Content-Disposition"].startswith("inline;"))
@@ -1314,8 +1338,8 @@ class AttachmentPreviewAccessTests(TestCase):
             own_response = self.client.get(self.preview_url(own_attachment))
             delivered_response = self.client.get(self.preview_url(delivered_attachment))
             detail_response = self.client.get(reverse("orders:detail", args=[self.order.order_number]))
-            own_response.close()
-            delivered_response.close()
+            release_streaming_response(own_response)
+            release_streaming_response(delivered_response)
 
         self.assertEqual(own_response.status_code, 200)
         self.assertEqual(delivered_response.status_code, 200)
@@ -1371,8 +1395,8 @@ class AttachmentPreviewAccessTests(TestCase):
             detail_response = self.client.get(reverse("orders:detail", args=[self.order.order_number]))
             preview_response = self.client.get(self.preview_url(previewable_attachment))
             download_response = self.client.get(self.download_url(downloadable_attachment))
-            preview_response.close()
-            download_response.close()
+            release_streaming_response(preview_response)
+            release_streaming_response(download_response)
 
         self.assertEqual(detail_response.status_code, 200)
         visible_ids = {attachment.pk for attachment in detail_response.context["visible_attachments"]}
@@ -1420,8 +1444,8 @@ class AttachmentPreviewAccessTests(TestCase):
             self.order.refresh_from_db()
             preview_response = self.client.get(self.preview_url(attachment))
             download_response = self.client.get(self.download_url(attachment))
-            preview_response.close()
-            download_response.close()
+            release_streaming_response(preview_response)
+            release_streaming_response(download_response)
 
         self.assertEqual(self.order.status, Order.Status.REVISION)
         self.assertEqual(preview_response.status_code, 200)
@@ -1450,8 +1474,8 @@ class AttachmentPreviewAccessTests(TestCase):
             preview_response = self.client.get(self.preview_url(attachment))
             download_response = self.client.get(self.download_url(attachment))
             download_body = b"".join(download_response.streaming_content)
-            preview_response.close()
-            download_response.close()
+            release_streaming_response(preview_response)
+            release_streaming_response(download_response)
 
         self.assertEqual(preview_response.status_code, 200)
         self.assertTrue(preview_response["Content-Disposition"].startswith("attachment;"))
@@ -1745,10 +1769,19 @@ class AdminOrderWorkflowTests(TestCase):
                 file=SimpleUploadedFile("revision.pdf", b"%PDF-1.4 revision"),
             )
             self.client.force_login(self.admin_user)
-            response = self.client.post(
-                reverse("orders:process_revision", args=[order.order_number]),
-                {"action": "deliver", "note": "Reviewed by operations."},
-            )
+            captured_sql = []
+
+            def capture_sql(execute, sql, params, many, context):
+                captured_sql.append(sql)
+                return execute(sql, params, many, context)
+
+            # Query wrappers capture requests even when Django's test runner
+            # disables its normal DEBUG query log.
+            with connection.execute_wrapper(capture_sql):
+                response = self.client.post(
+                    reverse("orders:process_revision", args=[order.order_number]),
+                    {"action": "deliver", "note": "Reviewed by operations."},
+                )
             self.assertRedirects(
                 response,
                 reverse("orders:detail", args=[order.order_number]),
@@ -1762,7 +1795,12 @@ class AdminOrderWorkflowTests(TestCase):
             download_response = self.client.get(
                 reverse("orders:download_attachment", args=[order.order_number, attachment.pk])
             )
-            download_response.close()
+            release_streaming_response(download_response)
+
+        if connection.features.has_select_for_update:
+            locked_queries = [sql for sql in captured_sql if "FOR UPDATE" in sql.upper()]
+            self.assertTrue(locked_queries, captured_sql)
+            self.assertTrue(all(" DISTINCT " not in sql.upper() for sql in locked_queries), locked_queries)
 
         order.refresh_from_db()
         revision.refresh_from_db()

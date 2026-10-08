@@ -7,7 +7,7 @@ This is an independent support service. It is not affiliated with or endorsed by
 ## Stack
 
 - Django 5, Django REST Framework, and Simple JWT
-- PostgreSQL in Docker; SQLite for local development when `DB_ENGINE` is unset
+- Render PostgreSQL in production, Docker Compose PostgreSQL for local container development, and SQLite for native local development when `DB_ENGINE` is unset
 - Stripe and Paystack hosted Checkout with signed webhook verification
 - Gunicorn, Docker Compose, and environment-only secrets
 
@@ -47,7 +47,7 @@ The web container applies migrations, initializes the idempotent course catalogu
 
 ## Render deployment
 
-This repository includes [`render.yaml`](render.yaml), which creates a paid native Python web service, a Render PostgreSQL database in Frankfurt, a health check at `/healthz/`, and a persistent disk at `/opt/render/project/src/media` for uploaded work. Render uses Python 3.12.10, installs `requirements.txt` and collects static assets during the build, then runs database migrations and course-catalogue seeding before deployment. The Dockerfile remains available for local Docker Compose use and is not used by Render.
+This repository includes [`render.yaml`](render.yaml), which creates a paid Docker web service, a Render PostgreSQL database in Frankfurt, a health check at `/healthz/`, and a persistent disk at `/app/media` for uploaded work. Render builds the root [`Dockerfile`](Dockerfile), which installs the application Python dependencies and collects static assets. Render then runs database migrations and course-catalogue seeding before deployment. At service startup, the Docker entrypoint grants the non-root application user ownership of the attached media disk before Gunicorn starts.
 
 1. Push this project to a private GitHub or GitLab repository, then in Render select **New +** > **Blueprint** and choose that repository.
 2. Review the generated web service and PostgreSQL database. Keep both in the same region, then apply the Blueprint.
@@ -64,11 +64,11 @@ https://cipdhelpforum.com/payments/webhooks/paystack/
 
 6. Create the first administrator through a one-time Render Shell session: set `ADMIN_EMAIL` and `ADMIN_INITIAL_PASSWORD` as temporary environment values, run `python manage.py bootstrap_admin`, then remove `ADMIN_INITIAL_PASSWORD` immediately.
 
-### Switching an existing Render service from Docker
+### Switching an existing Render service from Python to Docker
 
-The Blueprint now defines the native Python runtime. After this revision is pushed to the connected branch, open the Render **Blueprint** page and select **Manual sync**. Review the change from Docker to Python and apply it. Do not create a replacement database or disk: retain `cipd-help-forum-db` and the existing `cipd-help-media` disk, moving its mount path to `/opt/render/project/src/media` as part of the sync so existing uploads remain available.
+The Blueprint defines the Docker runtime. After this revision is pushed to the connected branch, open the Render **Blueprint** page and select **Manual sync**. Review the change from Python to Docker and apply it. Do not create a replacement database or disk: retain `cipd-help-forum-db` and the existing `cipd-help-media` disk, moving its mount path to `/app/media` as part of the sync so existing uploads remain available. The Docker entrypoint repairs media-disk ownership at runtime, which avoids a non-root container user being blocked by a disk mounted after image build.
 
-Monitor the deploy log for the dependency install, `collectstatic`, migrations, catalogue seeding, and Gunicorn startup. Confirm `https://cipdhelpforum.com/healthz/` returns `200` after the deploy, then log in and test an existing upload. If the native deployment fails, revert this Blueprint change and sync again to return to Docker; the database and disk are unaffected by the runtime selection.
+Monitor the deploy log for the Docker image build, static collection, migrations, catalogue seeding, and Gunicorn startup. Confirm `https://cipdhelpforum.com/healthz/` returns `200` after the deploy, then log in and test an existing upload. If the Docker deployment fails, revert this Blueprint change and sync again to return to Python; the database and disk are unaffected by the runtime selection.
 
 The attached Render disk is appropriate for a single-instance launch. It preserves current file-upload behavior but does not support horizontal scaling or zero-downtime deploys. Before adding more web instances, move uploads to private S3-compatible object storage and retain the existing role-aware download endpoints.
 

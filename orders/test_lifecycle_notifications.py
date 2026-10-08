@@ -18,6 +18,7 @@ from .models import Order
 @override_settings(SECURE_SSL_REDIRECT=False, EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
 class OrderLifecycleNotificationViewTests(TestCase):
     def setUp(self):
+        mail.outbox.clear()
         self.admin = self.create_user(
             "lifecycle-admin-view@example.test",
             UserRole.ADMIN,
