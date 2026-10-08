@@ -11,7 +11,7 @@ services:
     healthCheckPath: /healthz/
     disk:
       name: cipd-help-media
-      mountPath: /app/media
+      mountPath: /opt/render/project/src/media
       sizeGB: 10
     envVars:
       - key: PYTHON_VERSION
@@ -31,7 +31,7 @@ services:
       - key: DJANGO_SECURE_SSL_REDIRECT
         value: "1"
       - key: DJANGO_MEDIA_ROOT
-        value: /app/media
+        value: /opt/render/project/src/media
       - key: DB_CONN_MAX_AGE
         value: "60"
       - key: DATABASE_URL

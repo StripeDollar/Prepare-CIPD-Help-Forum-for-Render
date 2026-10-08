@@ -48,6 +48,13 @@ class DeploymentConfigurationTests(SimpleTestCase):
         self.assertIsNot(configuration, fallback)
         self.assertEqual(media_root_from_environment({}, Path("project")), Path("project") / "media")
 
+    def test_native_render_media_disk_and_environment_use_the_same_path(self):
+        render_configuration = (Path(__file__).resolve().parent.parent / "render.yaml").read_text(encoding="utf-8")
+        media_root = "/opt/render/project/src/media"
+
+        self.assertIn(f"mountPath: {media_root}", render_configuration)
+        self.assertIn(f"value: {media_root}", render_configuration)
+
 
 @override_settings(SECURE_SSL_REDIRECT=False)
 class PublicWorkflowTests(TestCase):

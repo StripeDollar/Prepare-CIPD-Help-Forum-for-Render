@@ -47,7 +47,7 @@ The web container applies migrations, initializes the idempotent course catalogu
 
 ## Render deployment
 
-This repository includes [`render.yaml`](render.yaml), which creates a paid native Python web service, a Render PostgreSQL database in Frankfurt, a health check at `/healthz/`, and a persistent disk at `/app/media` for uploaded work. Render uses Python 3.12.10, installs `requirements.txt` and collects static assets during the build, then runs database migrations and course-catalogue seeding before deployment. The Dockerfile remains available for local Docker Compose use and is not used by Render.
+This repository includes [`render.yaml`](render.yaml), which creates a paid native Python web service, a Render PostgreSQL database in Frankfurt, a health check at `/healthz/`, and a persistent disk at `/opt/render/project/src/media` for uploaded work. Render uses Python 3.12.10, installs `requirements.txt` and collects static assets during the build, then runs database migrations and course-catalogue seeding before deployment. The Dockerfile remains available for local Docker Compose use and is not used by Render.
 
 1. Push this project to a private GitHub or GitLab repository, then in Render select **New +** > **Blueprint** and choose that repository.
 2. Review the generated web service and PostgreSQL database. Keep both in the same region, then apply the Blueprint.
@@ -66,7 +66,7 @@ https://cipdhelpforum.com/payments/webhooks/paystack/
 
 ### Switching an existing Render service from Docker
 
-The Blueprint now defines the native Python runtime. After this revision is pushed to the connected branch, open the Render **Blueprint** page and select **Manual sync**. Review the change from Docker to Python and apply it. Do not create a replacement database or disk: retain `cipd-help-forum-db` and the `cipd-help-media` disk mounted at `/app/media` so existing data and uploads remain available.
+The Blueprint now defines the native Python runtime. After this revision is pushed to the connected branch, open the Render **Blueprint** page and select **Manual sync**. Review the change from Docker to Python and apply it. Do not create a replacement database or disk: retain `cipd-help-forum-db` and the existing `cipd-help-media` disk, moving its mount path to `/opt/render/project/src/media` as part of the sync so existing uploads remain available.
 
 Monitor the deploy log for the dependency install, `collectstatic`, migrations, catalogue seeding, and Gunicorn startup. Confirm `https://cipdhelpforum.com/healthz/` returns `200` after the deploy, then log in and test an existing upload. If the native deployment fails, revert this Blueprint change and sync again to return to Docker; the database and disk are unaffected by the runtime selection.
 
