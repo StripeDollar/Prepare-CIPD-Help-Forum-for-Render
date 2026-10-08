@@ -405,7 +405,7 @@ def course_assignment_support(request, provider):
     support_url = reverse(f"{provider_key}_assignment_support")
     course_directory_url = reverse(
         "catalog:provider",
-        kwargs={"provider": provider_code.lower()},
+        kwargs={"provider": provider_code},
     )
     active_levels = list(
         CourseLevel.objects.filter(
@@ -443,6 +443,77 @@ def course_assignment_support(request, provider):
         }
     )
     return render(request, landing["template"], context)
+
+
+def international_assignment_support(request):
+    """Explain how learners in the supported regions can use the online service."""
+
+    country_groups = [
+        {
+            "region": "United Kingdom and Ireland",
+            "countries": ["United Kingdom", "Ireland"],
+            "copy": "Share your current course level, unit and assessment brief. Quotes and order updates stay together in your secure account.",
+        },
+        {
+            "region": "Europe",
+            "countries": ["Belgium", "Cyprus", "Greece"],
+            "copy": "Online requests are welcome from learners in Europe. Choose a supported checkout currency and include your deadline and time zone in the brief.",
+        },
+        {
+            "region": "Gulf countries",
+            "countries": [
+                "United Arab Emirates",
+                "Saudi Arabia",
+                "Qatar",
+                "Bahrain",
+                "Oman",
+                "Kuwait",
+            ],
+            "copy": "Use the same secure online order and messaging process from across the Gulf. Include the assessment criteria and your local deadline when requesting a quote.",
+        },
+        {
+            "region": "Middle East and North Africa",
+            "countries": ["Egypt", "Jordan", "Lebanon"],
+            "copy": "Learners can submit a course brief online and keep files, messages and order updates together in one account.",
+        },
+        {
+            "region": "South Asia",
+            "countries": ["Pakistan", "India"],
+            "copy": "Share the exact course level, unit title and deadline from your local time zone when starting a support request.",
+        },
+        {
+            "region": "Australia",
+            "countries": ["Australia"],
+            "copy": "Submit your unit and full brief online, and state the deadline with its time zone so the request can be understood clearly.",
+        },
+    ]
+    target_countries = [
+        country for group in country_groups for country in group["countries"]
+    ]
+    page = {
+        "title": "International CIPD, CMI & CIPS Assignment Support | CIPD Help Forum",
+        "meta_description": (
+            "Online CIPD, CMI and CIPS assignment support for learners in the UK, Ireland, Europe, "
+            "Australia, Gulf countries, India, Pakistan and the Middle East."
+        ),
+        "heading": "Online CIPD, CMI and CIPS support for international learners.",
+        "lead": (
+            "Learners in the United Kingdom, Europe, Australia, the Gulf, South Asia and the Middle East "
+            "can share a course brief, request a quote and manage files and updates online."
+        ),
+    }
+    page_url = reverse("international_assignment_support")
+    context = _site_context()
+    context.update(
+        {
+            "page": page,
+            "country_groups": country_groups,
+            "target_countries": target_countries,
+            "canonical_url": _public_absolute_url(request, page_url),
+            "home_canonical_url": _public_absolute_url(request, reverse("home")),
+        }
+    )
+    return render(request, "international_assignment_support.html", context)
 
 
 def healthz(request):

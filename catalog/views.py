@@ -51,10 +51,13 @@ def course_list(request):
 
 
 def course_provider(request, provider):
+    requested_provider = provider
     provider = provider.upper()
     provider_label = dict(CourseProvider.choices).get(provider)
     if provider_label is None:
         raise Http404("Unknown course provider")
+    if requested_provider != provider:
+        return redirect("catalog:provider", provider=provider, permanent=True)
     context = _public_catalogue_context(selected_provider=provider)
     context["provider_label"] = provider_label
     context["canonical_url"] = public_absolute_url(
@@ -65,15 +68,38 @@ def course_provider(request, provider):
 
 def course_level_detail(request, pk):
     level = get_object_or_404(_active_course_levels(), pk=pk)
+    subject = {
+        CourseProvider.CIPD: "people practice",
+        CourseProvider.CMI: "management and leadership",
+        CourseProvider.CIPS: "procurement and supply",
+    }[level.provider]
+    context = {
+        "course_level": level,
+        "course_level_meta_title": (
+            f"{level.provider} Level {level.level} Assignment Support | CIPD Help Forum"
+        ),
+        "course_level_meta_description": (
+            f"Independent {level.provider} Level {level.level} assignment support for {subject}. "
+            "Explore the units, share your assessment brief and deadline, and request a clear quote."
+        ),
+        "course_level_intro": (
+            f"Prepare a focused {level.provider} Level {level.level} support request for "
+            f"{subject}. Include the exact unit, assessment task, learning outcomes, word count "
+            "and deadline from your current course materials."
+        ),
+        "provider_support_url": reverse(
+            f"{level.provider.lower()}_assignment_support"
+        ),
+        "canonical_url": public_absolute_url(
+            reverse("catalog:level_detail", kwargs={"pk": level.pk})
+        ),
+        "home_canonical_url": public_absolute_url(reverse("home")),
+        "courses_canonical_url": public_absolute_url(reverse("courses")),
+    }
     return render(
         request,
         "catalog/course_level_detail.html",
-        {
-            "course_level": level,
-            "canonical_url": public_absolute_url(
-                reverse("catalog:level_detail", kwargs={"pk": level.pk})
-            ),
-        },
+        context,
     )
 
 

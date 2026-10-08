@@ -1,7 +1,37 @@
 {% extends "base.html" %}
 
-{% block title %}{{ course_level.display_name }} | CIPD Help Forum{% endblock %}
-{% block meta_description %}{{ course_level.description|default:course_level.display_name|truncatechars:160 }}. Browse available units and prepare a focused support request.{% endblock %}
+{% block title %}{{ course_level_meta_title }}{% endblock %}
+{% block meta_description %}{{ course_level_meta_description|truncatechars:160 }}{% endblock %}
+
+{% block extra_head %}
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="{{ course_level_meta_title }}">
+  <meta property="og:description" content="{{ course_level_meta_description|truncatechars:160 }}">
+  <meta property="og:url" content="{{ canonical_url }}">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebPage",
+        "@id": "{{ canonical_url }}#webpage",
+        "url": "{{ canonical_url }}",
+        "name": "{{ course_level_meta_title|escapejs }}",
+        "description": "{{ course_level_meta_description|escapejs }}",
+        "inLanguage": "en-GB"
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {"@type": "ListItem", "position": 1, "name": "Home", "item": "{{ home_canonical_url }}"},
+          {"@type": "ListItem", "position": 2, "name": "Courses", "item": "{{ courses_canonical_url }}"},
+          {"@type": "ListItem", "position": 3, "name": "{{ course_level.display_name|escapejs }}", "item": "{{ canonical_url }}"}
+        ]
+      }
+    ]
+  }
+  </script>
+{% endblock %}
 
 {% block content %}
 <section class="page-hero">
@@ -9,7 +39,8 @@
     <p class="breadcrumbs"><a href="{% url 'home' %}">Home</a><i data-lucide="chevron-right" aria-hidden="true"></i><a href="{% url 'courses' %}">Courses</a><i data-lucide="chevron-right" aria-hidden="true"></i><span>{{ course_level }}</span></p>
     <p class="eyebrow">{{ course_level.provider }} &middot; Level {{ course_level.level }}</p>
     <h1>{{ course_level.display_name }}</h1>
-    <p class="lead">Choose the unit from your current course brief when preparing your support request.</p>
+    <p class="lead">{{ course_level_intro }}</p>
+    <a class="text-link" href="{{ provider_support_url }}">Explore {{ course_level.provider }} support <i data-lucide="arrow-right" aria-hidden="true"></i></a>
   </div>
 </section>
 
@@ -27,8 +58,9 @@
           <p class="lead">Unit information will be listed here soon.</p>
         {% endfor %}
       </div>
-      <h2>Request support</h2>
-      <p>Include the level, unit code, assignment task, word count and deadline in your quote request.</p>
+      <h2>Prepare your {{ course_level.provider }} Level {{ course_level.level }} request</h2>
+      <p>Unit details and qualification specifications can change. Use your current course materials to confirm the correct title and assessment criteria before requesting a quote.</p>
+      <p>Include the level, unit code, full task, learning outcomes, word count, referencing requirements and deadline so the request can be scoped accurately.</p>
     </article>
     <aside class="course-detail-aside">
       <div class="course-summary-card">

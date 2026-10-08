@@ -31,6 +31,7 @@ class PublicPageSitemap(PublicSiteSitemap):
         "cipd_assignment_support",
         "cmi_assignment_support",
         "cips_assignment_support",
+        "international_assignment_support",
         "courses",
         "about",
         "faq",

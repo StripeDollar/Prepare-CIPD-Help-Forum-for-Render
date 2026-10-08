@@ -63,6 +63,11 @@ urlpatterns = [
         {"provider": "cips"},
         name="cips_assignment_support",
     ),
+    path(
+        "international-assignment-support/",
+        public_views.international_assignment_support,
+        name="international_assignment_support",
+    ),
     path("courses/", catalog_views.course_list, name="courses"),
     path("portfolio/", content_views.portfolio_list, name="portfolio"),
     path("portfolio/<int:pk>/preview/<int:page>/", content_views.portfolio_preview_image, name="portfolio_preview_image"),

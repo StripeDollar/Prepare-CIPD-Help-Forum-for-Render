@@ -165,6 +165,11 @@ def blog_detail(request, slug):
         "blog_preview_image",
         slug=post.slug,
     )
+    article_image_url = ""
+    if post.featured_image:
+        article_image_url = public_absolute_url(
+            reverse("blog_featured_image", kwargs={"slug": post.slug})
+        )
     return render(
         request,
         "content/blog_detail.html",
@@ -172,6 +177,8 @@ def blog_detail(request, slug):
             "post": post,
             "blog_preview_pages": preview_pages,
             "blog_preview_error": preview_error,
+            "article_image_url": article_image_url,
+            "home_canonical_url": public_absolute_url(reverse("home")),
             "canonical_url": public_absolute_url(f"/blog/{post.slug}/"),
         },
     )

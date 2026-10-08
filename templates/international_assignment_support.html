@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+
+{% block title %}{{ page.title }}{% endblock %}
+{% block meta_description %}{{ page.meta_description }}{% endblock %}
+
+{% block extra_head %}
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="{{ page.title }}">
+  <meta property="og:description" content="{{ page.meta_description }}">
+  <meta property="og:url" content="{{ canonical_url }}">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebPage",
+        "@id": "{{ canonical_url }}#webpage",
+        "url": "{{ canonical_url }}",
+        "name": "{{ page.title|escapejs }}",
+        "description": "{{ page.meta_description|escapejs }}",
+        "inLanguage": "en-GB"
+      },
+      {
+        "@type": "Service",
+        "name": "Online CIPD, CMI and CIPS assignment support",
+        "serviceType": "Independent professional-course assessment support",
+        "url": "{{ canonical_url }}",
+        "provider": {"@type": "Organization", "name": "CIPD Help Forum", "url": "{{ home_canonical_url }}"},
+        "areaServed": [
+          {% for country in target_countries %}{"@type": "Country", "name": "{{ country|escapejs }}"}{% if not forloop.last %},{% endif %}{% endfor %}
+        ]
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {"@type": "ListItem", "position": 1, "name": "Home", "item": "{{ home_canonical_url }}"},
+          {"@type": "ListItem", "position": 2, "name": "International learner support", "item": "{{ canonical_url }}"}
+        ]
+      }
+    ]
+  }
+  </script>
+{% endblock %}
+
+{% block content %}
+<section class="page-hero">
+  <div class="container">
+    <p class="breadcrumbs"><a href="{% url 'home' %}">Home</a><i data-lucide="chevron-right" aria-hidden="true"></i><span>International learner support</span></p>
+    <p class="eyebrow">Online support across regions</p>
+    <h1>{{ page.heading }}</h1>
+    <p class="lead">{{ page.lead }}</p>
+    <div class="hero-actions">
+      <a class="button button-primary" href="{% url 'quote' %}">Request a quote <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+      <a class="button button-secondary" href="{% url 'courses' %}">Browse courses <i data-lucide="book-open" aria-hidden="true"></i></a>
+    </div>
+    <p class="independent-note">CIPD Help Forum operates online and is independent of CIPD, CMI and CIPS. This page describes online availability and does not represent local offices or affiliation with those organisations.</p>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <div class="section-heading">
+      <div>
+        <p class="eyebrow">Countries served online</p>
+        <h2>Support for professional-course learners in your region.</h2>
+      </div>
+      <p class="lead">Use the same secure account to share a brief, receive a quote, message support and follow order updates from any listed country.</p>
+    </div>
+    <div class="card-grid">
+      {% for group in country_groups %}
+      <article class="info-card">
+        <h3>{{ group.region }}</h3>
+        <p class="international-countries">{{ group.countries|join:", " }}</p>
+        <p>{{ group.copy }}</p>
+      </article>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<section class="section canvas">
+  <div class="container">
+    <div class="section-heading">
+      <div>
+        <p class="eyebrow">Choose your course</p>
+        <h2>Find the support route for your qualification.</h2>
+      </div>
+      <p class="lead">Start from the course provider page, then include the exact level, unit code and current assessment brief in your request.</p>
+    </div>
+    <div class="card-grid">
+      <article class="info-card">
+        <h3>CIPD people practice</h3>
+        <p>Explore Level 3, Level 5 and Level 7 support and the units currently listed in the course directory.</p>
+        <a class="text-link" href="{% url 'cipd_assignment_support' %}">View CIPD support <i data-lucide="arrow-right" aria-hidden="true"></i></a>
+      </article>
+      <article class="info-card">
+        <h3>CMI management and leadership</h3>
+        <p>Discuss CMI Levels 2 through 8 and enter your unit title from the current programme materials.</p>
+        <a class="text-link" href="{% url 'cmi_assignment_support' %}">View CMI support <i data-lucide="arrow-right" aria-hidden="true"></i></a>
+      </article>
+      <article class="info-card">
+        <h3>CIPS procurement and supply</h3>
+        <p>Explore CIPS Levels 2 through 6 and share your procurement or supply assessment brief.</p>
+        <a class="text-link" href="{% url 'cips_assignment_support' %}">View CIPS support <i data-lucide="arrow-right" aria-hidden="true"></i></a>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container split-layout">
+    <div>
+      <p class="eyebrow">Online order process</p>
+      <h2>Keep your brief, files and updates together.</h2>
+      <p class="lead">Submit your course and unit details, attach the assessment materials you are permitted to share, and track messages and order progress in your account.</p>
+      <p>Checkout offers GBP, EUR and USD through Stripe, and USD through Paystack. The payment provider and card issuer determine which payment options are available to you.</p>
+    </div>
+    <div class="course-summary-card">
+      <h3>Before requesting a quote</h3>
+      <ul class="check-list">
+        <li><i data-lucide="check" aria-hidden="true"></i><span>Confirm the provider, qualification level and current unit.</span></li>
+        <li><i data-lucide="check" aria-hidden="true"></i><span>Include the full task, assessment criteria and word count.</span></li>
+        <li><i data-lucide="check" aria-hidden="true"></i><span>State the deadline with your local time zone.</span></li>
+      </ul>
+      <a class="button button-primary" href="{% url 'quote' %}">Start a quote <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+    </div>
+  </div>
+</section>
+{% endblock %}

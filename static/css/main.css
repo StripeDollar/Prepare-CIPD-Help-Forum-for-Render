@@ -588,6 +588,7 @@ h3 { font-size: 1.125rem; letter-spacing: 0; }
 .stat:last-child { border-right: 0; }
 .stat strong { display: block; color: #fff; font-family: var(--font-display); font-size: 2.1rem; }
 .stat span { color: #cad8f7; font-size: .85rem; }
+.stat .text-link { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; color: #fff; font-size: .85rem; }
 
 /* CTA */
 .cta-band { padding: 74px 0; color: #fff; background: var(--forest); }

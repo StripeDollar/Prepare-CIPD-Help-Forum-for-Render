@@ -47,21 +47,6 @@
             "item": "{{ canonical_url }}"
           }
         ]
-      },
-      {
-        "@type": "FAQPage",
-        "mainEntity": [
-          {% for faq in page.faq_items %}
-          {
-            "@type": "Question",
-            "name": "{{ faq.question|escapejs }}",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "{{ faq.answer|escapejs }}"
-            }
-          }{% if not forloop.last %},{% endif %}
-          {% endfor %}
-        ]
       }
     ]
   }

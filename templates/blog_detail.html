@@ -3,6 +3,30 @@
 {% block title %}{{ post.title|default:"Preparing an assignment brief" }} | CIPD Help Forum{% endblock %}
 {% block meta_description %}{{ post.excerpt|default:post.body|default:post.title|striptags|truncatechars:160 }}{% endblock %}
 
+{% block extra_head %}
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="{{ post.title }} | CIPD Help Forum">
+  <meta property="og:description" content="{{ post.excerpt|default:post.body|striptags|truncatechars:160 }}">
+  <meta property="og:url" content="{{ canonical_url }}">
+  {% if article_image_url %}<meta property="og:image" content="{{ article_image_url }}">{% endif %}
+  <meta name="twitter:card" content="{% if article_image_url %}summary_large_image{% else %}summary{% endif %}">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "BlogPosting",
+    "mainEntityOfPage": {"@type": "WebPage", "@id": "{{ canonical_url }}"},
+    "headline": "{{ post.title|escapejs }}",
+    "description": "{{ post.excerpt|default:post.body|striptags|truncatechars:160|escapejs }}",
+    "datePublished": "{{ post.published_at|default:post.created_at|date:'c' }}",
+    "dateModified": "{{ post.updated_at|date:'c' }}",
+    "inLanguage": "en-GB",
+    "author": {"@type": "Person", "name": "{{ post.author.full_name|default:'CIPD Help Forum'|escapejs }}"},
+    "publisher": {"@type": "Organization", "name": "CIPD Help Forum", "url": "{{ home_canonical_url }}"}
+    {% if article_image_url %},"image": ["{{ article_image_url }}"]{% endif %}
+  }
+  </script>
+{% endblock %}
+
 {% block content %}
 <section class="page-hero">
   <div class="container">
