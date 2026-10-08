@@ -1,6 +1,7 @@
 """Public-page views that bind the marketing site to live application data."""
 
 import re
+from urllib.parse import urlencode
 
 from django.conf import settings
 from django.contrib import messages
@@ -15,7 +16,7 @@ from django.urls import reverse
 from accounts.models import UserRole
 from accounts.rate_limit import rate_limit
 from catalog.data import CIPD_UNITS
-from catalog.models import CourseLevel, CourseProvider, CourseUnit
+from catalog.models import CourseLevel, CourseProvider, CourseUnit, VALID_LEVELS
 from communications.forms import ContactRequestForm
 from content.context_processors import site_context
 from content.public_context import approved_review_context
@@ -25,6 +26,8 @@ from orders.models import (
     PublicOrderUploadBatch,
 )
 from orders.validators import validate_uploaded_file
+
+from .qualification_guides import QUALIFICATION_GUIDES, study_focus_for
 
 
 ASSIGNMENT_SUPPORT_PAGES = {
@@ -318,6 +321,35 @@ def _place_order_context(order_data=None, *, order_errors=None, order_non_field_
     return context
 
 
+def _public_order_prefill(request):
+    """Safely carry a selected public guide row into the public order form."""
+
+    provider = request.GET.get("provider", "").strip().upper()
+    level_value = request.GET.get("level", "").strip()
+    unit_code = request.GET.get("unit", "").strip().upper()[:32]
+    unit_name = request.GET.get("unit_name", "").strip()[:255]
+    if provider not in CourseProvider.values or not level_value.isdigit():
+        return {}
+
+    level_number = int(level_value)
+    if level_number not in VALID_LEVELS.get(provider, set()):
+        return {}
+
+    order_data = {"course_type": provider}
+    course_level = CourseLevel.objects.filter(
+        provider=provider,
+        level=level_number,
+        is_active=True,
+    ).only("pk").first()
+    if course_level:
+        order_data["course_level"] = str(course_level.pk)
+    if unit_name:
+        order_data["manual_unit_name"] = unit_name
+    if unit_code:
+        order_data["manual_unit_code"] = unit_code
+    return order_data
+
+
 def _render_place_order_errors(request, order_data, *, errors=None, non_field_errors=None):
     """Re-render the public brief with accessible, field-level feedback."""
 
@@ -516,6 +548,71 @@ def international_assignment_support(request):
     return render(request, "international_assignment_support.html", context)
 
 
+def _public_qualification_guides():
+    """Decorate static reference data with page-safe action URLs and notes."""
+
+    guides = []
+    for guide in QUALIFICATION_GUIDES:
+        guide_data = {
+            key: value
+            for key, value in guide.items()
+            if key != "levels"
+        }
+        guide_data["anchor"] = guide["provider"].lower()
+        guide_data["levels"] = []
+        for level in guide["levels"]:
+            level_data = {key: value for key, value in level.items() if key != "entries"}
+            level_data["anchor"] = f"{guide_data['anchor']}-level-{level['level']}"
+            level_data["entries"] = []
+            for entry in level["entries"]:
+                order_query = urlencode(
+                    {
+                        "provider": guide["provider"],
+                        "level": level["level"],
+                        "unit": entry["code"],
+                        "unit_name": entry["title"],
+                    }
+                )
+                level_data["entries"].append(
+                    {
+                        **entry,
+                        "study_focus": study_focus_for(guide["provider"], entry["title"]),
+                        "order_url": f"{reverse('place_order')}?{order_query}",
+                    }
+                )
+            guide_data["levels"].append(level_data)
+        guides.append(guide_data)
+    return guides
+
+
+def what_we_do(request):
+    """Public orientation guide for the listed CIPD, CMI and CIPS routes."""
+
+    page_url = reverse("what_we_do")
+    page = {
+        "title": "What We Do | CIPD, CMI and CIPS Unit and Module Guide | CIPD Help Forum",
+        "meta_description": (
+            "Explore CIPD assessment units, CMI management and leadership units, and CIPS procurement "
+            "modules. Read concise study-focus notes and start with login, registration or an order."
+        ),
+        "heading": "What we do for CIPD, CMI and CIPS learners.",
+        "lead": (
+            "Explore the unit or module for your current course, review a practical study focus, "
+            "then choose whether to log in, create an account or begin an order."
+        ),
+    }
+    context = _site_context()
+    context.update(
+        {
+            "page": page,
+            "qualification_guides": _public_qualification_guides(),
+            "canonical_url": _public_absolute_url(request, page_url),
+            "home_canonical_url": _public_absolute_url(request, reverse("home")),
+        }
+    )
+    return render(request, "what_we_do.html", context)
+
+
 def healthz(request):
     """A dependency-free liveness endpoint for the hosting platform."""
 
@@ -708,7 +805,7 @@ def place_order(request):
             return redirect("orders:create")
         messages.info(request, "Verify your learner account email before creating an order.")
         return redirect("accounts:verification_pending")
-    return render(request, "place_order.html", _place_order_context())
+    return render(request, "place_order.html", _place_order_context(_public_order_prefill(request)))
 
 
 @rate_limit("contact-request", limit=8, window_seconds=3600)

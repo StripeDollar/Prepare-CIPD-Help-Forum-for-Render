@@ -727,6 +727,65 @@
     });
   });
 
+  const initWhatWeDoGuide = () => {
+    const guide = document.querySelector("[data-what-we-do]");
+    if (!guide) return;
+
+    const providerSelect = guide.querySelector("[data-guide-provider-select]");
+    const levelSelect = guide.querySelector("[data-guide-level-select]");
+    const summary = guide.querySelector("[data-guide-filter-summary]");
+    const providerSections = bySelector(".qualification-guide[data-guide-provider]");
+    const levelSections = bySelector(".qualification-level[data-guide-provider][data-guide-level]");
+    if (!providerSelect || !levelSelect) return;
+
+    const levelOptions = bySelector("option[data-provider]", levelSelect);
+    const levelOptionsFor = (provider) => levelOptions.filter((option) => option.dataset.provider === provider);
+
+    const refreshLevelOptions = () => {
+      const options = levelOptionsFor(providerSelect.value);
+      levelOptions.forEach((option) => {
+        option.hidden = option.dataset.provider !== providerSelect.value;
+        option.disabled = option.dataset.provider !== providerSelect.value;
+      });
+      if (!options.some((option) => option.value === levelSelect.value)) {
+        levelSelect.value = options[0]?.value || "";
+      }
+    };
+
+    const updateGuide = () => {
+      const provider = providerSelect.value;
+      const level = levelSelect.value;
+      providerSections.forEach((section) => {
+        section.hidden = section.dataset.guideProvider !== provider;
+      });
+      levelSections.forEach((section) => {
+        section.hidden = section.dataset.guideProvider !== provider || section.dataset.guideLevel !== level;
+      });
+      const selected = levelSelect.options[levelSelect.selectedIndex];
+      if (summary && selected) {
+        summary.textContent = `Showing ${selected.textContent}. Choose another provider or level to update the guide.`;
+      }
+    };
+
+    const hashTarget = document.getElementById(window.location.hash.slice(1));
+    if (hashTarget?.dataset.guideProvider && hashTarget?.dataset.guideLevel) {
+      providerSelect.value = hashTarget.dataset.guideProvider;
+      refreshLevelOptions();
+      levelSelect.value = hashTarget.dataset.guideLevel;
+    } else {
+      refreshLevelOptions();
+    }
+    updateGuide();
+
+    providerSelect.addEventListener("change", () => {
+      refreshLevelOptions();
+      updateGuide();
+    });
+    levelSelect.addEventListener("change", updateGuide);
+  };
+
+  initWhatWeDoGuide();
+
   bySelector("[data-protected-preview]").forEach((preview) => {
     preview.addEventListener("contextmenu", (event) => event.preventDefault());
     preview.addEventListener("dragstart", (event) => event.preventDefault());

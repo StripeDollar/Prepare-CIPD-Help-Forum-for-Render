@@ -32,6 +32,7 @@ class PublicPageSitemap(PublicSiteSitemap):
         "cmi_assignment_support",
         "cips_assignment_support",
         "international_assignment_support",
+        "what_we_do",
         "courses",
         "about",
         "faq",
@@ -45,6 +46,7 @@ class PublicPageSitemap(PublicSiteSitemap):
         "cipd_assignment_support": 0.9,
         "cmi_assignment_support": 0.9,
         "cips_assignment_support": 0.9,
+        "what_we_do": 0.9,
         "services": 0.8,
         "courses": 0.8,
     }

@@ -16,6 +16,7 @@ from communications.models import ContactRequest
 from communications.models import QuoteRequest
 from catalog.models import CourseLevel, CourseUnit
 from config.environment import database_settings_from_environment, media_root_from_environment
+from config.qualification_guides import QUALIFICATION_GUIDES
 from content.models import BlogPost, PortfolioItem, PublicationStatus
 from orders.models import PUBLIC_ORDER_UPLOAD_SESSION_KEY, PublicOrderUpload, PublicOrderUploadBatch
 
@@ -125,6 +126,25 @@ class PublicWorkflowTests(TestCase):
         self.assertContains(choice_response, "Log in and continue")
         self.assertContains(choice_response, f'href="{login_url}"')
         self.assertContains(choice_response, f'href="{client_registration_url}"')
+
+    def test_public_order_page_prefills_a_guide_selection_when_the_level_exists(self):
+        level = CourseLevel.objects.create(provider="CIPS", level=4)
+
+        response = self.client.get(
+            reverse("place_order"),
+            {
+                "provider": "CIPS",
+                "level": "4",
+                "unit": "L4M1",
+                "unit_name": "Scope and Influence of Procurement and Supply",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, '<option value="CIPS" selected>CIPS</option>')
+        self.assertContains(response, f'value="{level.pk}" data-provider="CIPS" selected')
+        self.assertContains(response, 'value="Scope and Influence of Procurement and Supply"')
+        self.assertContains(response, 'value="L4M1"')
 
     def test_public_order_stages_multiple_files_before_account_creation(self):
         level = CourseLevel.objects.create(provider="CIPD", level=5)
@@ -379,6 +399,52 @@ class PublicSeoPageTests(TestCase):
             url = reverse(route_name)
             self.assertContains(home, url)
             self.assertContains(sitemap, url)
+
+    def test_what_we_do_page_is_public_filterable_and_links_to_all_entry_paths(self):
+        url = reverse("what_we_do")
+        response = self.client.get(url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(
+            response,
+            "<title>What We Do | CIPD, CMI and CIPS Unit and Module Guide | CIPD Help Forum</title>",
+            html=True,
+        )
+        self.assertContains(response, f'<link rel="canonical" href="http://testserver{url}">', html=True)
+        self.assertContains(response, 'data-what-we-do')
+        self.assertContains(response, 'data-guide-provider-select')
+        self.assertContains(response, 'data-guide-level-select')
+        self.assertContains(response, "CIPD Assessment Units")
+        self.assertContains(response, "CMI Assessment Units")
+        self.assertContains(response, "CIPS Assignment Modules")
+        self.assertContains(response, "3CO01")
+        self.assertContains(response, "Strategic Management Project")
+        self.assertContains(response, "L6M11")
+        self.assertContains(response, "Study focus")
+        self.assertContains(response, "Independent learning guidance only.")
+        self.assertContains(response, reverse("login"))
+        self.assertContains(response, reverse("register"))
+        self.assertContains(response, reverse("place_order"))
+        self.assertContains(response, f"{reverse('place_order')}?provider=CIPD&amp;level=3&amp;unit=3CO01")
+        expected_entry_count = sum(
+            len(level["entries"])
+            for guide in QUALIFICATION_GUIDES
+            for level in guide["levels"]
+        )
+        self.assertEqual(response.content.decode().count('class="qualification-table__action"'), expected_entry_count)
+
+        schema_match = re.search(
+            r'<script type="application/ld\+json">\s*(?P<payload>.*?)\s*</script>',
+            response.content.decode(),
+            re.DOTALL,
+        )
+        self.assertIsNotNone(schema_match)
+        schema = json.loads(schema_match.group("payload"))
+        self.assertEqual(schema["@graph"][0]["url"], f"http://testserver{url}")
+        self.assertEqual(schema["@graph"][2]["itemListElement"][1]["item"], f"http://testserver{url}")
+
+        sitemap = self.client.get(reverse("sitemap"))
+        self.assertContains(sitemap, url)
 
     def test_homepage_has_responsive_media_interactive_course_content_and_metadata(self):
         response = self.client.get(reverse("home"))
