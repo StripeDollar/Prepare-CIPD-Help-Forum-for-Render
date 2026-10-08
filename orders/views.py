@@ -1177,107 +1177,153 @@ def upload_submission(request, order_number):
             OrderAttachment.AttachmentKind.REVISION: OrderSubmission.SubmissionKind.REVISED,
         }[attachment_kind]
         delivery_submission_id = None
-        with transaction.atomic():
-            # Recheck the mutable assignment state under a row lock before
-            # accepting a batch so concurrent actions cannot submit stale work.
-            order = Order.objects.select_for_update().get(pk=order.pk)
-            if order.assigned_writer_id != request.user.pk:
-                raise PermissionDenied("Only the assigned writer can submit work.")
-            locked_allowed_kinds = _allowed_writer_submission_attachment_kinds(order)
-            if attachment_kind not in locked_allowed_kinds:
-                raise PermissionDenied("This work type is not available for the order's current submission state.")
-            is_resubmission = order.submissions.exists()
+        attachments = []
+        try:
+            with transaction.atomic():
+                # Recheck the mutable assignment state under a row lock before
+                # accepting a batch so concurrent actions cannot submit stale work.
+                order = Order.objects.select_for_update().get(pk=order.pk)
+                if order.assigned_writer_id != request.user.pk:
+                    raise PermissionDenied("Only the assigned writer can submit work.")
+                locked_allowed_kinds = _allowed_writer_submission_attachment_kinds(order)
+                if attachment_kind not in locked_allowed_kinds:
+                    raise PermissionDenied("This work type is not available for the order's current submission state.")
+                is_resubmission = order.submissions.exists()
 
-            submission = OrderSubmission.objects.create(
-                order=order,
-                submitted_by=request.user,
-                kind=submission_kind,
-                note=form.cleaned_data["note"],
-            )
-            attachments = [
-                OrderAttachment.objects.create(
+                submission = OrderSubmission.objects.create(
                     order=order,
-                    submission=submission,
-                    uploaded_by=request.user,
-                    kind=attachment_kind,
-                    file=upload,
+                    submitted_by=request.user,
+                    kind=submission_kind,
+                    note=form.cleaned_data["note"],
                 )
-                for upload in form.cleaned_data["files"]
-            ]
-
-            if submission_kind == OrderSubmission.SubmissionKind.DRAFT:
-                event_name = "order.draft_uploaded"
-                event_data = {
-                    "submission_id": submission.pk,
-                    "attachment_ids": [attachment.pk for attachment in attachments],
-                    "attachment_count": len(attachments),
-                    "is_resubmission": is_resubmission,
-                }
-                success_message = (
-                    "Updated draft files uploaded. The order remains in progress."
-                    if is_resubmission
-                    else "Assignment draft files uploaded. The order remains in progress."
-                )
-            elif order.delivery_workflow == Order.DeliveryWorkflow.DIRECT_CLIENT:
-                order.status = Order.Status.COMPLETED
-                order.completed_at = timezone.now()
-                submission.delivered_at = order.completed_at
-                submission.save(update_fields=["delivered_at"])
-                if submission_kind == OrderSubmission.SubmissionKind.REVISED:
-                    order.revision_requests.exclude(
-                        status__in=[RevisionRequest.Status.RESOLVED, RevisionRequest.Status.DECLINED]
-                    ).update(
-                        status=RevisionRequest.Status.RESOLVED,
-                        resolution_note="Revised work delivered directly to the client.",
-                        resolved_by=request.user,
-                        resolved_at=order.completed_at,
+                for upload in form.cleaned_data["files"]:
+                    # Keep every object so a failed transaction can also remove
+                    # any file that storage accepted before the database rolled back.
+                    attachment = OrderAttachment(
+                        order=order,
+                        submission=submission,
+                        uploaded_by=request.user,
+                        kind=attachment_kind,
+                        file=upload,
                     )
-                event_name = "order.submitted"
-                delivery_submission_id = submission.pk
-                event_data = {
-                    "submission_id": submission.pk,
-                    "attachment_ids": [attachment.pk for attachment in attachments],
-                    "attachment_count": len(attachments),
-                    "is_resubmission": is_resubmission,
-                }
-                success_message = (
-                    "Your updated work has been delivered to the client."
-                    if is_resubmission
-                    else "Your work has been delivered to the client."
+                    attachments.append(attachment)
+                    attachment.save()
+
+                if submission_kind == OrderSubmission.SubmissionKind.DRAFT:
+                    event_name = "order.draft_uploaded"
+                    event_data = {
+                        "submission_id": submission.pk,
+                        "attachment_ids": [attachment.pk for attachment in attachments],
+                        "attachment_count": len(attachments),
+                        "is_resubmission": is_resubmission,
+                    }
+                    success_message = (
+                        "Updated draft files uploaded. The order remains in progress."
+                        if is_resubmission
+                        else "Assignment draft files uploaded. The order remains in progress."
+                    )
+                elif order.delivery_workflow == Order.DeliveryWorkflow.DIRECT_CLIENT:
+                    order.status = Order.Status.COMPLETED
+                    order.completed_at = timezone.now()
+                    submission.delivered_at = order.completed_at
+                    submission.save(update_fields=["delivered_at"])
+                    if submission_kind == OrderSubmission.SubmissionKind.REVISED:
+                        order.revision_requests.exclude(
+                            status__in=[RevisionRequest.Status.RESOLVED, RevisionRequest.Status.DECLINED]
+                        ).update(
+                            status=RevisionRequest.Status.RESOLVED,
+                            resolution_note="Revised work delivered directly to the client.",
+                            resolved_by=request.user,
+                            resolved_at=order.completed_at,
+                        )
+                    event_name = "order.submitted"
+                    delivery_submission_id = submission.pk
+                    event_data = {
+                        "submission_id": submission.pk,
+                        "attachment_ids": [attachment.pk for attachment in attachments],
+                        "attachment_count": len(attachments),
+                        "is_resubmission": is_resubmission,
+                    }
+                    success_message = (
+                        "Your updated work has been delivered to the client."
+                        if is_resubmission
+                        else "Your work has been delivered to the client."
+                    )
+                else:
+                    order.status = Order.Status.AWAITING_REVIEW
+                    event_name = "order.submitted"
+                    event_data = {
+                        "submission_id": submission.pk,
+                        "attachment_ids": [attachment.pk for attachment in attachments],
+                        "attachment_count": len(attachments),
+                        "is_resubmission": is_resubmission,
+                    }
+                    success_message = (
+                        "Your updated work files have been submitted for review."
+                        if is_resubmission
+                        else "Your work files have been submitted for review."
+                    )
+
+                if submission_kind != OrderSubmission.SubmissionKind.DRAFT:
+                    order.save(update_fields=["status", "completed_at", "updated_at"])
+                    if order.status == Order.Status.COMPLETED:
+                        from payments.models import WriterPayout
+
+                        WriterPayout.ensure_for_order(order)
+        except PermissionDenied:
+            raise
+        except Exception:
+            # A storage, database, or integration failure must not leave the
+            # writer with a blank 500 page or a partially persisted submission.
+            for attachment in attachments:
+                try:
+                    if attachment.file and attachment.file._committed:
+                        attachment.file.delete(save=False)
+                except Exception:
+                    logger.exception(
+                        "Unable to clean up a failed writer submission file",
+                        extra={"order_id": order.pk, "writer_id": request.user.pk},
+                    )
+            try:
+                order.refresh_from_db()
+            except Exception:
+                # A database outage can be the original failure. Keep the
+                # form response available even when the stale order object
+                # cannot be refreshed for its re-render.
+                logger.exception(
+                    "Unable to refresh order after failed writer submission",
+                    extra={"order_id": order.pk, "writer_id": request.user.pk},
                 )
-            else:
-                order.status = Order.Status.AWAITING_REVIEW
-                event_name = "order.submitted"
-                event_data = {
-                    "submission_id": submission.pk,
-                    "attachment_ids": [attachment.pk for attachment in attachments],
-                    "attachment_count": len(attachments),
-                    "is_resubmission": is_resubmission,
-                }
-                success_message = (
-                    "Your updated work files have been submitted for review."
-                    if is_resubmission
-                    else "Your work files have been submitted for review."
-                )
-
-            if submission_kind != OrderSubmission.SubmissionKind.DRAFT:
-                order.save(update_fields=["status", "completed_at", "updated_at"])
-                if order.status == Order.Status.COMPLETED:
-                    from payments.models import WriterPayout
-
-                    WriterPayout.ensure_for_order(order)
-
-        log_event(request, event_name, order, event_data)
-        if delivery_submission_id is not None:
-            _schedule_delivery_notification(
-                order=order,
-                order_url=request.build_absolute_uri(
-                    reverse("orders:detail", kwargs={"order_number": order.order_number})
-                ),
-                submission_id=delivery_submission_id,
+            logger.exception(
+                "Unable to save writer submission",
+                extra={
+                    "order_id": order.pk,
+                    "writer_id": request.user.pk,
+                    "attachment_count": len(form.cleaned_data["files"]),
+                },
             )
-        messages.success(request, success_message)
-        return redirect("orders:detail", order_number=order.order_number)
+            form.add_error(
+                None,
+                "We could not save these work files, so nothing was submitted. Please try again. "
+                "If the problem continues, contact support and quote this order number.",
+            )
+        else:
+            try:
+                log_event(request, event_name, order, event_data)
+            except Exception:
+                # Auditing must never turn an already-persisted submission into
+                # a failed browser request. The server log retains the traceback.
+                logger.exception("Unable to record writer-submission audit event", extra={"order_id": order.pk})
+            if delivery_submission_id is not None:
+                _schedule_delivery_notification(
+                    order=order,
+                    order_url=request.build_absolute_uri(
+                        reverse("orders:detail", kwargs={"order_number": order.order_number})
+                    ),
+                    submission_id=delivery_submission_id,
+                )
+            messages.success(request, success_message)
+            return redirect("orders:detail", order_number=order.order_number)
     return render(
         request,
         "orders/order_upload.html",

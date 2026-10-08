@@ -638,6 +638,59 @@ class OrderPermissionTests(TestCase):
         self.assertEqual(submission.attachments.count(), 2)
         self.assertEqual(self.order.attachments.count(), 2)
 
+    def test_storage_failure_returns_to_submission_form_without_creating_work(self):
+        self.writer.is_writer_approved = True
+        self.writer.save(update_fields=["is_writer_approved"])
+        self.order.payment_status = Order.PaymentStatus.PAID
+        self.order.status = Order.Status.IN_PROGRESS
+        self.order.assigned_writer = self.writer
+        self.order.save(update_fields=["payment_status", "status", "assigned_writer", "updated_at"])
+        self.client.force_login(self.writer)
+
+        with self.assertLogs("orders.views", level="ERROR") as logged:
+            with patch("orders.views.OrderAttachment.save", side_effect=OSError("media storage unavailable")):
+                response = self.client.post(
+                    reverse("orders:upload_submission", args=[self.order.order_number]),
+                    {
+                        "kind": OrderAttachment.AttachmentKind.COMPLETED_WORK,
+                        "files": [SimpleUploadedFile("completed.pdf", b"completed work")],
+                    },
+                )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "We could not save these work files")
+        self.assertIn("Unable to save writer submission", "\n".join(logged.output))
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.IN_PROGRESS)
+        self.assertFalse(self.order.submissions.exists())
+        self.assertFalse(self.order.attachments.exists())
+
+    def test_audit_failure_does_not_fail_a_persisted_writer_submission(self):
+        self.writer.is_writer_approved = True
+        self.writer.save(update_fields=["is_writer_approved"])
+        self.order.payment_status = Order.PaymentStatus.PAID
+        self.order.status = Order.Status.IN_PROGRESS
+        self.order.assigned_writer = self.writer
+        self.order.save(update_fields=["payment_status", "status", "assigned_writer", "updated_at"])
+        self.client.force_login(self.writer)
+
+        with self.assertLogs("orders.views", level="ERROR") as logged:
+            with TemporaryDirectory() as media_root, override_settings(MEDIA_ROOT=media_root):
+                with patch("orders.views.log_event", side_effect=RuntimeError("audit service unavailable")):
+                    response = self.client.post(
+                        reverse("orders:upload_submission", args=[self.order.order_number]),
+                        {
+                            "kind": OrderAttachment.AttachmentKind.COMPLETED_WORK,
+                            "files": [SimpleUploadedFile("completed.pdf", b"completed work")],
+                        },
+                    )
+
+        self.assertRedirects(response, reverse("orders:detail", args=[self.order.order_number]), fetch_redirect_response=False)
+        self.assertIn("Unable to record writer-submission audit event", "\n".join(logged.output))
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.AWAITING_REVIEW)
+        self.assertEqual(self.order.submissions.count(), 1)
+
     def test_writer_can_submit_a_replacement_before_admin_review(self):
         """A correction keeps the first batch for operations but replaces approval target."""
 

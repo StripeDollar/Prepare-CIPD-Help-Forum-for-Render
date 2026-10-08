@@ -564,7 +564,7 @@
     });
   });
 
-  bySelector("[data-public-order-file-picker]").forEach((picker) => {
+  bySelector("[data-public-order-file-picker], [data-multi-file-picker]").forEach((picker) => {
     const input = picker.querySelector('input[type="file"]');
     const target = document.querySelector(picker.dataset.fileList || "");
     const count = document.querySelector(picker.dataset.fileCount || "");
@@ -614,8 +614,9 @@
       }
     };
     const renderSelection = () => {
+      const action = picker.hasAttribute("data-multi-file-picker") ? "submit" : "save";
       count.textContent = selectedFiles.length
-        ? `${selectedFiles.length} ${selectedFiles.length === 1 ? "file" : "files"} ready to save`
+        ? `${selectedFiles.length} ${selectedFiles.length === 1 ? "file" : "files"} ready to ${action}`
         : (count.dataset.emptyLabel || "No files added yet");
       target.replaceChildren();
       target.hidden = selectedFiles.length === 0;
