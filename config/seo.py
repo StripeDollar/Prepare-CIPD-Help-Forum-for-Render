@@ -9,6 +9,11 @@ NOINDEX_VALUE = "noindex, nofollow, noarchive"
 class PrivateRouteNoIndexMiddleware:
     """Prevent private, authenticated, and transactional routes from appearing in search."""
 
+    _public_paths = frozenset(
+        {
+            "/orders/quote/",
+        }
+    )
     _private_prefixes = (
         "/accounts/",
         "/api/",
@@ -42,6 +47,8 @@ class PrivateRouteNoIndexMiddleware:
 
     @classmethod
     def should_noindex(cls, path: str) -> bool:
+        if path in cls._public_paths:
+            return False
         return (
             path in cls._private_paths
             or path.startswith(cls._private_prefixes)

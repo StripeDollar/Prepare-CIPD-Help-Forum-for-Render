@@ -31,7 +31,7 @@ urlpatterns = [
     path("blogs/", views.legacy_blog_list, name="blog_list"),
     path("blogs/new/", views.blog_create, name="blog_create"),
     path("blogs/<slug:slug>/", views.legacy_blog_detail, name="blog_detail"),
-    path("reviews/", views.review_list, name="review_list"),
+    path("reviews/", views.legacy_review_list, name="review_list"),
     path("reviews/order/<str:order_number>/", views.submit_review, name="submit_review"),
-    path("faq/", views.faq_list, name="faq_list"),
+    path("faq/", views.legacy_faq_list, name="faq_list"),
 ]

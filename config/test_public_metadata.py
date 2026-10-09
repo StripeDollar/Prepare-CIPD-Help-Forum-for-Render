@@ -72,6 +72,7 @@ class PublicMetadataTests(TestCase):
             "privacy_policy",
             "terms_and_conditions",
             "refund_policy",
+            "orders:quote",
             "cipd_assignment_support",
             "cmi_assignment_support",
             "cips_assignment_support",
@@ -107,6 +108,8 @@ class PublicMetadataTests(TestCase):
                 reverse("content:blog_detail", kwargs={"slug": self.post.slug}),
                 reverse("blog_detail", kwargs={"slug": self.post.slug}),
             ),
+            (reverse("content:review_list"), reverse("reviews")),
+            (reverse("content:faq_list"), reverse("faq")),
         )
 
         for legacy_path, canonical_path in redirects:

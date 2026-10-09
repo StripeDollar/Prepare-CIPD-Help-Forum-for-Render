@@ -701,13 +701,22 @@ def healthz(request):
 
 
 def robots(request):
-    """Expose a small, environment-aware robots file for public search engines."""
+    """Expose a crawl-permissive robots file for the canonical public site."""
 
     sitemap_url = _public_absolute_url(request, reverse("sitemap"))
-    return HttpResponse(
-        f"User-agent: *\nAllow: /\nSitemap: {sitemap_url}\n",
-        content_type="text/plain",
+    response = HttpResponse(
+        (
+            "# Public pages and linked assets are available to search crawlers.\n"
+            "# Private and transactional routes carry noindex response headers.\n"
+            "User-agent: *\n"
+            "Allow: /\n"
+            f"Sitemap: {sitemap_url}\n"
+        ),
+        content_type="text/plain; charset=utf-8",
     )
+    response["Cache-Control"] = "public, max-age=3600"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
 
 
 @rate_limit("public-order", limit=10, window_seconds=3600)

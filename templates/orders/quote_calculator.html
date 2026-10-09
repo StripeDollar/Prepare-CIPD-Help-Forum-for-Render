@@ -1,10 +1,20 @@
 {% extends "base.html" %}
 
-{% block title %}Quote Calculator | CIPD Help Forum{% endblock %}
+{% block title %}Assignment Price Calculator | CIPD, CMI and CIPS Support | CIPD Help Forum{% endblock %}
+{% block meta_description %}Calculate a starting assignment estimate in GBP, EUR or USD for CIPD, CMI and CIPS course support before beginning your order.{% endblock %}
+
+{% block extra_head %}
+  <meta name="robots" content="index,follow">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Assignment Price Calculator | CIPD Help Forum">
+  <meta property="og:description" content="Calculate a starting GBP, EUR or USD estimate for CIPD, CMI and CIPS course support.">
+  <meta property="og:url" content="{{ canonical_url }}">
+{% endblock %}
+
 {% block content %}
 <section class="page-hero">
   <div class="container">
-    <p class="breadcrumbs"><a href="/">Home</a><i data-lucide="chevron-right" aria-hidden="true"></i><span>Quote calculator</span></p>
+    <p class="breadcrumbs"><a href="{% url 'home' %}">Home</a><i data-lucide="chevron-right" aria-hidden="true"></i><span>Quote calculator</span></p>
     <p class="eyebrow">Price estimate</p>
     <h1>Calculate an assignment starting estimate.</h1>
     <p class="lead">Estimates use {{ pricing.words_per_page }} words per page. Choose GBP, EUR, or USD to see the matching per-page rate.</p>
@@ -12,7 +22,7 @@
 </section>
 <section class="section canvas">
   <div class="container form-shell">
-    <form class="form-card" action="/orders/quote/" method="get" data-price-calculator data-currency-rates-id="quote-currency-rates">
+    <form class="form-card" action="{% url 'orders:quote' %}" method="get" data-price-calculator data-currency-rates-id="quote-currency-rates">
       <h2>Price calculator</h2>
       <p>For a detailed quote with course, unit, files and deadline, complete a support request after reviewing this estimate.</p>
       <div class="field">
@@ -44,7 +54,7 @@
       <section class="side-panel">
         <h3>Continue with an order</h3>
         <p>Log in or create an account to save the course, unit, files and deadline with your order.</p>
-        <a class="button button-secondary button-sm" href="/accounts/login/?next=/orders/new/">Log in to place an order <i data-lucide="log-in" aria-hidden="true"></i></a>
+        <a class="button button-secondary button-sm" href="{% url 'login' %}?next={% url 'orders:create' %}">Log in to place an order <i data-lucide="log-in" aria-hidden="true"></i></a>
       </section>
     </aside>
   </div>

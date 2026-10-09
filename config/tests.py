@@ -544,8 +544,14 @@ class PublicSeoPageTests(TestCase):
         response = self.client.get(reverse("robots"))
 
         self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "text/plain; charset=utf-8")
+        self.assertEqual(response["Cache-Control"], "public, max-age=3600")
+        self.assertEqual(response["X-Content-Type-Options"], "nosniff")
         self.assertContains(response, "User-agent: *")
+        self.assertContains(response, "Allow: /")
+        self.assertContains(response, "Private and transactional routes carry noindex response headers.")
         self.assertContains(response, reverse("sitemap"))
+        self.assertNotContains(response, "Disallow:")
 
     def test_sitemap_includes_only_public_content_and_active_course_pages(self):
         author = User.objects.create_superuser(
@@ -630,6 +636,9 @@ class PublicSeoPageTests(TestCase):
         self.assertIn(provider_url, entries)
         self.assertIn(active_level_url, entries)
         self.assertNotIn(inactive_level_url, entries)
+        for route_name in ("privacy_policy", "terms_and_conditions", "refund_policy"):
+            self.assertIn(f"http://testserver{reverse(route_name)}", entries)
+        self.assertIn(f"http://testserver{reverse('orders:quote')}", entries)
         self.assertEqual(entries[published_post_url][:10], timezone.localdate(post_updated_at).isoformat())
         self.assertEqual(entries[published_item_url][:10], timezone.localdate(item_updated_at).isoformat())
         self.assertEqual(entries[provider_url][:10], timezone.localdate(level_six_updated_at).isoformat())

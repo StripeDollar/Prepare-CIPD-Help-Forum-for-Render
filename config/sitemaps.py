@@ -40,6 +40,10 @@ class PublicPageSitemap(PublicSiteSitemap):
         "about",
         "faq",
         "contact",
+        "privacy_policy",
+        "terms_and_conditions",
+        "refund_policy",
+        "orders:quote",
         "portfolio",
         "reviews",
         "blog",
@@ -55,6 +59,10 @@ class PublicPageSitemap(PublicSiteSitemap):
         "cips_assignment_modules": 0.9,
         "services": 0.8,
         "courses": 0.8,
+        "privacy_policy": 0.3,
+        "terms_and_conditions": 0.3,
+        "refund_policy": 0.3,
+        "orders:quote": 0.7,
     }
 
     def items(self):

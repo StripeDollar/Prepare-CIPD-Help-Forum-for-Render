@@ -16,6 +16,7 @@ from accounts.models import UserRole
 from accounts.permissions import role_required
 from audit.services import log_event
 from catalog.models import CourseLevel, CourseUnit
+from config.seo import public_absolute_url
 
 from .forms import (
     AdminOrderEditForm,
@@ -1449,6 +1450,7 @@ def quote_calculator(request):
     else:
         quote_error = ""
     context = {
+        "canonical_url": public_absolute_url(reverse("orders:quote")),
         "pricing": pricing,
         "currency": currency,
         "order_currency_choices": Order.Currency.choices,

@@ -270,6 +270,18 @@ def legacy_blog_detail(request, slug):
     return redirect("blog_detail", slug=slug, permanent=True)
 
 
+def legacy_review_list(request):
+    """Redirect the legacy review list to its canonical public URL."""
+
+    return redirect("reviews", permanent=True)
+
+
+def legacy_faq_list(request):
+    """Redirect the legacy FAQ list to its canonical public URL."""
+
+    return redirect("faq", permanent=True)
+
+
 @role_required(UserRole.ADMIN)
 @require_http_methods(["GET", "POST"])
 def portfolio_create(request):

@@ -33,6 +33,7 @@ class PrivateRouteCrawlHygieneTests(TestCase):
             "home": reverse("home"),
             "CIPD support": reverse("cipd_assignment_support"),
             "course directory": reverse("catalog:list"),
+            "pricing": reverse("orders:quote"),
         }.items():
             with self.subTest(route=label):
                 response = self.client.get(path)
@@ -44,4 +45,5 @@ class PrivateRouteCrawlHygieneTests(TestCase):
         self.assertNotIn("nofollow", sitemap_robots_tag)
 
         robots = self.client.get(reverse("robots"))
+        self.assertContains(robots, "Allow: /")
         self.assertNotContains(robots, "Disallow:")
