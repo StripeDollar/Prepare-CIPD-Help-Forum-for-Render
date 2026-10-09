@@ -630,9 +630,9 @@ class PublicSeoPageTests(TestCase):
         self.assertIn(provider_url, entries)
         self.assertIn(active_level_url, entries)
         self.assertNotIn(inactive_level_url, entries)
-        self.assertEqual(entries[published_post_url][:10], post_updated_at.date().isoformat())
-        self.assertEqual(entries[published_item_url][:10], item_updated_at.date().isoformat())
-        self.assertEqual(entries[provider_url][:10], level_six_updated_at.date().isoformat())
+        self.assertEqual(entries[published_post_url][:10], timezone.localdate(post_updated_at).isoformat())
+        self.assertEqual(entries[published_item_url][:10], timezone.localdate(item_updated_at).isoformat())
+        self.assertEqual(entries[provider_url][:10], timezone.localdate(level_six_updated_at).isoformat())
 
 
 @override_settings(
