@@ -338,6 +338,11 @@ class PublicSeoPageTests(TestCase):
         ("cmi_assignment_support", "CMI", "CMI Assignment Support | CIPD Help Forum"),
         ("cips_assignment_support", "CIPS", "CIPS Assignment Support | CIPD Help Forum"),
     )
+    qualification_guide_expectations = (
+        ("cipd_assessment_units", "CIPD", "CIPD Assessment Units | CIPD Help Forum", "3CO01"),
+        ("cmi_assessment_units", "CMI", "CMI Assessment Units | CIPD Help Forum", "301"),
+        ("cips_assignment_modules", "CIPS", "CIPS Assignment Modules | CIPD Help Forum", "L2M1"),
+    )
 
     def test_assignment_support_pages_have_unique_metadata_and_schema(self):
         for route_name, provider, title in self.page_expectations:
@@ -400,38 +405,23 @@ class PublicSeoPageTests(TestCase):
             self.assertContains(home, url)
             self.assertContains(sitemap, url)
 
-    def test_what_we_do_page_is_public_filterable_and_links_to_all_entry_paths(self):
+    def test_what_we_do_page_links_to_independent_qualification_guides(self):
         url = reverse("what_we_do")
         response = self.client.get(url)
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(
             response,
-            "<title>What We Do | CIPD, CMI and CIPS Unit and Module Guide | CIPD Help Forum</title>",
+            "<title>What We Do | CIPD, CMI and CIPS Assignment Guides | CIPD Help Forum</title>",
             html=True,
         )
         self.assertContains(response, f'<link rel="canonical" href="http://testserver{url}">', html=True)
-        self.assertContains(response, 'data-what-we-do')
-        self.assertContains(response, 'data-guide-provider-select')
-        self.assertContains(response, 'data-guide-level-select')
-        self.assertContains(response, "CIPD Assessment Units")
-        self.assertContains(response, "CMI Assessment Units")
-        self.assertContains(response, "CIPS Assignment Modules")
-        self.assertContains(response, "3CO01")
-        self.assertContains(response, "Strategic Management Project")
-        self.assertContains(response, "L6M11")
-        self.assertContains(response, "Study focus")
+        self.assertNotContains(response, 'data-guide-provider-select')
+        self.assertNotContains(response, 'data-guide-level-select')
+        self.assertNotContains(response, 'class="qualification-table__action"')
         self.assertContains(response, "Independent learning guidance only.")
-        self.assertContains(response, reverse("login"))
-        self.assertContains(response, reverse("register"))
-        self.assertContains(response, reverse("place_order"))
-        self.assertContains(response, f"{reverse('place_order')}?provider=CIPD&amp;level=3&amp;unit=3CO01")
-        expected_entry_count = sum(
-            len(level["entries"])
-            for guide in QUALIFICATION_GUIDES
-            for level in guide["levels"]
-        )
-        self.assertEqual(response.content.decode().count('class="qualification-table__action"'), expected_entry_count)
+        for route_name, _, _, _ in self.qualification_guide_expectations:
+            self.assertContains(response, reverse(route_name))
 
         schema_match = re.search(
             r'<script type="application/ld\+json">\s*(?P<payload>.*?)\s*</script>',
@@ -445,6 +435,52 @@ class PublicSeoPageTests(TestCase):
 
         sitemap = self.client.get(reverse("sitemap"))
         self.assertContains(sitemap, url)
+        for route_name, _, _, _ in self.qualification_guide_expectations:
+            self.assertContains(sitemap, reverse(route_name))
+
+    def test_independent_qualification_guides_have_unique_metadata_and_order_prefills(self):
+        for route_name, provider, title, first_entry_code in self.qualification_guide_expectations:
+            with self.subTest(provider=provider):
+                url = reverse(route_name)
+                response = self.client.get(url)
+                source_guide = next(guide for guide in QUALIFICATION_GUIDES if guide["provider"] == provider)
+                first_level = source_guide["levels"][0]
+                first_entry = first_level["entries"][0]
+                expected_entry_count = sum(len(level["entries"]) for level in source_guide["levels"])
+                order_query = urlencode(
+                    {
+                        "provider": provider,
+                        "level": first_level["level"],
+                        "unit": first_entry["code"],
+                        "unit_name": first_entry["title"],
+                    }
+                )
+
+                self.assertEqual(response.status_code, 200)
+                self.assertTemplateUsed(response, "qualification_guide.html")
+                self.assertContains(response, f"<title>{title}</title>", html=True)
+                self.assertContains(response, f'<link rel="canonical" href="http://testserver{url}">', html=True)
+                self.assertContains(response, source_guide["label"])
+                self.assertContains(response, first_entry_code)
+                self.assertContains(response, "Study focus")
+                self.assertContains(response, f"{reverse('place_order')}?{order_query}".replace("&", "&amp;"))
+                self.assertEqual(
+                    response.content.decode().count('class="qualification-table__action"'),
+                    expected_entry_count,
+                )
+
+                schema_match = re.search(
+                    r'<script type="application/ld\+json">\s*(?P<payload>.*?)\s*</script>',
+                    response.content.decode(),
+                    re.DOTALL,
+                )
+                self.assertIsNotNone(schema_match)
+                schema = json.loads(schema_match.group("payload"))
+                self.assertEqual(schema["@graph"][0]["url"], f"http://testserver{url}")
+                self.assertEqual(
+                    schema["@graph"][2]["itemListElement"][1]["item"],
+                    f"http://testserver{reverse('what_we_do')}",
+                )
 
     def test_homepage_has_responsive_media_interactive_course_content_and_metadata(self):
         response = self.client.get(reverse("home"))

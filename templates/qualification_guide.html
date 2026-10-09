@@ -1,0 +1,184 @@
+{% extends "base.html" %}
+
+{% block title %}{{ page.title }}{% endblock %}
+{% block meta_description %}{{ page.meta_description }}{% endblock %}
+{% block body_class %}qualification-guide-page qualification-guide-page--{{ guide.anchor }}{% endblock %}
+
+{% block extra_head %}
+  <meta name="robots" content="index,follow">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="{{ page.title }}">
+  <meta property="og:description" content="{{ page.meta_description }}">
+  <meta property="og:url" content="{{ canonical_url }}">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebPage",
+        "@id": "{{ canonical_url }}#webpage",
+        "url": "{{ canonical_url }}",
+        "name": "{{ page.title|escapejs }}",
+        "description": "{{ page.meta_description|escapejs }}",
+        "inLanguage": "en-GB",
+        "mainEntity": {"@id": "{{ canonical_url }}#guide"}
+      },
+      {
+        "@type": "CollectionPage",
+        "@id": "{{ canonical_url }}#guide",
+        "url": "{{ canonical_url }}",
+        "name": "{{ guide.label|escapejs }}",
+        "description": "{{ guide.intro|escapejs }}",
+        "isPartOf": {"@id": "{{ what_we_do_canonical_url }}#webpage"},
+        "about": {"@type": "Thing", "name": "{{ guide.provider }} qualification units and modules"},
+        "hasPart": [
+          {% for level in guide.levels %}
+          {
+            "@type": "ItemList",
+            "@id": "{{ canonical_url }}#{{ level.anchor }}",
+            "name": "{{ guide.provider }} Level {{ level.level }} {{ level.title|escapejs }}",
+            "numberOfItems": {{ level.entries|length }},
+            "url": "{{ canonical_url }}#{{ level.anchor }}"
+          }{% if not forloop.last %},{% endif %}
+          {% endfor %}
+        ]
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {"@type": "ListItem", "position": 1, "name": "Home", "item": "{{ home_canonical_url }}"},
+          {"@type": "ListItem", "position": 2, "name": "What we do", "item": "{{ what_we_do_canonical_url }}"},
+          {"@type": "ListItem", "position": 3, "name": "{{ guide.label|escapejs }}", "item": "{{ canonical_url }}"}
+        ]
+      }
+    ]
+  }
+  </script>
+{% endblock %}
+
+{% block content %}
+<section class="page-hero">
+  <div class="container">
+    <p class="breadcrumbs"><a href="{% url 'home' %}">Home</a><i data-lucide="chevron-right" aria-hidden="true"></i><a href="{% url 'what_we_do' %}">What we do</a><i data-lucide="chevron-right" aria-hidden="true"></i><span>{{ guide.label }}</span></p>
+    <p class="eyebrow">{{ guide.provider }} {{ guide.item_label|lower }} guide</p>
+    <h1>{{ guide.label }}</h1>
+    <p class="lead">{{ page.lead }}</p>
+    <div class="hero-actions what-we-do-hero-actions">
+      <a class="button button-primary" href="{% url 'place_order' %}">Place order now <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+      <a class="button button-secondary" href="{% url 'register' %}">Create account <i data-lucide="user-plus" aria-hidden="true"></i></a>
+      <a class="login-link" href="{% url 'login' %}"><i data-lucide="log-in" aria-hidden="true"></i>Log in</a>
+    </div>
+  </div>
+</section>
+
+<section class="section canvas" aria-label="{{ guide.label }} reference information">
+  <div class="container">
+    <aside class="qualification-integrity-note" aria-label="Independent guide and academic integrity note">
+      <i data-lucide="shield-check" aria-hidden="true"></i>
+      <div>
+        <strong>Independent learning guidance only.</strong>
+        <p>These notes are for planning and understanding a topic. CIPD Help Forum is independent of CIPD, CMI and CIPS. Check your current provider brief and syllabus, and submit only work that follows your institution's academic-integrity rules.</p>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<section id="guide" class="section qualification-guide qualification-guide--{{ guide.anchor }}">
+  <div class="container">
+    <div class="section-heading qualification-guide__heading">
+      <div>
+        <p class="eyebrow">{{ guide.provider }} reference</p>
+        <h2>{{ guide.label }}</h2>
+      </div>
+      <p class="lead">{{ guide.intro }}</p>
+    </div>
+    <p class="qualification-guide__notice"><i data-lucide="info" aria-hidden="true"></i><span>{{ guide.note }}</span></p>
+
+    {% for level in guide.levels %}
+    <article id="{{ level.anchor }}" class="qualification-level">
+      <header class="qualification-level__header">
+        <div>
+          <p class="qualification-level__label">{{ guide.provider }} Level {{ level.level }}</p>
+          <h3>{{ level.title }}</h3>
+        </div>
+        <span class="qualification-level__count">{{ level.entries|length }} {{ guide.item_label|lower }}{{ level.entries|length|pluralize }}</span>
+      </header>
+      <div class="qualification-table-wrap" tabindex="0" aria-label="Scrollable table for {{ guide.provider }} Level {{ level.level }}">
+        <table class="qualification-table">
+          <caption>{{ guide.provider }} Level {{ level.level }} {{ guide.item_label|lower }} reference table</caption>
+          <thead>
+            <tr>
+              <th scope="col">Code</th>
+              <th scope="col">{{ guide.item_label }} title</th>
+              <th scope="col">Route or type</th>
+              <th scope="col">Study focus</th>
+              <th scope="col"><span class="visually-hidden">Action</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for entry in level.entries %}
+            <tr>
+              <td data-label="Code"><strong>{{ entry.code }}</strong></td>
+              <td data-label="{{ guide.item_label }} title"><strong>{{ entry.title }}</strong></td>
+              <td data-label="Route or type"><span class="qualification-type">{{ entry.type }}</span></td>
+              <td data-label="Study focus">{{ entry.study_focus }}</td>
+              <td class="qualification-table__action" data-label="Action"><a class="button button-secondary button-sm" href="{{ entry.order_url }}" aria-label="Place an order for {{ entry.code }} {{ entry.title }}">Start order <i data-lucide="arrow-up-right" aria-hidden="true"></i></a></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <footer class="qualification-level__footer">
+        <p>Ready to continue with {{ guide.provider }} Level {{ level.level }}?</p>
+        <div class="qualification-level__actions">
+          <a class="text-link" href="{% url 'login' %}">Log in <i data-lucide="log-in" aria-hidden="true"></i></a>
+          <a class="text-link" href="{% url 'register' %}">Create account <i data-lucide="user-plus" aria-hidden="true"></i></a>
+          <a class="text-link" href="{% url 'place_order' %}">Place order <i data-lucide="arrow-right" aria-hidden="true"></i></a>
+        </div>
+      </footer>
+    </article>
+    {% endfor %}
+
+    <p class="qualification-guide__sources">Provider reference: {% for reference in guide.references %}<a href="{{ reference.url }}" target="_blank" rel="noopener noreferrer">{{ reference.label }} <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+  </div>
+</section>
+
+<section class="section canvas" aria-labelledby="other-guides-heading">
+  <div class="container">
+    <div class="qualification-guide__related">
+      <div>
+        <p class="eyebrow">Other qualification guides</p>
+        <h2 id="other-guides-heading">Continue to another course reference.</h2>
+      </div>
+      <nav aria-label="Other qualification guides" class="qualification-guide__related-links">
+        {% if guide.provider == "CIPD" %}
+        <a href="{% url 'cmi_assessment_units' %}">CMI Assessment Units <i data-lucide="arrow-right" aria-hidden="true"></i></a>
+        <a href="{% url 'cips_assignment_modules' %}">CIPS Assignment Modules <i data-lucide="arrow-right" aria-hidden="true"></i></a>
+        {% elif guide.provider == "CMI" %}
+        <a href="{% url 'cipd_assessment_units' %}">CIPD Assessment Units <i data-lucide="arrow-right" aria-hidden="true"></i></a>
+        <a href="{% url 'cips_assignment_modules' %}">CIPS Assignment Modules <i data-lucide="arrow-right" aria-hidden="true"></i></a>
+        {% else %}
+        <a href="{% url 'cipd_assessment_units' %}">CIPD Assessment Units <i data-lucide="arrow-right" aria-hidden="true"></i></a>
+        <a href="{% url 'cmi_assessment_units' %}">CMI Assessment Units <i data-lucide="arrow-right" aria-hidden="true"></i></a>
+        {% endif %}
+        <a href="{% url 'what_we_do' %}">All qualification guides <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+      </nav>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container cta-panel">
+    <div>
+      <p class="eyebrow">Your next step</p>
+      <h2>Use your current {{ guide.provider }} brief to start a request.</h2>
+      <p class="lead">Add the exact level, {{ guide.item_label|lower }}, deadline and permitted supporting files to the public order form. New learners can create an account after saving the brief.</p>
+    </div>
+    <div class="cta-actions">
+      <a class="button button-primary" href="{% url 'place_order' %}">Place order now <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+      <a class="button button-secondary" href="{% url 'register' %}">Register <i data-lucide="user-plus" aria-hidden="true"></i></a>
+      <a class="text-link" href="{% url 'login' %}">Already registered? Log in <i data-lucide="log-in" aria-hidden="true"></i></a>
+    </div>
+  </div>
+</section>
+{% endblock %}

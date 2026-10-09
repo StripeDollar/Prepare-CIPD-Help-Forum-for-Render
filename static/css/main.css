@@ -1073,7 +1073,7 @@ h3 { font-size: 1.125rem; letter-spacing: 0; }
 
 @media (prefers-reduced-motion: reduce) {
   * { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
-  .announcement-banner--learner, .announcement-banner__signal, .home-assignment-alert { animation: none; transform: none; }
+  .announcement-banner--learner, .announcement-banner__signal, .home-assignment-alert, .guide-directory__card:hover, .guide-directory__card:hover .guide-directory__action svg { animation: none; transform: none; }
 }
 
 /* Homepage experience */
@@ -1202,10 +1202,18 @@ h3 { font-size: 1.125rem; letter-spacing: 0; }
 
 /* What we do course reference page */
 .what-we-do-hero-actions { align-items: center; }
-.what-we-do-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; max-width: 850px; padding: 20px; background: var(--paper); border: 1px solid var(--line); border-radius: 6px; box-shadow: var(--shadow); }
-.what-we-do-controls .field { margin: 0; }
-.what-we-do-controls select { width: 100%; }
-.qualification-filter-summary { margin: 14px 0 0; color: var(--forest); font-size: .85rem; font-weight: 700; }
+.guide-directory { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.guide-directory__card { --directory-accent: #2163a3; display: flex; flex-direction: column; min-height: 244px; padding: 24px; color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-top: 3px solid var(--directory-accent); border-radius: 6px; box-shadow: 0 8px 22px rgba(24, 36, 59, .05); text-decoration: none; transition: border-color .2s ease, box-shadow .2s ease, transform .2s ease; }
+.guide-directory__card--cmi { --directory-accent: #a75023; }
+.guide-directory__card--cips { --directory-accent: #087c91; }
+.guide-directory__card:hover { color: var(--ink); border-color: color-mix(in srgb, var(--directory-accent) 60%, var(--line)); box-shadow: 0 12px 28px rgba(24, 36, 59, .11); transform: translateY(-2px); }
+.guide-directory__card:focus-visible { outline: 3px solid color-mix(in srgb, var(--directory-accent) 55%, transparent); outline-offset: 3px; }
+.guide-directory__provider { display: block; margin-bottom: 13px; color: var(--directory-accent); font-size: .74rem; font-weight: 800; letter-spacing: 0; text-transform: uppercase; }
+.guide-directory__card h2 { margin: 0; color: var(--ink); font-family: var(--font-body); font-size: 1.18rem; }
+.guide-directory__card p { margin: 12px 0 20px; color: var(--muted); font-size: .88rem; line-height: 1.56; }
+.guide-directory__action { display: inline-flex; align-items: center; gap: 7px; margin-top: auto; color: var(--directory-accent); font-size: .8rem; font-weight: 800; }
+.guide-directory__action svg { width: 16px; height: 16px; transition: transform .2s ease; }
+.guide-directory__card:hover .guide-directory__action svg { transform: translateX(3px); }
 .qualification-integrity-note { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 13px; max-width: 960px; margin: 20px 0 0; padding: 16px 18px; color: #314462; background: #edf3ff; border: 1px solid #b9cbe9; border-left: 4px solid #3d72bc; border-radius: 5px; }
 .qualification-integrity-note > svg { width: 23px; height: 23px; color: #285f9f; }
 .qualification-integrity-note strong { color: #173d70; }
@@ -1247,15 +1255,26 @@ h3 { font-size: 1.125rem; letter-spacing: 0; }
 .qualification-guide__sources { margin: 20px 0 0; color: var(--muted); font-size: .78rem; }
 .qualification-guide__sources a { color: var(--guide-accent); font-weight: 800; }
 .qualification-guide__sources svg { width: 14px; height: 14px; vertical-align: -2px; }
+.qualification-guide__related { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, .9fr); align-items: center; gap: 28px; padding: 26px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.qualification-guide__related h2 { margin: 0; font-size: 1.4rem; }
+.qualification-guide__related-links { display: grid; gap: 9px; }
+.qualification-guide__related-links a { display: inline-flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 40px; padding: 9px 0; color: var(--ink); border-bottom: 1px solid var(--line); font-size: .83rem; font-weight: 800; text-decoration: none; }
+.qualification-guide__related-links a:first-child { border-top: 1px solid var(--line); }
+.qualification-guide__related-links a:hover { color: var(--forest); }
+.qualification-guide__related-links a:focus-visible { outline: 3px solid color-mix(in srgb, var(--forest) 45%, transparent); outline-offset: 3px; }
+.qualification-guide__related-links svg { width: 16px; height: 16px; flex: none; }
 
 @media (max-width: 860px) {
+  .guide-directory { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .qualification-level__header, .qualification-level__footer { align-items: flex-start; flex-direction: column; }
   .qualification-level__footer { gap: 11px; }
+  .qualification-guide__related { grid-template-columns: 1fr; gap: 20px; }
 }
 
 @media (max-width: 590px) {
   .what-we-do-hero-actions .button, .what-we-do-hero-actions .login-link { width: 100%; justify-content: center; }
-  .what-we-do-controls { grid-template-columns: 1fr; padding: 16px; }
+  .guide-directory { grid-template-columns: 1fr; }
+  .guide-directory__card { min-height: 0; padding: 21px; }
   .qualification-integrity-note { padding: 14px; }
   .qualification-level__header, .qualification-level__footer { padding: 18px; }
   .qualification-level__count { margin-top: 0; }

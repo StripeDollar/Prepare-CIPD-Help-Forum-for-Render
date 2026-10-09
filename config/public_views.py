@@ -8,7 +8,7 @@ from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.core.mail import send_mail
 from django.db import transaction
-from django.http import HttpResponse
+from django.http import Http404, HttpResponse
 from django.shortcuts import redirect, render
 from django.templatetags.static import static
 from django.urls import reverse
@@ -260,6 +260,57 @@ COURSE_LANDING_PAGES = {
 }
 
 
+# Keep each qualification collection independently indexable while sharing the
+# same source-aware guide data and order-prefill behavior.
+QUALIFICATION_GUIDE_PAGES = {
+    "cipd": {
+        "provider": "CIPD",
+        "label": "CIPD Assessment Units",
+        "route_name": "cipd_assessment_units",
+        "title": "CIPD Assessment Units | CIPD Help Forum",
+        "meta_description": (
+            "Browse CIPD Level 3, Level 5 and Level 7 assessment units, with unit codes, titles "
+            "and concise study-focus guidance."
+        ),
+        "heading": "CIPD assessment units",
+        "lead": (
+            "Explore the CIPD unit for your current course, review a practical study focus, "
+            "then continue with your exact assessment brief."
+        ),
+    },
+    "cmi": {
+        "provider": "CMI",
+        "label": "CMI Assessment Units",
+        "route_name": "cmi_assessment_units",
+        "title": "CMI Assessment Units | CIPD Help Forum",
+        "meta_description": (
+            "Browse CMI management and leadership assessment units, with unit codes, titles and "
+            "concise study-focus guidance for Levels 3, 5 and 7."
+        ),
+        "heading": "CMI assessment units",
+        "lead": (
+            "Explore the CMI management and leadership unit for your current course, review a "
+            "practical study focus, then continue with your exact assessment brief."
+        ),
+    },
+    "cips": {
+        "provider": "CIPS",
+        "label": "CIPS Assignment Modules",
+        "route_name": "cips_assignment_modules",
+        "title": "CIPS Assignment Modules | CIPD Help Forum",
+        "meta_description": (
+            "Browse CIPS procurement and supply assignment modules, with module codes, titles and "
+            "concise study-focus guidance for Levels 2 to 6."
+        ),
+        "heading": "CIPS assignment modules",
+        "lead": (
+            "Explore the CIPS procurement and supply module for your current course, review a "
+            "practical study focus, then continue with your exact assessment brief."
+        ),
+    },
+}
+
+
 def _site_context():
     return site_context()
 
@@ -428,8 +479,6 @@ def course_assignment_support(request, provider):
     provider_key = provider.lower()
     page = ASSIGNMENT_SUPPORT_PAGES.get(provider_key)
     if page is None:
-        from django.http import Http404
-
         raise Http404("Unknown course provider")
 
     provider_code = page["provider"]
@@ -548,69 +597,101 @@ def international_assignment_support(request):
     return render(request, "international_assignment_support.html", context)
 
 
-def _public_qualification_guides():
-    """Decorate static reference data with page-safe action URLs and notes."""
+def _public_qualification_guide(guide):
+    """Decorate one static guide with page-safe action URLs and study notes."""
 
-    guides = []
-    for guide in QUALIFICATION_GUIDES:
-        guide_data = {
-            key: value
-            for key, value in guide.items()
-            if key != "levels"
+    guide_data = {
+        key: value
+        for key, value in guide.items()
+        if key != "levels"
+    }
+    guide_data["anchor"] = guide["provider"].lower()
+    guide_data["levels"] = []
+    for level in guide["levels"]:
+        level_data = {key: value for key, value in level.items() if key != "entries"}
+        level_data["anchor"] = f"{guide_data['anchor']}-level-{level['level']}"
+        level_data["entries"] = []
+        for entry in level["entries"]:
+            order_query = urlencode(
+                {
+                    "provider": guide["provider"],
+                    "level": level["level"],
+                    "unit": entry["code"],
+                    "unit_name": entry["title"],
+                }
+            )
+            level_data["entries"].append(
+                {
+                    **entry,
+                    "study_focus": study_focus_for(guide["provider"], entry["title"]),
+                    "order_url": f"{reverse('place_order')}?{order_query}",
+                }
+            )
+        guide_data["levels"].append(level_data)
+    return guide_data
+
+
+def _qualification_guide_context(request, provider):
+    """Build the shared SEO context for one independently indexable guide."""
+
+    provider_key = provider.lower()
+    page = QUALIFICATION_GUIDE_PAGES.get(provider_key)
+    source_guide = next(
+        (guide for guide in QUALIFICATION_GUIDES if guide["provider"].lower() == provider_key),
+        None,
+    )
+    if page is None or source_guide is None:
+        raise Http404("Unknown qualification guide")
+
+    page_url = reverse(page["route_name"])
+    context = _site_context()
+    context.update(
+        {
+            "page": page,
+            "guide": _public_qualification_guide(source_guide),
+            "canonical_url": _public_absolute_url(request, page_url),
+            "home_canonical_url": _public_absolute_url(request, reverse("home")),
+            "what_we_do_canonical_url": _public_absolute_url(request, reverse("what_we_do")),
         }
-        guide_data["anchor"] = guide["provider"].lower()
-        guide_data["levels"] = []
-        for level in guide["levels"]:
-            level_data = {key: value for key, value in level.items() if key != "entries"}
-            level_data["anchor"] = f"{guide_data['anchor']}-level-{level['level']}"
-            level_data["entries"] = []
-            for entry in level["entries"]:
-                order_query = urlencode(
-                    {
-                        "provider": guide["provider"],
-                        "level": level["level"],
-                        "unit": entry["code"],
-                        "unit_name": entry["title"],
-                    }
-                )
-                level_data["entries"].append(
-                    {
-                        **entry,
-                        "study_focus": study_focus_for(guide["provider"], entry["title"]),
-                        "order_url": f"{reverse('place_order')}?{order_query}",
-                    }
-                )
-            guide_data["levels"].append(level_data)
-        guides.append(guide_data)
-    return guides
+    )
+    return context
 
 
 def what_we_do(request):
-    """Public orientation guide for the listed CIPD, CMI and CIPS routes."""
+    """Public directory for independently indexable qualification guides."""
 
     page_url = reverse("what_we_do")
     page = {
-        "title": "What We Do | CIPD, CMI and CIPS Unit and Module Guide | CIPD Help Forum",
+        "title": "What We Do | CIPD, CMI and CIPS Assignment Guides | CIPD Help Forum",
         "meta_description": (
-            "Explore CIPD assessment units, CMI management and leadership units, and CIPS procurement "
-            "modules. Read concise study-focus notes and start with login, registration or an order."
+            "Choose a dedicated guide for CIPD assessment units, CMI assessment units or CIPS assignment "
+            "modules, with a direct page for each qualification provider."
         ),
-        "heading": "What we do for CIPD, CMI and CIPS learners.",
+        "heading": "Find your CIPD, CMI or CIPS guide.",
         "lead": (
-            "Explore the unit or module for your current course, review a practical study focus, "
-            "then choose whether to log in, create an account or begin an order."
+            "Choose a dedicated provider guide to find your unit or module, review a practical study "
+            "focus, then continue with your exact assessment brief."
         ),
     }
     context = _site_context()
     context.update(
         {
             "page": page,
-            "qualification_guides": _public_qualification_guides(),
             "canonical_url": _public_absolute_url(request, page_url),
             "home_canonical_url": _public_absolute_url(request, reverse("home")),
         }
     )
     return render(request, "what_we_do.html", context)
+
+
+def qualification_guide(request, provider):
+    """Render one standalone CIPD, CMI or CIPS qualification guide."""
+
+    return render(
+        request,
+        "qualification_guide.html",
+        _qualification_guide_context(request, provider),
+    )
 
 
 def healthz(request):

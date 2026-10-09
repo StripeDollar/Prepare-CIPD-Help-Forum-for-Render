@@ -55,38 +55,36 @@
   </div>
 </section>
 
-<section class="section canvas" data-what-we-do>
+<section class="section canvas what-we-do-directory" aria-labelledby="guide-directory-heading">
   <div class="container">
     <div class="section-heading">
       <div>
-        <p class="eyebrow">Find your course</p>
-        <h2>Choose a provider and level.</h2>
+        <p class="eyebrow">Choose your guide</p>
+        <h2 id="guide-directory-heading">Find the qualification you are studying.</h2>
       </div>
-      <p class="lead">Each table combines the listed code and title with a short study-focus note. Start from the exact unit or module on your own course materials.</p>
+      <p class="lead">Each guide has its own public page with the relevant levels, unit or module table, study-focus notes and direct order links.</p>
     </div>
 
-    <div class="what-we-do-controls" aria-label="Course guide filters">
-      <div class="field">
-        <label for="guide-provider">Course provider</label>
-        <select id="guide-provider" data-guide-provider-select>
-          {% for guide in qualification_guides %}
-          <option value="{{ guide.provider }}"{% if forloop.first %} selected{% endif %}>{{ guide.provider }}: {{ guide.label }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div class="field">
-        <label for="guide-level">Course level</label>
-        <select id="guide-level" data-guide-level-select>
-          {% for guide in qualification_guides %}
-            {% for level in guide.levels %}
-            <option value="{{ level.level }}" data-provider="{{ guide.provider }}"{% if forloop.parentloop.first and forloop.first %} selected{% endif %}>{{ guide.provider }} Level {{ level.level }}: {{ level.title }}</option>
-            {% endfor %}
-          {% endfor %}
-        </select>
-      </div>
+    <div class="guide-directory" id="guide-directory">
+      <a class="guide-directory__card guide-directory__card--cipd" href="{% url 'cipd_assessment_units' %}">
+        <span class="guide-directory__provider">CIPD</span>
+        <h2>CIPD Assessment Units</h2>
+        <p>Browse CIPD Level 3, Level 5 and Level 7 people-practice units, including core, pathway and optional units.</p>
+        <span class="guide-directory__action">Explore CIPD units <i data-lucide="arrow-right" aria-hidden="true"></i></span>
+      </a>
+      <a class="guide-directory__card guide-directory__card--cmi" href="{% url 'cmi_assessment_units' %}">
+        <span class="guide-directory__provider">CMI</span>
+        <h2>CMI Assessment Units</h2>
+        <p>Review CMI Level 3, Level 5 and Level 7 management and leadership assessment units.</p>
+        <span class="guide-directory__action">Explore CMI units <i data-lucide="arrow-right" aria-hidden="true"></i></span>
+      </a>
+      <a class="guide-directory__card guide-directory__card--cips" href="{% url 'cips_assignment_modules' %}">
+        <span class="guide-directory__provider">CIPS</span>
+        <h2>CIPS Assignment Modules</h2>
+        <p>Find CIPS Levels 2 to 6 procurement and supply modules, including core and elective routes.</p>
+        <span class="guide-directory__action">Explore CIPS modules <i data-lucide="arrow-right" aria-hidden="true"></i></span>
+      </a>
     </div>
-    <p class="qualification-filter-summary" data-guide-filter-summary role="status" aria-live="polite">Showing CIPD Level 3. Choose a provider and level to focus the guide.</p>
-    <noscript><p class="field-help">All tables are visible below. Use the page headings to find your provider and level.</p></noscript>
     <aside class="qualification-integrity-note" aria-label="Independent guide and academic integrity note">
       <i data-lucide="shield-check" aria-hidden="true"></i>
       <div>
@@ -96,68 +94,6 @@
     </aside>
   </div>
 </section>
-
-{% for guide in qualification_guides %}
-<section id="{{ guide.anchor }}" class="section qualification-guide qualification-guide--{{ guide.anchor }}" data-guide-provider="{{ guide.provider }}">
-  <div class="container">
-    <div class="section-heading qualification-guide__heading">
-      <div>
-        <p class="eyebrow">{{ guide.provider }} guide</p>
-        <h2>{{ guide.label }}</h2>
-      </div>
-      <p class="lead">{{ guide.intro }}</p>
-    </div>
-    <p class="qualification-guide__notice"><i data-lucide="info" aria-hidden="true"></i><span>{{ guide.note }}</span></p>
-
-    {% for level in guide.levels %}
-    <article id="{{ level.anchor }}" class="qualification-level" data-guide-provider="{{ guide.provider }}" data-guide-level="{{ level.level }}">
-      <header class="qualification-level__header">
-        <div>
-          <p class="qualification-level__label">{{ guide.provider }} Level {{ level.level }}</p>
-          <h3>{{ level.title }}</h3>
-        </div>
-        <span class="qualification-level__count">{{ level.entries|length }} {{ guide.item_label|lower }}{{ level.entries|length|pluralize }}</span>
-      </header>
-      <div class="qualification-table-wrap" tabindex="0" aria-label="Scrollable table for {{ guide.provider }} Level {{ level.level }}">
-        <table class="qualification-table">
-          <caption>{{ guide.provider }} Level {{ level.level }} {{ guide.item_label|lower }} reference table</caption>
-          <thead>
-            <tr>
-              <th scope="col">Code</th>
-              <th scope="col">{{ guide.item_label }} title</th>
-              <th scope="col">Route or type</th>
-              <th scope="col">Study focus</th>
-              <th scope="col"><span class="visually-hidden">Action</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for entry in level.entries %}
-            <tr>
-              <td data-label="Code"><strong>{{ entry.code }}</strong></td>
-              <td data-label="{{ guide.item_label }} title"><strong>{{ entry.title }}</strong></td>
-              <td data-label="Route or type"><span class="qualification-type">{{ entry.type }}</span></td>
-              <td data-label="Study focus">{{ entry.study_focus }}</td>
-              <td class="qualification-table__action" data-label="Action"><a class="button button-secondary button-sm" href="{{ entry.order_url }}" aria-label="Place an order for {{ entry.code }} {{ entry.title }}">Start order <i data-lucide="arrow-up-right" aria-hidden="true"></i></a></td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-      <footer class="qualification-level__footer">
-        <p>Ready to continue with {{ guide.provider }} Level {{ level.level }}?</p>
-        <div class="qualification-level__actions">
-          <a class="text-link" href="{% url 'login' %}">Log in <i data-lucide="log-in" aria-hidden="true"></i></a>
-          <a class="text-link" href="{% url 'register' %}">Create account <i data-lucide="user-plus" aria-hidden="true"></i></a>
-          <a class="text-link" href="{% url 'place_order' %}">Place order <i data-lucide="arrow-right" aria-hidden="true"></i></a>
-        </div>
-      </footer>
-    </article>
-    {% endfor %}
-
-    <p class="qualification-guide__sources">Provider reference: {% for reference in guide.references %}<a href="{{ reference.url }}" target="_blank" rel="noopener noreferrer">{{ reference.label }} <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>{% if not forloop.last %}, {% endif %}{% endfor %}</p>
-  </div>
-</section>
-{% endfor %}
 
 <section class="section canvas">
   <div class="container cta-panel">
