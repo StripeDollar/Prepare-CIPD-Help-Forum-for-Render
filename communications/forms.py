@@ -46,9 +46,18 @@ class QuoteRequestForm(forms.ModelForm):
 
 
 class ContactRequestForm(forms.ModelForm):
+    phone_number = forms.CharField(max_length=20, required=True)
+    country = forms.ChoiceField(choices=Country.choices, required=True)
+
     class Meta:
         model = ContactRequest
-        fields = ["name", "email", "subject", "order_number", "message"]
+        fields = ["name", "email", "phone_number", "country", "subject", "order_number", "message"]
+
+    def clean_phone_number(self):
+        value = self.cleaned_data["phone_number"].strip()
+        if not value.startswith("+") or not value[1:].isdigit() or not 8 <= len(value) <= 15:
+            raise ValidationError("Use international E.164 format, e.g. +447700900000.")
+        return value
 
     def clean_order_number(self):
         return self.cleaned_data["order_number"].strip().upper()

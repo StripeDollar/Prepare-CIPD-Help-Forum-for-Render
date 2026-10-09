@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.validators import MinValueValidator
+from django.core.validators import MinValueValidator, RegexValidator
 from django.db import models
 from django.utils import timezone
 
@@ -232,6 +232,14 @@ class ContactRequest(models.Model):
 
     name = models.CharField(max_length=160)
     email = models.EmailField()
+    # Blank defaults retain historic enquiries created before contact details were required.
+    phone_number = models.CharField(
+        max_length=20,
+        blank=True,
+        default="",
+        validators=[RegexValidator(r"^\+[1-9]\d{7,14}$", "Use international E.164 format with no spaces, for example +447700900000.")],
+    )
+    country = models.CharField(max_length=2, choices=Country.choices, blank=True, default="")
     subject = models.CharField(max_length=160, default="General enquiry")
     order_number = models.CharField(max_length=16, blank=True)
     message = models.TextField(max_length=5000)

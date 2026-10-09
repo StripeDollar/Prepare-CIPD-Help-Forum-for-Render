@@ -301,6 +301,8 @@ class PublicWorkflowTests(TestCase):
             {
                 "name": "Jordan Taylor",
                 "email": "jordan@example.test",
+                "phone_number": "+447700900000",
+                "country": "GB",
                 "subject": "Account question",
                 "order_number": "#000123",
                 "message": "Please advise on the next step for this order.",
@@ -310,6 +312,33 @@ class PublicWorkflowTests(TestCase):
         self.assertRedirects(response, reverse("contact"), fetch_redirect_response=False)
         enquiry = ContactRequest.objects.get(email="jordan@example.test")
         self.assertEqual(enquiry.subject, "Account question")
+        self.assertEqual(enquiry.phone_number, "+447700900000")
+        self.assertEqual(enquiry.country, "GB")
+
+    def test_contact_request_requires_country_and_valid_international_phone_number(self):
+        payload = {
+            "name": "Jordan Taylor",
+            "email": "jordan@example.test",
+            "phone_number": "+447700900000",
+            "country": "GB",
+            "subject": "Account question",
+            "message": "Please advise on the next step for this order.",
+        }
+
+        for missing_field, error_id in (("phone_number", "contact-phone-errors"), ("country", "contact-country-errors")):
+            with self.subTest(missing_field=missing_field):
+                invalid_payload = payload.copy()
+                invalid_payload[missing_field] = ""
+                response = self.client.post(reverse("contact"), invalid_payload)
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, f'id="{error_id}"')
+                self.assertFalse(ContactRequest.objects.filter(email="jordan@example.test").exists())
+
+        payload["phone_number"] = "07700900000"
+        response = self.client.post(reverse("contact"), payload)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Use international E.164 format")
+        self.assertFalse(ContactRequest.objects.filter(email="jordan@example.test").exists())
 
     def test_quote_request_accepts_country_outside_the_original_list(self):
         response = self.client.post(

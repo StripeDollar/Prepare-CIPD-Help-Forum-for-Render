@@ -909,7 +909,13 @@ def contact(request):
         if settings.ADMIN_EMAIL:
             send_mail(
                 f"CIPD Help Forum contact: {enquiry.subject}",
-                f"From: {enquiry.name} <{enquiry.email}>\nOrder: {enquiry.order_number or 'Not supplied'}\n\n{enquiry.message}",
+                (
+                    f"From: {enquiry.name} <{enquiry.email}>\n"
+                    f"Phone: {enquiry.phone_number}\n"
+                    f"Country: {enquiry.get_country_display()}\n"
+                    f"Order: {enquiry.order_number or 'Not supplied'}\n\n"
+                    f"{enquiry.message}"
+                ),
                 settings.DEFAULT_FROM_EMAIL,
                 [settings.ADMIN_EMAIL],
                 fail_silently=True,

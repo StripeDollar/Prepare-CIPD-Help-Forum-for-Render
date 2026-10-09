@@ -37,9 +37,9 @@ class QuoteRequestAdmin(admin.ModelAdmin):
 
 @admin.register(ContactRequest)
 class ContactRequestAdmin(admin.ModelAdmin):
-    list_display = ("created_at", "name", "email", "subject", "order_number", "status")
-    list_filter = ("status",)
-    search_fields = ("name", "email", "subject", "order_number", "message")
+    list_display = ("created_at", "name", "email", "phone_number", "country", "subject", "order_number", "status")
+    list_filter = ("status", "country")
+    search_fields = ("name", "email", "phone_number", "subject", "order_number", "message")
 
 
 @admin.register(Complaint)
