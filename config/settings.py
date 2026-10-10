@@ -56,6 +56,7 @@ CACHES = {
         "LOCATION": os.environ.get("DJANGO_CACHE_LOCATION", "cipd-help-forum"),
     }
 }
+PUBLIC_DOCUMENT_PREVIEW_CACHE_SECONDS = 600
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -78,6 +79,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "config.seo.RenderCanonicalHostRedirectMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",

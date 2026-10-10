@@ -20,6 +20,8 @@ services:
         value: "0"
       - key: PUBLIC_SITE_URL
         value: https://cipdhelpforum.com
+      - key: RENDER_EXTERNAL_HOSTNAME
+        value: cipd-help-forum.onrender.com
       - key: DJANGO_ALLOWED_HOSTS
         value: cipdhelpforum.com,www.cipdhelpforum.com
       - key: DJANGO_CSRF_TRUSTED_ORIGINS

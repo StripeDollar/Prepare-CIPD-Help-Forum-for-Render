@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load static %}
 
 {% block title %}Place an Order | CIPD Help Forum{% endblock %}
 
@@ -134,4 +135,8 @@
     </aside>
   </div>
 </section>
+{% endblock %}
+
+{% block extra_js %}
+  <script defer src="{% static 'js/course_unit_picker.js' %}"></script>
 {% endblock %}

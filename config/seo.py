@@ -1,9 +1,39 @@
 """Public canonical URL helpers and crawl hygiene for private routes."""
 
+from urllib.parse import urlsplit
+
 from django.conf import settings
+from django.http import HttpResponsePermanentRedirect
 
 
 NOINDEX_VALUE = "noindex, nofollow, noarchive"
+
+
+class RenderCanonicalHostRedirectMiddleware:
+    """Keep the Render service hostname out of the public URL index."""
+
+    _health_check_path = "/healthz/"
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        render_host = settings.RENDER_EXTERNAL_HOSTNAME.lower().rstrip(".")
+        canonical_host = urlsplit(settings.PUBLIC_SITE_URL).hostname
+        request_host = request.get_host().split(":", 1)[0].lower().rstrip(".")
+
+        if (
+            render_host
+            and canonical_host
+            and render_host != canonical_host
+            and request_host == render_host
+            and request.method in {"GET", "HEAD"}
+            and request.path_info != self._health_check_path
+        ):
+            location = f"{settings.PUBLIC_SITE_URL.rstrip('/')}{request.get_full_path()}"
+            return HttpResponsePermanentRedirect(location)
+
+        return self.get_response(request)
 
 
 class PrivateRouteNoIndexMiddleware:

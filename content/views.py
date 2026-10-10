@@ -1,5 +1,6 @@
 from mimetypes import guess_type
 
+from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.http import FileResponse, Http404, HttpResponse
@@ -42,7 +43,7 @@ def _preview_pages(document, route_name: str, **route_kwargs) -> tuple[list[dict
     ], False
 
 
-def _preview_image_response(document, page_number: int) -> HttpResponse:
+def _preview_image_response(document, page_number: int, *, public: bool) -> HttpResponse:
     try:
         rendered_page = preview_page_image(document, page_number)
     except DocumentPreviewError as error:
@@ -50,7 +51,12 @@ def _preview_image_response(document, page_number: int) -> HttpResponse:
 
     response = HttpResponse(rendered_page, content_type="image/webp")
     response["Content-Disposition"] = f'inline; filename="published-preview-page-{page_number}.webp"'
-    response["Cache-Control"] = "private, no-store"
+    if public:
+        response["Cache-Control"] = (
+            f"public, max-age={settings.PUBLIC_DOCUMENT_PREVIEW_CACHE_SECONDS}"
+        )
+    else:
+        response["Cache-Control"] = "private, no-store"
     response["X-Content-Type-Options"] = "nosniff"
     response["X-Robots-Tag"] = "noindex, noarchive"
     return response
@@ -136,7 +142,11 @@ def portfolio_preview_image(request, pk, page):
     if not _administrator_request(request):
         items = items.filter(status=PublicationStatus.PUBLISHED)
     item = get_object_or_404(items, pk=pk)
-    return _preview_image_response(item.document, page)
+    return _preview_image_response(
+        item.document,
+        page,
+        public=item.status == PublicationStatus.PUBLISHED,
+    )
 
 
 def blog_list(request):
@@ -204,7 +214,11 @@ def blog_preview_image(request, slug, page):
     if not _administrator_request(request):
         posts = posts.filter(status=PublicationStatus.PUBLISHED)
     post = get_object_or_404(posts, slug=slug)
-    return _preview_image_response(post.document, page)
+    return _preview_image_response(
+        post.document,
+        page,
+        public=post.status == PublicationStatus.PUBLISHED,
+    )
 
 
 def review_list(request):

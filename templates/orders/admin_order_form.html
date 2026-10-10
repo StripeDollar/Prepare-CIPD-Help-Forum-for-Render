@@ -1,4 +1,5 @@
 {% extends "dashboard/base_dashboard.html" %}
+{% load static %}
 
 {% block dashboard_title %}{% if mode == 'edit' %}Edit order{% else %}Create order{% endif %}{% endblock %}
 {% block dashboard_role_label %}Administration{% endblock %}
@@ -77,4 +78,9 @@
       </aside>
     </div>
   </form>
+{% endblock %}
+
+{% block extra_js %}
+  {{ block.super }}
+  <script defer src="{% static 'js/course_unit_picker.js' %}"></script>
 {% endblock %}

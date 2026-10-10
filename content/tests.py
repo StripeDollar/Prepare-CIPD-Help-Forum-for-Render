@@ -4,6 +4,7 @@ from tempfile import TemporaryDirectory
 
 import pymupdf
 from docx import Document
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, transaction
@@ -15,6 +16,7 @@ from accounts.models import Country, User, UserRole
 from catalog.models import CourseLevel, CourseUnit
 from orders.models import Order
 
+from .context_processors import site_context
 from .models import BlogPost, FAQ, PortfolioItem, PublicationStatus, Review, SiteSettings
 
 
@@ -94,6 +96,7 @@ class PublicDocumentPreviewTests(TestCase):
         response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response["Content-Type"], "image/webp")
+        self.assertEqual(response["Cache-Control"], "public, max-age=600")
         self.assertEqual(response["X-Content-Type-Options"], "nosniff")
         self.assertIn("noindex", response["X-Robots-Tag"])
         return response
@@ -149,6 +152,24 @@ class PublicDocumentPreviewTests(TestCase):
             "blog_preview_image", kwargs={"slug": post.slug, "page": 1}
         )
         self.assert_public_preview_image(preview_url)
+
+    def test_administrator_draft_blog_preview_is_not_cacheable(self):
+        post = BlogPost.objects.create(
+            title="Draft preview cache control",
+            slug="draft-preview-cache-control",
+            body="This is only available to administrators.",
+            author=self.admin,
+            status=PublicationStatus.DRAFT,
+            document=make_pdf_upload("draft.pdf"),
+        )
+        self.client.force_login(self.admin)
+
+        response = self.client.get(
+            reverse("blog_preview_image", kwargs={"slug": post.slug, "page": 1})
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Cache-Control"], "private, no-store")
 
     def test_administrator_can_attach_a_docx_document_to_a_blog_post(self):
         self.client.force_login(self.admin)
@@ -480,6 +501,7 @@ class PortfolioPublicAccessTests(TestCase):
         self.assertEqual(preview_response.status_code, 200)
         self.assertEqual(preview_response["Content-Type"], "image/webp")
         self.assertEqual(preview_response["Content-Disposition"], 'inline; filename="published-preview-page-1.webp"')
+        self.assertEqual(preview_response["Cache-Control"], "public, max-age=600")
         self.assertEqual(preview_response["X-Content-Type-Options"], "nosniff")
         self.assertEqual(preview_response["X-Robots-Tag"], "noindex, noarchive")
         self.assertEqual(source_response.status_code, 404)
@@ -526,6 +548,7 @@ class PortfolioPublicAccessTests(TestCase):
         self.assertContains(detail_response, item.assignment_title)
         self.assertEqual(preview_response.status_code, 200)
         self.assertEqual(preview_response["Content-Type"], "image/webp")
+        self.assertEqual(preview_response["Cache-Control"], "private, no-store")
 
     def test_missing_published_portfolio_document_returns_not_found(self):
         item = self.create_portfolio_item(title="Missing document example")

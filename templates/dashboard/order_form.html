@@ -1,4 +1,5 @@
 {% extends "dashboard/base_dashboard.html" %}
+{% load static %}
 
 {% block dashboard_title %}Place an order{% endblock %}
 {% block dashboard_heading %}New order{% endblock %}
@@ -102,4 +103,9 @@
       </aside>
     </div>
   </form>
+{% endblock %}
+
+{% block extra_js %}
+  {{ block.super }}
+  <script defer src="{% static 'js/course_unit_picker.js' %}"></script>
 {% endblock %}
