@@ -12,7 +12,7 @@ from accounts.models import Country, User, UserRole
 from catalog.models import CourseLevel, CourseUnit
 from communications.models import AppNotification
 
-from .models import Order
+from .models import Order, OrderAttachment
 
 
 @override_settings(SECURE_SSL_REDIRECT=False, EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
@@ -213,6 +213,48 @@ class OrderLifecycleNotificationViewTests(TestCase):
             ).exists()
         )
         self.assertEqual(len(mail.outbox), 1)
+
+    def test_client_file_batch_notifies_the_assigned_writer(self):
+        self.order.assigned_writer = self.writer
+        self.order.status = Order.Status.IN_PROGRESS
+        self.order.save(update_fields=["assigned_writer", "status", "updated_at"])
+        self.client.force_login(self.client_user)
+
+        with TemporaryDirectory() as media_root, override_settings(MEDIA_ROOT=media_root):
+            with self.captureOnCommitCallbacks(execute=True):
+                response = self.client.post(
+                    reverse("orders:upload_client_attachment", args=[self.order.order_number]),
+                    {
+                        "kind": OrderAttachment.AttachmentKind.SUPPORTING_FILE,
+                        "files": [
+                            SimpleUploadedFile("new-brief.pdf", b"brief", content_type="application/pdf"),
+                            SimpleUploadedFile("evidence.xlsx", b"evidence", content_type="application/vnd.ms-excel"),
+                        ],
+                    },
+                )
+
+        self.assertRedirects(
+            response,
+            reverse("orders:detail", args=[self.order.order_number]),
+            fetch_redirect_response=False,
+        )
+        uploaded_files = OrderAttachment.objects.filter(order=self.order, uploaded_by=self.client_user)
+        self.assertEqual(uploaded_files.count(), 2)
+        self.assertEqual(
+            set(uploaded_files.values_list("original_filename", flat=True)),
+            {"new-brief.pdf", "evidence.xlsx"},
+        )
+        notice = AppNotification.objects.get(
+            recipient=self.writer,
+            order=self.order,
+            kind=AppNotification.Kind.CLIENT_FILES_ADDED,
+        )
+        self.assertIsNone(notice.read_at)
+        self.assertIn("2 new files", notice.body)
+        self.assertEqual(notice.link, reverse("orders:detail", args=[self.order.order_number]))
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [self.writer.email])
+        self.assertIn("2 new files", mail.outbox[0].body)
 
     def test_writer_bid_creates_an_in_app_admin_alert_without_an_email(self):
         self.client.force_login(self.writer)

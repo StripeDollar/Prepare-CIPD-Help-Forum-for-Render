@@ -144,6 +144,44 @@ def _schedule_delivery_notification(*, order, order_url, submission_id):
     transaction.on_commit(notify_after_commit)
 
 
+def _schedule_client_file_notification(*, order, attachment_ids, order_url):
+    """Notify the current writer only after a client upload batch commits."""
+
+    attachment_ids = tuple(sorted({int(attachment_id) for attachment_id in attachment_ids}))
+    if (
+        not attachment_ids
+        or not order.assigned_writer_id
+        or order.status not in {Order.Status.IN_PROGRESS, Order.Status.COMPLETED}
+    ):
+        return
+
+    order_id = order.pk
+    expected_writer_id = order.assigned_writer_id
+    expected_status = order.status
+
+    def notify_after_commit():
+        try:
+            from communications.services import notify_client_files_added
+
+            current_order = Order.objects.get(pk=order_id)
+            notify_client_files_added(
+                current_order,
+                attachment_ids=attachment_ids,
+                order_url=order_url,
+                expected_writer_id=expected_writer_id,
+                expected_status=expected_status,
+            )
+        except Order.DoesNotExist:
+            return
+        except Exception:
+            logger.exception(
+                "Unable to create client-file notifications",
+                extra={"order_id": order_id, "attachment_ids": attachment_ids},
+            )
+
+    transaction.on_commit(notify_after_commit)
+
+
 # Only formats that browsers render safely and natively are served inline.
 # Office documents and archives deliberately use the download response instead.
 ATTACHMENT_PREVIEW_CONTENT_TYPES = {
@@ -1348,14 +1386,48 @@ def upload_client_attachment(request, order_number):
         raise PermissionDenied("Only the client may add brief files.")
     form = ClientAttachmentForm(request.POST or None, request.FILES or None)
     if request.method == "POST" and form.is_valid():
-        OrderAttachment.objects.create(
-            order=order,
-            uploaded_by=request.user,
-            kind=form.cleaned_data["kind"],
-            file=form.cleaned_data["file"],
-        )
-        messages.success(request, "File uploaded.")
-        return redirect("orders:detail", order_number=order.order_number)
+        attachments = []
+        try:
+            with transaction.atomic():
+                order = get_object_or_404(
+                    Order.objects.select_for_update().for_client(request.user),
+                    order_number=order_number,
+                )
+                for upload in form.cleaned_data["files"]:
+                    attachment = OrderAttachment(
+                        order=order,
+                        uploaded_by=request.user,
+                        kind=form.cleaned_data["kind"],
+                        file=upload,
+                    )
+                    attachments.append(attachment)
+                    attachment.save()
+                _schedule_client_file_notification(
+                    order=order,
+                    attachment_ids=[attachment.pk for attachment in attachments],
+                    order_url=request.build_absolute_uri(
+                        reverse("orders:detail", kwargs={"order_number": order.order_number})
+                    ),
+                )
+        except Exception:
+            for attachment in attachments:
+                try:
+                    if attachment.file and attachment.file._committed:
+                        attachment.file.delete(save=False)
+                except Exception:
+                    logger.exception(
+                        "Unable to clean up a failed client attachment file",
+                        extra={"order_id": order.pk, "client_id": request.user.pk},
+                    )
+            logger.exception(
+                "Unable to save client attachment batch",
+                extra={"order_id": order.pk, "client_id": request.user.pk},
+            )
+            form.add_error(None, "We could not save these files. Please try again.")
+        else:
+            file_label = "file" if len(attachments) == 1 else "files"
+            messages.success(request, f"{len(attachments)} {file_label} uploaded.")
+            return redirect("orders:detail", order_number=order.order_number)
     return render(request, "orders/client_attachment_form.html", {"form": form, "order": order})
 
 

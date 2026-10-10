@@ -1,9 +1,11 @@
 from datetime import timedelta
 from decimal import Decimal
 from io import StringIO
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from django.core import mail
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.db import connection, transaction
 from django.test import TestCase, override_settings
@@ -13,7 +15,7 @@ from django.utils import timezone
 
 from accounts.models import Country, User, UserRole
 from catalog.models import CourseLevel, CourseUnit
-from orders.models import Order, OrderBid
+from orders.models import Order, OrderAttachment, OrderBid
 
 from .models import AppNotification, OrderLifecycleEmailDelivery
 from .services import (
@@ -22,6 +24,7 @@ from .services import (
     notify_order_assigned,
     notify_order_bid_submitted,
     notify_order_cancelled,
+    notify_client_files_added,
     notify_order_delivered,
 )
 
@@ -283,6 +286,112 @@ class OrderLifecycleNotificationServiceTests(TestCase):
         )
         self.assertIn("preview or download", notice.body)
         self.assertIn("Completed work", mail.outbox[0].subject)
+
+    def test_in_progress_client_file_batch_notifies_the_assigned_writer_once(self):
+        self.order.assigned_writer = self.writer
+        self.order.status = Order.Status.IN_PROGRESS
+        self.order.save(update_fields=["assigned_writer", "status", "updated_at"])
+
+        with TemporaryDirectory() as media_root, override_settings(MEDIA_ROOT=media_root):
+            attachments = [
+                OrderAttachment.objects.create(
+                    order=self.order,
+                    uploaded_by=self.client_user,
+                    kind=OrderAttachment.AttachmentKind.SUPPORTING_FILE,
+                    file=SimpleUploadedFile("updated-brief.pdf", b"updated brief", content_type="application/pdf"),
+                ),
+                OrderAttachment.objects.create(
+                    order=self.order,
+                    uploaded_by=self.client_user,
+                    kind=OrderAttachment.AttachmentKind.SUPPORTING_FILE,
+                    file=SimpleUploadedFile("sources.xlsx", b"sources", content_type="application/vnd.ms-excel"),
+                ),
+            ]
+
+            result = notify_client_files_added(
+                self.order,
+                attachment_ids=[attachment.pk for attachment in attachments],
+                order_url=self.order_url(),
+            )
+            repeated = notify_client_files_added(
+                self.order,
+                attachment_ids=[attachment.pk for attachment in attachments],
+                order_url=self.order_url(),
+            )
+
+        self.assertEqual(result, {"notifications_created": 1, "emails_sent": 1})
+        self.assertEqual(repeated, {"notifications_created": 0, "emails_sent": 0})
+        notice = AppNotification.objects.get(
+            recipient=self.writer,
+            order=self.order,
+            kind=AppNotification.Kind.CLIENT_FILES_ADDED,
+        )
+        self.assertIsNone(notice.read_at)
+        self.assertIn("2 new files", notice.body)
+        self.assertEqual(notice.link, reverse("orders:detail", args=[self.order.order_number]))
+        self.assertEqual(len(mail.outbox), 1)
+        writer_email = mail.outbox[0]
+        self.assertEqual(writer_email.to, [self.writer.email])
+        self.assertIn("2 new files", writer_email.body)
+        self.assertIn(self.order.order_number, writer_email.subject)
+        self.assertNotIn("updated-brief.pdf", writer_email.body)
+        self.assertEqual(
+            OrderLifecycleEmailDelivery.objects.filter(
+                order=self.order,
+                recipient=self.writer.email,
+                kind=AppNotification.Kind.CLIENT_FILES_ADDED,
+            ).count(),
+            1,
+        )
+
+    def test_completed_order_client_file_notifies_the_assigned_writer(self):
+        self.order.assigned_writer = self.writer
+        self.order.status = Order.Status.COMPLETED
+        self.order.completed_at = timezone.now()
+        self.order.save(update_fields=["assigned_writer", "status", "completed_at", "updated_at"])
+
+        with TemporaryDirectory() as media_root, override_settings(MEDIA_ROOT=media_root):
+            attachment = OrderAttachment.objects.create(
+                order=self.order,
+                uploaded_by=self.client_user,
+                kind=OrderAttachment.AttachmentKind.CLIENT_BRIEF,
+                file=SimpleUploadedFile("late-brief.txt", b"late brief", content_type="text/plain"),
+            )
+            result = notify_client_files_added(
+                self.order,
+                attachment_ids=[attachment.pk],
+                order_url=self.order_url(),
+            )
+
+        self.assertEqual(result, {"notifications_created": 1, "emails_sent": 1})
+        notice = AppNotification.objects.get(
+            recipient=self.writer,
+            order=self.order,
+            kind=AppNotification.Kind.CLIENT_FILES_ADDED,
+        )
+        self.assertIn("1 new file", notice.body)
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_client_file_notice_requires_an_assigned_writer_on_an_active_or_completed_order(self):
+        self.order.status = Order.Status.AWAITING_REVIEW
+        self.order.save(update_fields=["status", "updated_at"])
+
+        with TemporaryDirectory() as media_root, override_settings(MEDIA_ROOT=media_root):
+            attachment = OrderAttachment.objects.create(
+                order=self.order,
+                uploaded_by=self.client_user,
+                kind=OrderAttachment.AttachmentKind.SUPPORTING_FILE,
+                file=SimpleUploadedFile("notes.txt", b"notes", content_type="text/plain"),
+            )
+            result = notify_client_files_added(
+                self.order,
+                attachment_ids=[attachment.pk],
+                order_url=self.order_url(),
+            )
+
+        self.assertEqual(result, {"notifications_created": 0, "emails_sent": 0})
+        self.assertFalse(AppNotification.objects.filter(kind=AppNotification.Kind.CLIENT_FILES_ADDED).exists())
+        self.assertEqual(len(mail.outbox), 0)
 
     def test_delayed_delivery_callback_is_ignored_when_completion_changes(self):
         completed_at = timezone.now()

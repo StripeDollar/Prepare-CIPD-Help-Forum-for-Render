@@ -7,6 +7,7 @@ recipient must authenticate to view a message in the dashboard.
 from __future__ import annotations
 
 from datetime import timedelta
+import hashlib
 import logging
 import uuid
 
@@ -20,7 +21,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from accounts.models import UserRole
-from orders.models import Order, OrderBid, format_currency
+from orders.models import Order, OrderAttachment, OrderBid, format_currency
 
 from .models import AppNotification, Message, OrderLifecycleEmailDelivery, OrderPlacementEmailDelivery
 
@@ -564,6 +565,71 @@ def notify_order_delivered(
         notification_body=body,
         email_subject=title,
         email_body=f"{body}\n\n{_order_summary(order)}",
+        order_url=order_url,
+    )
+
+
+@transaction.atomic
+def notify_client_files_added(
+    order: Order,
+    *,
+    attachment_ids,
+    order_url: str,
+    expected_writer_id: int | None = None,
+    expected_status: str | None = None,
+) -> dict[str, int]:
+    """Tell the assigned writer that the client added order files.
+
+    The attachment IDs are the durable identity of one client upload batch.
+    They make retries idempotent without leaking filenames in the email.
+    """
+
+    normalized_attachment_ids = tuple(sorted({int(attachment_id) for attachment_id in attachment_ids}))
+    if not normalized_attachment_ids:
+        return {"notifications_created": 0, "emails_sent": 0}
+
+    order = _lifecycle_order(order, lock=True)
+    if (
+        not order.assigned_writer_id
+        or order.status not in {Order.Status.IN_PROGRESS, Order.Status.COMPLETED}
+        or (expected_writer_id is not None and order.assigned_writer_id != expected_writer_id)
+        or (expected_status is not None and order.status != expected_status)
+    ):
+        return {"notifications_created": 0, "emails_sent": 0}
+
+    attachment_count = OrderAttachment.objects.filter(
+        order=order,
+        pk__in=normalized_attachment_ids,
+        uploaded_by_id=order.client_id,
+        kind__in=[
+            OrderAttachment.AttachmentKind.CLIENT_BRIEF,
+            OrderAttachment.AttachmentKind.SUPPORTING_FILE,
+        ],
+    ).count()
+    if attachment_count != len(normalized_attachment_ids):
+        return {"notifications_created": 0, "emails_sent": 0}
+
+    batch_identity = ",".join(str(attachment_id) for attachment_id in normalized_attachment_ids)
+    event_key = f"client-files-{hashlib.sha256(batch_identity.encode('ascii')).hexdigest()[:32]}"
+    file_label = "file" if attachment_count == 1 else "files"
+    title = f"New client {file_label} for order {order.order_number}"
+    notification_body = (
+        f"The client added {attachment_count} new {file_label} to this order. "
+        "Open the order to securely preview or download them."
+    )
+    email_body = (
+        f"The client added {attachment_count} new {file_label} to order {order.order_number}.\n\n"
+        "Sign in to your writer dashboard and open the order to securely review the new files."
+    )
+    return _notify_order_recipient(
+        order=order,
+        recipient=order.assigned_writer,
+        kind=AppNotification.Kind.CLIENT_FILES_ADDED,
+        event_key=event_key,
+        title=title,
+        notification_body=notification_body,
+        email_subject=title,
+        email_body=email_body,
         order_url=order_url,
     )
 

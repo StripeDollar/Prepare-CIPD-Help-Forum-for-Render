@@ -1,15 +1,15 @@
 {% extends "dashboard/base_dashboard.html" %}
 
-{% block dashboard_title %}Add order file{% endblock %}
-{% block dashboard_heading %}Add order file{% endblock %}
-{% block dashboard_subheading %}Attach a brief or supporting document to this order.{% endblock %}
+{% block dashboard_title %}Add order files{% endblock %}
+{% block dashboard_heading %}Add order files{% endblock %}
+{% block dashboard_subheading %}Attach one or more brief or supporting documents to this order.{% endblock %}
 
 {% block dashboard_content %}
   {% url 'orders:detail' order.order_number as order_url %}
   <div class="dashboard-page-heading">
     <div>
       <a class="btn btn--text" href="{{ order_url }}"><i data-lucide="arrow-left"></i>Back to order</a>
-      <h2 style="margin-top:14px;">Add a file to {{ order.order_number }}</h2>
+      <h2 style="margin-top:14px;">Add files to {{ order.order_number }}</h2>
       <p>{{ order.assignment_title }}</p>
     </div>
   </div>
@@ -25,15 +25,35 @@
             {{ form.kind }}
             {% for error in form.kind.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
           </div>
-          <div class="field">
-            {{ form.file.label_tag }}
-            {{ form.file }}
-            {% for error in form.file.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+          <div class="field field--span-all">
+            {{ form.files.label_tag }}
+            <div class="submission-file-picker" data-multi-file-picker data-file-list="#client-attachment-file-list" data-file-count="#client-attachment-file-count" data-file-help="client-attachment-file-help" data-ready-label="Files ready to upload" data-file-details="true">
+              <label class="file-drop submission-file-picker__drop" for="{{ form.files.id_for_label }}">
+                {{ form.files }}
+                <span>
+                  <i data-lucide="files" aria-hidden="true"></i>
+                  <strong>Add order files</strong>
+                  <span>Choose one or more files to upload</span>
+                </span>
+              </label>
+              <div class="submission-file-picker__selection">
+                <p id="client-attachment-file-count" class="submission-file-picker__count" data-empty-label="No files attached yet" role="status" aria-live="polite" aria-atomic="true">No files attached yet</p>
+                <div id="client-attachment-file-list" class="file-list" role="list" aria-live="polite" aria-relevant="additions removals" aria-label="Files ready to upload" hidden></div>
+              </div>
+            </div>
+            <span id="client-attachment-file-help" class="field__help">Add PDF, Word, Excel, PowerPoint, OpenDocument, TXT/RTF, CSV, common image, or ZIP archive files. Files selected above appear below as attachments, where you can remove any before uploading.</span>
+            <noscript>
+              <style>
+                .submission-file-picker__drop > input[type="file"] { position: static; display: block; width: 100%; height: auto; padding: 8px; margin: 0 0 12px; overflow: visible; opacity: 1; color: #334155; background: #ffffff; border: 1px solid #94a3b8; border-radius: 4px; }
+              </style>
+              <p class="field__help">Choose all order files in the file field above, then upload them.</p>
+            </noscript>
+            {% for error in form.files.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
           </div>
         </div>
         <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:20px;">
           <a class="btn" href="{{ order_url }}">Cancel</a>
-          <button class="btn btn--primary" type="submit"><i data-lucide="paperclip"></i>Upload file</button>
+          <button class="btn btn--primary" type="submit"><i data-lucide="paperclip"></i>Upload files</button>
         </div>
       </form>
     </div>

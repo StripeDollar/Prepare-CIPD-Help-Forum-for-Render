@@ -79,6 +79,7 @@ class AppNotification(models.Model):
         ORDER_CANCELLED = "order_cancelled", "Order cancelled"
         ORDER_CLIENT_CANCELLED = "order_client_cancelled", "Order cancelled by client"
         ORDER_DELIVERED = "order_delivered", "Completed work delivered"
+        CLIENT_FILES_ADDED = "client_files_added", "Client files added"
         WRITER_BID = "writer_bid", "Writer bid submitted"
 
     recipient = models.ForeignKey(

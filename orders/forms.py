@@ -485,7 +485,11 @@ class ClientAttachmentForm(forms.Form):
             (OrderAttachment.AttachmentKind.SUPPORTING_FILE, "Supporting file"),
         ]
     )
-    file = forms.FileField(validators=[validate_uploaded_file])
+    files = MultipleFileField(
+        label="Order files",
+        validators=[validate_uploaded_file],
+        widget=MultipleFileInput(attrs={"multiple": True}),
+    )
 
 
 class RevisionRequestForm(forms.ModelForm):
