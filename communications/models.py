@@ -80,6 +80,7 @@ class AppNotification(models.Model):
         ORDER_CLIENT_CANCELLED = "order_client_cancelled", "Order cancelled by client"
         ORDER_DELIVERED = "order_delivered", "Completed work delivered"
         CLIENT_FILES_ADDED = "client_files_added", "Client files added"
+        ORDER_DEADLINE_APPROACHING = "order_deadline_approaching", "Order deadline approaching"
         WRITER_BID = "writer_bid", "Writer bid submitted"
 
     recipient = models.ForeignKey(

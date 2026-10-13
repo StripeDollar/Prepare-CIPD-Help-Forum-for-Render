@@ -1,7 +1,7 @@
 """Side effects for in-app communications.
 
-Email notices deliberately contain no message content or attachment details.  The
-recipient must authenticate to view a message in the dashboard.
+Order emails include event details and, for file events, original filenames
+and upload times. Recipients must authenticate to preview or download files.
 """
 
 from __future__ import annotations
@@ -123,6 +123,39 @@ def _due_timing(order: Order) -> tuple[str, str]:
         due_phrase = f"is due in {days_remaining} {unit}"
     deadline = timezone.localtime(order.deadline).strftime("%d %b %Y, %H:%M %Z")
     return due_phrase, deadline
+
+
+def _format_remaining_time(seconds_remaining: float) -> str:
+    seconds = max(0, int(seconds_remaining))
+    days, seconds = divmod(seconds, 86400)
+    hours, seconds = divmod(seconds, 3600)
+    minutes, seconds = divmod(seconds, 60)
+    parts = []
+    if days:
+        parts.append(f"{days} day{'s' if days != 1 else ''}")
+    if hours:
+        parts.append(f"{hours} hour{'s' if hours != 1 else ''}")
+    if minutes and len(parts) < 2:
+        parts.append(f"{minutes} minute{'s' if minutes != 1 else ''}")
+    if not parts:
+        parts.append(f"{seconds} second{'s' if seconds != 1 else ''}")
+    return " and ".join(parts[:2])
+
+
+def _uploaded_attachment_details(attachments, *, limit: int) -> str:
+    rows = []
+    for attachment in attachments[:limit]:
+        filename = "".join(
+            character if character.isprintable() and character not in "\r\n" else " "
+            for character in attachment.original_filename
+        )
+        filename = " ".join(filename.split()) or "Attachment"
+        uploaded_at = timezone.localtime(attachment.created_at).strftime("%d %b %Y, %H:%M %Z")
+        rows.append(f"- {filename} | Uploaded {uploaded_at}")
+    omitted = len(attachments) - len(rows)
+    if omitted:
+        rows.append(f"- {omitted} more file{'s' if omitted != 1 else ''}; see the order workspace for details")
+    return "\n".join(rows)
 
 
 def _assignment_message_details(order: Order) -> str:
@@ -555,16 +588,29 @@ def notify_order_delivered(
     ):
         return {"notifications_created": 0, "emails_sent": 0}
     title = f"Completed work is available for order {order.order_number}"
+    delivered_attachments = []
+    if submission_id is not None:
+        delivered_attachments = list(
+            OrderAttachment.objects.filter(
+                order=order,
+                submission_id=submission_id,
+                kind__in=[OrderAttachment.AttachmentKind.COMPLETED_WORK, OrderAttachment.AttachmentKind.REVISION],
+            ).order_by("created_at", "pk")
+        )
+    attachment_details = _uploaded_attachment_details(delivered_attachments, limit=6)
+    file_summary = f"\n\nSubmitted files:\n{attachment_details}" if attachment_details else ""
     body = "Completed work has been submitted and is now available to preview or download from your order."
+    email_attachments = _uploaded_attachment_details(delivered_attachments, limit=30)
+    email_file_summary = f"\n\nSubmitted files:\n{email_attachments}" if email_attachments else ""
     return _notify_order_recipient(
         order=order,
         recipient=order.client,
         kind=AppNotification.Kind.ORDER_DELIVERED,
         event_key=event_key,
         title=title,
-        notification_body=body,
+        notification_body=f"{body}{file_summary}",
         email_subject=title,
-        email_body=f"{body}\n\n{_order_summary(order)}",
+        email_body=f"{body}{email_file_summary}\n\n{_order_summary(order)}",
         order_url=order_url,
     )
 
@@ -581,7 +627,7 @@ def notify_client_files_added(
     """Tell the assigned writer that the client added order files.
 
     The attachment IDs are the durable identity of one client upload batch.
-    They make retries idempotent without leaking filenames in the email.
+    They make retries idempotent and tie the notice to the saved files.
     """
 
     normalized_attachment_ids = tuple(sorted({int(attachment_id) for attachment_id in attachment_ids}))
@@ -597,28 +643,34 @@ def notify_client_files_added(
     ):
         return {"notifications_created": 0, "emails_sent": 0}
 
-    attachment_count = OrderAttachment.objects.filter(
-        order=order,
-        pk__in=normalized_attachment_ids,
-        uploaded_by_id=order.client_id,
-        kind__in=[
-            OrderAttachment.AttachmentKind.CLIENT_BRIEF,
-            OrderAttachment.AttachmentKind.SUPPORTING_FILE,
-        ],
-    ).count()
-    if attachment_count != len(normalized_attachment_ids):
+    attachments = list(
+        OrderAttachment.objects.filter(
+            order=order,
+            pk__in=normalized_attachment_ids,
+            uploaded_by_id=order.client_id,
+            kind__in=[
+                OrderAttachment.AttachmentKind.CLIENT_BRIEF,
+                OrderAttachment.AttachmentKind.SUPPORTING_FILE,
+            ],
+        ).order_by("created_at", "pk")
+    )
+    if len(attachments) != len(normalized_attachment_ids):
         return {"notifications_created": 0, "emails_sent": 0}
 
+    attachment_count = len(attachments)
     batch_identity = ",".join(str(attachment_id) for attachment_id in normalized_attachment_ids)
     event_key = f"client-files-{hashlib.sha256(batch_identity.encode('ascii')).hexdigest()[:32]}"
     file_label = "file" if attachment_count == 1 else "files"
     title = f"New client {file_label} for order {order.order_number}"
     notification_body = (
         f"The client added {attachment_count} new {file_label} to this order. "
-        "Open the order to securely preview or download them."
+        "Open the order to securely preview or download them.\n\n"
+        f"Uploaded files:\n{_uploaded_attachment_details(attachments, limit=6)}"
     )
     email_body = (
         f"The client added {attachment_count} new {file_label} to order {order.order_number}.\n\n"
+        "Uploaded files:\n"
+        f"{_uploaded_attachment_details(attachments, limit=30)}\n\n"
         "Sign in to your writer dashboard and open the order to securely review the new files."
     )
     return _notify_order_recipient(
@@ -628,6 +680,61 @@ def notify_client_files_added(
         event_key=event_key,
         title=title,
         notification_body=notification_body,
+        email_subject=title,
+        email_body=email_body,
+        order_url=order_url,
+    )
+
+
+@transaction.atomic
+def notify_order_deadline_approaching(
+    order: Order,
+    *,
+    order_url: str,
+    warning_window: timedelta = timedelta(hours=24),
+    expected_writer_id: int | None = None,
+    expected_deadline=None,
+    now=None,
+) -> dict[str, int]:
+    """Notify the currently assigned writer once as an active order nears due."""
+
+    now = now or timezone.now()
+    order = _lifecycle_order(order, lock=True)
+    if (
+        order.status != Order.Status.IN_PROGRESS
+        or not order.assigned_writer_id
+        or (expected_writer_id is not None and order.assigned_writer_id != expected_writer_id)
+        or (expected_deadline is not None and order.deadline != expected_deadline)
+    ):
+        return {"notifications_created": 0, "emails_sent": 0}
+
+    seconds_remaining = (order.deadline - now).total_seconds()
+    if seconds_remaining <= 0 or seconds_remaining > warning_window.total_seconds():
+        return {"notifications_created": 0, "emails_sent": 0}
+
+    deadline = timezone.localtime(order.deadline).strftime("%A, %d %B %Y at %H:%M %Z")
+    remaining = _format_remaining_time(seconds_remaining)
+    title = f"Deadline approaching for order {order.order_number}"
+    body = (
+        f"Order {order.order_number} is in progress and due on {deadline}. "
+        f"Time remaining when this alert was sent: {remaining}. Check the order workspace for a live countdown."
+    )
+    event_identity = f"{order.assigned_writer_id}:{order.deadline.isoformat()}"
+    event_key = f"deadline-{hashlib.sha256(event_identity.encode('utf-8')).hexdigest()[:32]}"
+    email_body = (
+        f"Order {order.order_number} is still in progress and is approaching its deadline.\n\n"
+        f"Deadline: {deadline}\n"
+        f"Time remaining when this email was sent: {remaining}\n"
+        f"Priority: {order.get_priority_display()}\n\n"
+        "Please open the order workspace to review the current files and complete the work before the deadline."
+    )
+    return _notify_order_recipient(
+        order=order,
+        recipient=order.assigned_writer,
+        kind=AppNotification.Kind.ORDER_DEADLINE_APPROACHING,
+        event_key=event_key,
+        title=title,
+        notification_body=body,
         email_subject=title,
         email_body=email_body,
         order_url=order_url,

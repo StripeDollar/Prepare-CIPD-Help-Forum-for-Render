@@ -81,7 +81,7 @@
               {% url 'orders:detail' order.order_number as order_url %}
               <tr>
                 <td><a class="dashboard-table__title" href="{{ order_url|default:'#' }}">{{ order.order_number|default:order.pk }}</a><span class="dashboard-table__meta">{{ order.course_level.provider|default:'Course' }} {{ order.course_level|default:'' }}{% if order.unit_code %} | {{ order.unit_code }}{% endif %}</span></td>
-                <td><time datetime="{{ order.deadline|date:'c' }}">{{ order.deadline|date:'d M, H:i'|default:'Not set' }}</time></td>
+                <td><time datetime="{{ order.deadline|date:'c' }}">{{ order.deadline|date:'d M Y, H:i T'|default:'Not set' }}</time>{% if order.status == 'in_progress' %}<small class="deadline-countdown" data-deadline-countdown="{{ order.deadline|date:'c' }}" role="timer" aria-live="off">Countdown loading</small>{% endif %}</td>
                 <td><span class="status-badge status-badge--{{ order.status|default:'progress'|lower }}">{{ order.get_status_display|default:order.status|default:'Assigned' }}</span></td>
                 <td><a class="btn btn--sm" href="{{ order_url|default:'#' }}">Open</a></td>
               </tr>
@@ -99,7 +99,7 @@
         <div class="deadline-list writer-deadline-list">
           {% for order in assigned_orders|slice:':4' %}
             {% url 'orders:detail' order.order_number as order_url %}
-            <div class="deadline-item"><span class="deadline-item__date">{{ order.deadline|date:'d M'|default:'--' }}</span><span class="deadline-item__content"><a class="deadline-item__title" href="{{ order_url|default:'#' }}">{{ order.order_number|default:order.pk }} {{ order.assignment_title|default:'Assignment' }}</a><span class="deadline-item__meta">Due {{ order.deadline|date:'d M Y, H:i'|default:'not set' }}</span></span><span class="status-badge status-badge--{{ order.status|default:'progress'|lower }}">{{ order.get_status_display|default:order.status|default:'Active' }}</span></div>
+            <div class="deadline-item"><span class="deadline-item__date">{{ order.deadline|date:'d M'|default:'--' }}</span><span class="deadline-item__content"><a class="deadline-item__title" href="{{ order_url|default:'#' }}">{{ order.order_number|default:order.pk }} {{ order.assignment_title|default:'Assignment' }}</a><span class="deadline-item__meta">Due {{ order.deadline|date:'d M Y, H:i T'|default:'not set' }}</span>{% if order.status == 'in_progress' %}<small class="deadline-countdown" data-deadline-countdown="{{ order.deadline|date:'c' }}" role="timer" aria-live="off">Countdown loading</small>{% endif %}</span><span class="status-badge status-badge--{{ order.status|default:'progress'|lower }}">{{ order.get_status_display|default:order.status|default:'Active' }}</span></div>
           {% empty %}
             <div class="empty-state"><div><span class="empty-state__icon"><i data-lucide="calendar-clock"></i></span><h3>No upcoming deadlines</h3><p>Deadlines appear here when an assignment is allocated to you.</p></div></div>
           {% endfor %}

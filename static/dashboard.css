@@ -657,6 +657,9 @@ body.client-dashboard {
 .detail-list li:nth-last-child(-n + 2) { border-bottom: 0; }
 .detail-list__label { display: block; color: var(--dash-muted); font-size: 11px; }
 .detail-list__value { display: block; overflow-wrap: anywhere; margin-top: 4px; color: var(--dash-ink); font-size: 13px; font-weight: 650; }
+.deadline-countdown { display: block; margin-top: 5px; color: var(--dash-muted); font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.deadline-countdown--urgent { color: #b45309; }
+.deadline-countdown--overdue { color: #b91c1c; }
 .order-timeline { position: relative; padding: 0; margin: 0; list-style: none; background-image: linear-gradient(#dbe4f0, #dbe4f0); background-position: 6px 9px; background-repeat: no-repeat; background-size: 2px calc(100% - 18px); }
 .order-timeline li { position: relative; display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 10px; padding: 0 0 18px; }
 .order-timeline li:last-child { padding-bottom: 0; }

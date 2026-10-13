@@ -62,7 +62,7 @@
               <td><a class="dashboard-table__title" href="{{ order_url|default:'#' }}">{{ order.order_number|default:order.pk }}</a><span class="dashboard-table__meta">{{ order.course_level.provider|default:'Course' }} {{ order.course_level|default:'' }}{% if order.unit_code %} | {{ order.unit_code }}{% endif %}</span></td>
               {% if user.is_administrator %}<td>{{ order.client.full_name|default:order.client.email|default:'Not assigned' }}</td>{% endif %}
               {% if user.is_administrator or user.role == 'client' %}<td>{% if order.assigned_writer %}{{ order.assigned_writer.full_name|default:order.assigned_writer.email }}{% else %}<span class="text-muted">Unassigned</span>{% endif %}</td>{% endif %}
-              <td>{{ order.deadline|date:'d M Y, H:i'|default:'Not set' }}</td>
+              <td><time datetime="{{ order.deadline|date:'c' }}">{{ order.deadline|date:'d M Y, H:i T'|default:'Not set' }}</time>{% if order.status == 'in_progress' %}<small class="deadline-countdown" data-deadline-countdown="{{ order.deadline|date:'c' }}" role="timer" aria-live="off">Countdown loading</small>{% endif %}</td>
               <td><span class="status-badge status-badge--{{ order.status|default:'pending'|lower }}">{{ order.get_status_display|default:order.status|default:'Pending' }}</span></td>
               <td><span class="status-badge status-badge--{{ order.payment_status|default:'pending'|lower }}">{{ order.get_payment_status_display|default:order.payment_status|default:'Pending' }}</span></td>
               <td class="text-right">{{ order.display_total }}</td>

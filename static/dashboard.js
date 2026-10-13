@@ -402,6 +402,37 @@
     });
   }
 
+  function initDeadlineCountdowns() {
+    document.querySelectorAll('[data-deadline-countdown]').forEach(function (element) {
+      var deadline = Date.parse(element.dataset.deadlineCountdown || '');
+      if (!Number.isFinite(deadline)) {
+        element.textContent = 'Countdown unavailable';
+        return;
+      }
+
+      function pad(value) {
+        return String(value).padStart(2, '0');
+      }
+
+      function update() {
+        var secondsRemaining = Math.floor((deadline - Date.now()) / 1000);
+        var overdue = secondsRemaining < 0;
+        var seconds = Math.abs(secondsRemaining);
+        var days = Math.floor(seconds / 86400);
+        var hours = Math.floor((seconds % 86400) / 3600);
+        var minutes = Math.floor((seconds % 3600) / 60);
+        var remainder = seconds % 60;
+        element.textContent = (overdue ? 'Overdue by ' : 'Time remaining: ') +
+          pad(days) + 'd ' + pad(hours) + 'h ' + pad(minutes) + 'm ' + pad(remainder) + 's';
+        element.classList.toggle('deadline-countdown--overdue', overdue);
+        element.classList.toggle('deadline-countdown--urgent', !overdue && secondsRemaining <= 86400);
+      }
+
+      update();
+      window.setInterval(update, 1000);
+    });
+  }
+
   document.addEventListener('DOMContentLoaded', function () {
     initIcons();
     initSidebar();
@@ -411,5 +442,6 @@
     initStarRatings();
     initMessages();
     initFilterReset();
+    initDeadlineCountdowns();
   });
 }());

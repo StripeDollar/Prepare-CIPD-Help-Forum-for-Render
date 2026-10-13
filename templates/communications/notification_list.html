@@ -38,7 +38,7 @@
             <tr class="{% if not notification.read_at %}notification-row--unread{% endif %}">
               {% url 'communications:notification_open' notification.pk as notification_open_url %}
               {% url 'communications:notification_read_state' notification.pk as notification_state_url %}
-              <td><span class="dashboard-table__title">{{ notification.title }}</span><span class="dashboard-table__meta">{{ notification.body }}</span></td>
+              <td><span class="dashboard-table__title">{{ notification.title }}</span><span class="dashboard-table__meta">{{ notification.body|linebreaksbr }}</span></td>
               <td>{% if notification.order %}{{ notification.order.order_number }}{% else %}<span class="text-muted">Account update</span>{% endif %}</td>
               <td>{{ notification.created_at|date:"d M Y, H:i" }}</td>
               <td>

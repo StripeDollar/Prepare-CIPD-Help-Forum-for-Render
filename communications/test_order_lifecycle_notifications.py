@@ -334,7 +334,7 @@ class OrderLifecycleNotificationServiceTests(TestCase):
         self.assertEqual(writer_email.to, [self.writer.email])
         self.assertIn("2 new files", writer_email.body)
         self.assertIn(self.order.order_number, writer_email.subject)
-        self.assertNotIn("updated-brief.pdf", writer_email.body)
+        self.assertIn("updated-brief.pdf", writer_email.body)
         self.assertEqual(
             OrderLifecycleEmailDelivery.objects.filter(
                 order=self.order,

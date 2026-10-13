@@ -89,7 +89,7 @@
       <header class="dashboard-panel__header"><div><h3>Delivery and allocation</h3><p>Important dates and account ownership.</p></div></header>
       <div class="dashboard-panel__body">
         <ul class="detail-list">
-          <li><span class="detail-list__label">Deadline</span><span class="detail-list__value">{{ order.deadline|date:'d M Y, H:i'|default:'Not set' }}</span></li>
+          <li><span class="detail-list__label">Deadline</span><span class="detail-list__value"><time datetime="{{ order.deadline|date:'c' }}">{{ order.deadline|date:'d M Y, H:i T'|default:'Not set' }}</time>{% if order.status == 'in_progress' %}<small class="deadline-countdown" data-deadline-countdown="{{ order.deadline|date:'c' }}" role="timer" aria-live="off">Countdown loading</small>{% endif %}</span></li>
           {% if user.role == 'writer' %}
             <li><span class="detail-list__label">Your rate per page</span><span class="detail-list__value">GBP {{ order.writer_rate_per_page|default:'Not set' }}</span></li>
             <li><span class="detail-list__label">Your order value</span><span class="detail-list__value">GBP {{ order.writer_total|default:'Not set' }}</span></li>
@@ -223,6 +223,7 @@
                   <span aria-hidden="true"> | </span>
                   <span class="document-item__type">{{ attachment.file_type_label|default:'File' }}</span>
                   {% if attachment.file_size %}<span aria-hidden="true"> | </span><span>{{ attachment.file_size|filesizeformat }}</span>{% endif %}
+                  <span aria-hidden="true"> | </span><time datetime="{{ attachment.created_at|date:'c' }}">Uploaded {{ attachment.created_at|date:'d M Y, H:i T' }}</time>
                 </span>
               </span>
               <span class="document-item__actions">
