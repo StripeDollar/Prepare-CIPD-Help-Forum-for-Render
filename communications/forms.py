@@ -13,8 +13,19 @@ class MessageForm(forms.ModelForm):
         widgets = {"body": forms.Textarea(attrs={"rows": 3})}
 
 
+class ConversationRecipientField(forms.ModelChoiceField):
+    def label_from_instance(self, user):
+        if user.is_administrator:
+            return "Support (Admin)"
+        if user.role == UserRole.WRITER:
+            return f"{user.full_name} (Writer ID: {user.account_code or 'Pending'})"
+        if user.role == UserRole.CLIENT:
+            return f"{user.full_name} (Client ID: {user.account_code or 'Pending'})"
+        return user.full_name or user.get_role_display()
+
+
 class ConversationStartForm(forms.Form):
-    recipient = forms.ModelChoiceField(queryset=User.objects.none())
+    recipient = ConversationRecipientField(queryset=User.objects.none())
     subject = forms.CharField(max_length=255, required=False)
 
     def __init__(self, *args, sender, **kwargs):

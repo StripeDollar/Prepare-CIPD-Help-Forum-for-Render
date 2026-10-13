@@ -92,6 +92,17 @@ class AdministrationCommunicationTests(TestCase):
         self.assertTrue(conversation.participants.filter(pk=self.admin.pk).exists())
         self.assertTrue(conversation.participants.filter(pk=self.client_user.pk).exists())
 
+    def test_admin_recipient_choices_show_names_and_account_ids_not_emails(self):
+        writer = self.create_user("writer-choice@example.test", UserRole.WRITER)
+        self.client.force_login(self.admin)
+
+        response = self.client.get(reverse("communications:start"))
+
+        self.assertContains(response, f"{writer.full_name} (Writer ID: {writer.account_code})")
+        self.assertContains(response, f"{self.client_user.full_name} (Client ID: {self.client_user.account_code})")
+        self.assertNotContains(response, writer.email)
+        self.assertNotContains(response, self.client_user.email)
+
     def test_client_cannot_open_admin_enquiry_queues(self):
         self.client.force_login(self.client_user)
 
@@ -111,6 +122,16 @@ class AdministrationCommunicationTests(TestCase):
         conversation = Conversation.objects.get(subject="Order support")
         self.assertTrue(conversation.participants.filter(pk=self.client_user.pk).exists())
         self.assertTrue(conversation.participants.filter(pk=self.admin.pk).exists())
+
+    def test_client_and_writer_contact_choices_label_admin_as_support(self):
+        writer = self.create_user("writer-contact@example.test", UserRole.WRITER)
+
+        for account in (self.client_user, writer):
+            with self.subTest(role=account.role):
+                self.client.force_login(account)
+                response = self.client.get(reverse("communications:start"))
+                self.assertContains(response, "Support (Admin)")
+                self.assertNotContains(response, self.admin.email)
 
 
 @override_settings(SECURE_SSL_REDIRECT=False)
