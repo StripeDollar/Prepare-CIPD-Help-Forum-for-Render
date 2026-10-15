@@ -10,7 +10,7 @@ NOINDEX_VALUE = "noindex, nofollow, noarchive"
 
 
 class RenderCanonicalHostRedirectMiddleware:
-    """Keep the Render service hostname out of the public URL index."""
+    """Redirect public host aliases straight to the configured canonical URL."""
 
     _health_check_path = "/healthz/"
 
@@ -18,17 +18,28 @@ class RenderCanonicalHostRedirectMiddleware:
         self.get_response = get_response
 
     def __call__(self, request):
-        render_host = settings.RENDER_EXTERNAL_HOSTNAME.lower().rstrip(".")
-        canonical_host = urlsplit(settings.PUBLIC_SITE_URL).hostname
+        render_host = (settings.RENDER_EXTERNAL_HOSTNAME or "").lower().rstrip(".")
+        canonical_host = (
+            (urlsplit(settings.PUBLIC_SITE_URL).hostname or "").lower().rstrip(".")
+        )
         request_host = request.get_host().split(":", 1)[0].lower().rstrip(".")
+        redirect_hosts = set()
 
+        if canonical_host.startswith("www."):
+            redirect_hosts.add(canonical_host[4:])
+        elif canonical_host:
+            redirect_hosts.add(f"www.{canonical_host}")
+        if render_host and render_host != canonical_host:
+            redirect_hosts.add(render_host)
+
+        is_render_health_check = (
+            request_host == render_host and request.path_info == self._health_check_path
+        )
         if (
-            render_host
-            and canonical_host
-            and render_host != canonical_host
-            and request_host == render_host
+            canonical_host
+            and request_host in redirect_hosts
             and request.method in {"GET", "HEAD"}
-            and request.path_info != self._health_check_path
+            and not is_render_health_check
         ):
             location = f"{settings.PUBLIC_SITE_URL.rstrip('/')}{request.get_full_path()}"
             return HttpResponsePermanentRedirect(location)
