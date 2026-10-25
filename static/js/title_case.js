@@ -3,13 +3,8 @@
 
   const bySelector = (selector, scope = document) => Array.from(scope.querySelectorAll(selector));
   const titleCaseSmallWords = new Set([
-    "a", "about", "above", "across", "after", "against", "along", "among", "an", "and",
-    "around", "as", "at", "before", "behind", "below", "beneath", "beside", "between",
-    "beyond", "but", "by", "despite", "down", "during", "except", "for", "from", "if",
-    "in", "inside", "into", "near", "nor", "of", "off", "on", "onto", "or", "out", "outside", "over",
-    "per", "since", "so", "than", "the", "through", "throughout", "till", "to", "toward",
-    "towards", "under", "underneath", "until", "unto", "up", "upon", "via", "versus", "with",
-    "within", "without", "yet",
+    "a", "an", "and", "at", "but", "by", "for", "in", "nor", "of", "on", "or", "so",
+    "the", "to", "up", "yet",
   ]);
   const titleCaseSpecialWords = new Map([
     ["ai", "AI"], ["api", "API"], ["apis", "APIs"], ["cips", "CIPS"], ["cipd", "CIPD"],
@@ -39,9 +34,11 @@
   };
 
   const titleCaseTargets = [
-    "h1", "h2", "h3", "h4", "h5", "h6", "label", "legend", "th", "dt", "caption", "option",
+    "h1", "h2", "h3", "h4", "h5", "h6", "label", "legend", "th", "dt", "caption", "option", "summary",
     "[class*=\"__label\"]", "[class*=\"-label\"]", "[class*=\"__eyebrow\"]",
+    "[class*=\"__level-number\"]", "[class*=\"__level-route\"]", "[class*=\"__level-code\"]",
     ".eyebrow", ".dashboard-kicker", ".blog-tag", ".course-carousel__code",
+    ".cmi-course-home__route-menu p", ".cips-course-home__route-title",
     ".guide-directory__provider", ".status-badge", ".order-timeline__title", ".writer-funds__item > span",
     ".writer-funds__item > small", ".writer-performance-grid span", ".complaint-response strong",
     "[data-file-label]", ".dashboard-brand__role", ".dashboard-account__meta", "nav a:not(.button):not(.btn)",
@@ -96,10 +93,10 @@
     inputs.forEach((input) => { input.value = toTitleCase(input.value); });
 
     const labelledElements = [];
-    if (scope.matches?.("[aria-label], [title]")) labelledElements.push(scope);
-    labelledElements.push(...bySelector("[aria-label], [title]", scope));
+    if (scope.matches?.("[aria-label], [title], [data-label], optgroup[label]")) labelledElements.push(scope);
+    labelledElements.push(...bySelector("[aria-label], [title], [data-label], optgroup[label]", scope));
     labelledElements.forEach((element) => {
-      ["aria-label", "title"].forEach((attribute) => {
+      ["aria-label", "title", "data-label", ...(element.matches("optgroup") ? ["label"] : [])].forEach((attribute) => {
         const value = element.getAttribute(attribute);
         if (value) {
           const cased = toTitleCase(value);
@@ -138,7 +135,7 @@
   });
   titleCaseObserver.observe(document.body, {
     attributes: true,
-    attributeFilter: ["aria-label", "title"],
+    attributeFilter: ["aria-label", "title", "data-label", "label"],
     childList: true,
     characterData: true,
     subtree: true,
