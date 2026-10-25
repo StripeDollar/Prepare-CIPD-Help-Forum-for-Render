@@ -3,6 +3,7 @@
 
   const asArray = (value) => Array.isArray(value) ? value : [];
   const text = (value) => String(value || "").trim();
+  const titleCase = (value) => window.titleCaseText ? window.titleCaseText(text(value)) : text(value);
   const comparable = (value) => text(value).replace(/\s+/g, " ").toLocaleLowerCase();
 
   const readCatalogue = (picker) => {
@@ -30,7 +31,7 @@
 
   const displayUnit = (unit) => {
     const code = text(unit.code);
-    const name = text(unit.name);
+    const name = titleCase(unit.name);
     return code && name ? `${code} - ${name}` : name || code;
   };
 

@@ -84,6 +84,7 @@ class CourseUnitSelectionMixin:
         self.fields["unit"].widget.attrs["data-course-unit-select"] = ""
         self.fields["manual_unit_code"].widget.attrs["data-manual-unit-code"] = ""
         self.fields["manual_unit_name"].widget.attrs["data-manual-unit-name"] = ""
+        self.fields["manual_unit_name"].widget.attrs["data-title-case-value"] = ""
 
         self.course_unit_picker_data = course_unit_picker_data(course_levels, units)
 

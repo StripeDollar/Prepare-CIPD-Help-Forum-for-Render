@@ -59,7 +59,7 @@
             {% url 'orders:detail' order.order_number as order_url %}
             {% if user.role == 'client' %}{% url 'content:submit_review' order.order_number as review_url %}{% endif %}
             <tr>
-              <td><a class="dashboard-table__title" href="{{ order_url|default:'#' }}">{{ order.order_number|default:order.pk }}</a><span class="dashboard-table__meta">{{ order.course_level.provider|default:'Course' }} {{ order.course_level|default:'' }}{% if order.unit_code %} | {{ order.unit_code }}{% endif %}</span></td>
+              <td><a class="dashboard-table__title" href="{{ order_url|default:'#' }}">{{ order.order_number|default:order.pk }}</a><span class="dashboard-table__meta">{{ order.course_level.provider|default:'Course' }} <span data-title-case>{{ order.course_level|default:'' }}</span>{% if order.unit_code %} | {{ order.unit_code }}{% endif %}</span></td>
               {% if user.is_administrator %}<td>{{ order.client.full_name|default:order.client.email|default:'Not assigned' }}</td>{% endif %}
               {% if user.is_administrator or user.role == 'client' %}<td>{% if order.assigned_writer %}{{ order.assigned_writer.full_name|default:order.assigned_writer.email }}{% else %}<span class="text-muted">Unassigned</span>{% endif %}</td>{% endif %}
               <td><time datetime="{{ order.deadline|date:'c' }}">{{ order.deadline|date:'d M Y, H:i T'|default:'Not set' }}</time>{% if order.status == 'in_progress' %}<small class="deadline-countdown" data-deadline-countdown="{{ order.deadline|date:'c' }}" role="timer" aria-live="off">Countdown loading</small>{% endif %}</td>

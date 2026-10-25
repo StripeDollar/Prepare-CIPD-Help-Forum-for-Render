@@ -83,7 +83,7 @@
             {% for order in orders %}
               {% url 'orders:detail' order.order_number as order_url %}
               <tr>
-                <td><a class="dashboard-table__title" href="{{ order_url|default:'#' }}">{{ order.order_number|default:order.pk }}</a><span class="dashboard-table__meta">{{ order.course_level.provider|default:'Course' }} {{ order.course_level|default:'' }}{% if order.unit_code %} | {{ order.unit_code }}{% endif %}</span></td>
+                <td><a class="dashboard-table__title" href="{{ order_url|default:'#' }}">{{ order.order_number|default:order.pk }}</a><span class="dashboard-table__meta">{{ order.course_level.provider|default:'Course' }} <span data-title-case>{{ order.course_level|default:'' }}</span>{% if order.unit_code %} | {{ order.unit_code }}{% endif %}</span></td>
                 <td><time datetime="{{ order.deadline|date:'c' }}">{{ order.deadline|date:'d M Y, H:i T'|default:'Not set' }}</time>{% if order.status == 'in_progress' %}<small class="deadline-countdown" data-deadline-countdown="{{ order.deadline|date:'c' }}" role="timer" aria-live="off">Countdown loading</small>{% endif %}</td>
                 <td><span class="status-badge status-badge--{{ order.status|default:'pending'|lower }}">{{ order.get_status_display|default:order.status|default:'Pending' }}</span></td>
                 <td><span class="status-badge status-badge--{{ order.payment_status|default:'pending'|lower }}">{{ order.get_payment_status_display|default:order.payment_status|default:'Pending' }}</span></td>

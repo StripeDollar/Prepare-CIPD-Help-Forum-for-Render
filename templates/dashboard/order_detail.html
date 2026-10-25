@@ -38,7 +38,7 @@
     <div>
       <div class="order-hero__eyebrow"><span>Order #{{ order.order_number|default:order.pk|default:'000000' }}</span><span class="status-badge status-badge--{{ order.status|default:'pending'|lower }}">{{ order.get_status_display|default:order.status|default:'Pending' }}</span><span class="status-badge status-badge--{{ order.payment_status|default:'pending'|lower }}">{{ order.get_payment_status_display|default:order.payment_status|default:'Payment pending' }}</span></div>
       <h2>{{ order.assignment_title|default:'Assignment title will appear here' }}</h2>
-      <p>{{ order.course_level.provider|default:'Course' }} {{ order.course_level|default:'' }}{% if order.unit_code %} | {{ order.unit_code }}{% endif %}{% if order.unit_name %} | {{ order.unit_name }}{% endif %}</p>
+      <p>{{ order.course_level.provider|default:'Course' }} <span data-title-case>{{ order.course_level|default:'' }}</span>{% if order.unit_code %} | {{ order.unit_code }}{% endif %}{% if order.unit_name %} | <span data-title-case>{{ order.unit_name }}</span>{% endif %}</p>
     </div>
     <div class="order-hero__actions">
       <a class="btn" href="{{ messages_url|default:'#' }}?order={{ order.pk|default:'' }}"><i data-lucide="message-square"></i>Message support</a>
@@ -70,9 +70,9 @@
       <div class="dashboard-panel__body">
         <div class="detail-list">
           <div><span class="detail-list__label">Course type</span><span class="detail-list__value">{{ order.course_level.provider|default:'Not set' }}</span></div>
-          <div><span class="detail-list__label">Course level</span><span class="detail-list__value">{{ order.course_level|default:'Not set' }}</span></div>
+          <div><span class="detail-list__label">Course level</span><span class="detail-list__value" data-title-case>{{ order.course_level|default:'Not set' }}</span></div>
           <div><span class="detail-list__label">Unit code</span><span class="detail-list__value">{{ order.unit_code|default:'Not set' }}</span></div>
-          <div><span class="detail-list__label">Unit name</span><span class="detail-list__value">{{ order.unit_name|default:'Not set' }}</span></div>
+          <div><span class="detail-list__label">Unit name</span><span class="detail-list__value" data-title-case>{{ order.unit_name|default:'Not set' }}</span></div>
           <div><span class="detail-list__label">Word count</span><span class="detail-list__value">{{ order.word_count|default:0 }} words</span></div>
           <div><span class="detail-list__label">Equivalent pages</span><span class="detail-list__value">{{ order.page_count|default:'0.0' }} pages</span></div>
           <div><span class="detail-list__label">Referencing style</span><span class="detail-list__value">{{ order.referencing_style|default:'Harvard' }}</span></div>

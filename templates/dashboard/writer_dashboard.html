@@ -80,7 +80,7 @@
             {% for order in assigned_orders %}
               {% url 'orders:detail' order.order_number as order_url %}
               <tr>
-                <td><a class="dashboard-table__title" href="{{ order_url|default:'#' }}">{{ order.order_number|default:order.pk }}</a><span class="dashboard-table__meta">{{ order.course_level.provider|default:'Course' }} {{ order.course_level|default:'' }}{% if order.unit_code %} | {{ order.unit_code }}{% endif %}</span></td>
+                <td><a class="dashboard-table__title" href="{{ order_url|default:'#' }}">{{ order.order_number|default:order.pk }}</a><span class="dashboard-table__meta">{{ order.course_level.provider|default:'Course' }} <span data-title-case>{{ order.course_level|default:'' }}</span>{% if order.unit_code %} | {{ order.unit_code }}{% endif %}</span></td>
                 <td><time datetime="{{ order.deadline|date:'c' }}">{{ order.deadline|date:'d M Y, H:i T'|default:'Not set' }}</time>{% if order.status == 'in_progress' %}<small class="deadline-countdown" data-deadline-countdown="{{ order.deadline|date:'c' }}" role="timer" aria-live="off">Countdown loading</small>{% endif %}</td>
                 <td><span class="status-badge status-badge--{{ order.status|default:'progress'|lower }}">{{ order.get_status_display|default:order.status|default:'Assigned' }}</span></td>
                 <td><a class="btn btn--sm" href="{{ order_url|default:'#' }}">Open</a></td>
@@ -115,7 +115,7 @@
         <div class="deadline-list writer-opportunity-list">
           {% for order in available_orders|slice:':3' %}
             {% url 'orders:detail' order.order_number as order_url %}
-            <div class="deadline-item"><span class="deadline-item__date">{{ order.page_count|default:'-' }} pg</span><span class="deadline-item__content"><a class="deadline-item__title" href="{{ order_url|default:'#' }}">{{ order.course_level.provider|default:'Course' }} {{ order.course_level|default:'' }}: {{ order.assignment_title|default:'Assignment brief' }}</a><span class="deadline-item__meta">Due {{ order.deadline|date:'d M, H:i'|default:'not set' }}{% if order.writer_rate_per_page %} | Rate GBP {{ order.writer_rate_per_page }} per page{% endif %}</span></span><a class="btn btn--sm" href="{{ order_url|default:'#' }}">Review</a></div>
+            <div class="deadline-item"><span class="deadline-item__date">{{ order.page_count|default:'-' }} pg</span><span class="deadline-item__content"><a class="deadline-item__title" href="{{ order_url|default:'#' }}">{{ order.course_level.provider|default:'Course' }} <span data-title-case>{{ order.course_level|default:'' }}</span>: {{ order.assignment_title|default:'Assignment brief' }}</a><span class="deadline-item__meta">Due {{ order.deadline|date:'d M, H:i'|default:'not set' }}{% if order.writer_rate_per_page %} | Rate GBP {{ order.writer_rate_per_page }} per page{% endif %}</span></span><a class="btn btn--sm" href="{{ order_url|default:'#' }}">Review</a></div>
           {% empty %}
             <div class="empty-state"><div><span class="empty-state__icon"><i data-lucide="inbox"></i></span><h3>No available orders right now</h3><p>Paid work is listed here when it is ready for an approved writer to review or bid on.</p><a class="btn btn--primary" href="{{ orders_url|default:'#' }}?status=available">Refresh list</a></div></div>
           {% endfor %}

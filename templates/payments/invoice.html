@@ -8,7 +8,7 @@
     <tr><th>Created</th><td>{{ payment.created_at|date:'d M Y, H:i T' }}</td></tr>
     <tr><th>Order</th><td>{{ payment.order.order_number }} - {{ payment.order.assignment_title }}</td></tr>
     <tr><th>Client</th><td>{{ payment.client.full_name }} ({{ payment.client.email }})</td></tr>
-    <tr><th>Course</th><td>{{ payment.order.course_level }} | {{ payment.order.unit_display }}</td></tr>
+    <tr><th>Course</th><td><span data-title-case>{{ payment.order.course_level }}</span> | <span data-title-case>{{ payment.order.unit_display }}</span></td></tr>
     <tr><th>Payment status</th><td>{{ payment.get_status_display }}</td></tr>
   </table>
   <p class="total">Invoice total: {{ payment.display_amount }}</p>

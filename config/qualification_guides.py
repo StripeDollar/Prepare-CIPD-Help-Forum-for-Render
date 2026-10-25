@@ -5,12 +5,43 @@ not assessment briefs, provider-owned learning materials, or a substitute for a
 learner's current course specification.
 """
 
+import re
+
+
+_TITLE_CASE_SMALL_WORDS = {
+    "a", "an", "and", "at", "but", "by", "for", "in", "nor", "of", "on", "or", "so",
+    "the", "to", "up", "yet",
+}
+_TITLE_CASE_SPECIAL_WORDS = {"esg": "ESG"}
+_TITLE_CASE_WORD_PATTERN = re.compile(r"[^\W_]+(?:['’][^\W_]+)*", re.UNICODE)
+
+
+def _title_case(value):
+    """Apply the agreed title-case rules to a course or module name."""
+
+    matches = list(_TITLE_CASE_WORD_PATTERN.finditer(value))
+    if not matches:
+        return value
+    first_word = matches[0].start()
+    last_word = matches[-1].start()
+
+    def replace_word(match):
+        word = match.group(0)
+        lower = word.lower()
+        if lower in _TITLE_CASE_SPECIAL_WORDS:
+            return _TITLE_CASE_SPECIAL_WORDS[lower]
+        if lower in _TITLE_CASE_SMALL_WORDS and match.start() not in {first_word, last_word}:
+            return lower
+        return lower[0].upper() + lower[1:]
+
+    return _TITLE_CASE_WORD_PATTERN.sub(replace_word, value)
+
 
 def _entries(*rows):
     """Keep public table data compact and consistent."""
 
     return tuple(
-        {"code": code, "title": title, "type": item_type}
+        {"code": code, "title": _title_case(title), "type": _title_case(item_type)}
         for code, title, item_type in rows
     )
 

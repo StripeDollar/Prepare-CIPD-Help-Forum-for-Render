@@ -35,7 +35,7 @@
         <dl>
           <div><dt>Provider</dt><dd>{{ portfolio_item.course_level.provider }}</dd></div>
           <div><dt>Level</dt><dd>{{ portfolio_item.course_level.level }}</dd></div>
-          <div><dt>Unit</dt><dd>{{ portfolio_item.unit_display }}</dd></div>
+          <div><dt>Unit</dt><dd data-title-case>{{ portfolio_item.unit_display }}</dd></div>
           {% if portfolio_item.published_at %}<div><dt>Published</dt><dd>{{ portfolio_item.published_at|date:"j F Y" }}</dd></div>{% endif %}
         </dl>
         {% if portfolio_preview_pages %}

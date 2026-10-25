@@ -119,8 +119,8 @@
             {% for entry in level.entries %}
             <tr>
               <td data-label="Code"><strong>{{ entry.code }}</strong></td>
-              <td data-label="{{ guide.item_label }} title"><strong>{{ entry.title }}</strong></td>
-              <td data-label="Route or type"><span class="qualification-type">{{ entry.type }}</span></td>
+              <td data-label="{{ guide.item_label }} title"><strong data-title-case>{{ entry.title }}</strong></td>
+              <td data-label="Route or type"><span class="qualification-type" data-title-case>{{ entry.type }}</span></td>
               <td data-label="Study focus">{{ entry.study_focus }}</td>
               <td class="qualification-table__action" data-label="Action"><a class="button button-secondary button-sm" href="{{ entry.order_url }}" aria-label="Place an order for {{ entry.code }} {{ entry.title }}">Start order <i data-lucide="arrow-up-right" aria-hidden="true"></i></a></td>
             </tr>

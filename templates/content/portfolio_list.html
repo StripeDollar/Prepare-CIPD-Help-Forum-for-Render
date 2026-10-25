@@ -121,7 +121,7 @@
                                 <span>{{ item.course_level.provider }}</span>
                                 <span>Level {{ item.course_level.level }}</span>
                             </div>
-                            <p class="portfolio-card__unit">{{ item.unit_display }}</p>
+                            <p class="portfolio-card__unit" data-title-case>{{ item.unit_display }}</p>
                             <h2><a class="portfolio-card__title" href="{{ portfolio_detail_url }}">{{ item.assignment_title }}</a></h2>
                             <p>{{ item.description|truncatechars:160 }}</p>
                             <a class="text-link" href="{{ portfolio_detail_url }}">View published example <i data-lucide="arrow-right" aria-hidden="true"></i></a>

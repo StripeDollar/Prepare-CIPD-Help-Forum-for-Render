@@ -32,6 +32,7 @@
       return lower.charAt(0).toLocaleUpperCase("en") + lower.slice(1);
     });
   };
+  window.titleCaseText = toTitleCase;
 
   const titleCaseTargets = [
     "h1", "h2", "h3", "h4", "h5", "h6", "label", "legend", "th", "dt", "caption", "option", "summary",
@@ -39,6 +40,7 @@
     "[class*=\"__level-number\"]", "[class*=\"__level-route\"]", "[class*=\"__level-code\"]",
     ".eyebrow", ".dashboard-kicker", ".blog-tag", ".course-carousel__code",
     ".cmi-course-home__route-menu p", ".cips-course-home__route-title",
+    ".admin-module-card strong", ".guide-directory__action", "[data-title-case]",
     ".guide-directory__provider", ".status-badge", ".order-timeline__title", ".writer-funds__item > span",
     ".writer-funds__item > small", ".writer-performance-grid span", ".complaint-response strong",
     "[data-file-label]", ".dashboard-brand__role", ".dashboard-account__meta", "nav a:not(.button):not(.btn)",
@@ -56,6 +58,7 @@
     "body.home-page input[type=\"reset\"]", "body.dashboard-page input[type=\"button\"]",
     "body.dashboard-page input[type=\"submit\"]", "body.dashboard-page input[type=\"reset\"]",
   ].join(",");
+  const titleCaseInputSelector = "input[data-title-case-value], textarea[data-title-case-value]";
 
   const titleCaseLabelText = (element) => {
     const complexCheckboxLabel = element.matches("label.checkbox-row") && element.querySelector("strong");
@@ -92,6 +95,11 @@
     inputs.push(...bySelector(inputButtonSelector, scope));
     inputs.forEach((input) => { input.value = toTitleCase(input.value); });
 
+    const titleCaseInputs = [];
+    if (scope.matches?.(titleCaseInputSelector)) titleCaseInputs.push(scope);
+    titleCaseInputs.push(...bySelector(titleCaseInputSelector, scope));
+    titleCaseInputs.forEach((input) => { input.value = toTitleCase(input.value); });
+
     const labelledElements = [];
     if (scope.matches?.("[aria-label], [title], [data-label], optgroup[label]")) labelledElements.push(scope);
     labelledElements.push(...bySelector("[aria-label], [title], [data-label], optgroup[label]", scope));
@@ -107,6 +115,16 @@
   };
 
   formatTitleCaseElement(document.body);
+  document.addEventListener("change", (event) => {
+    if (event.target.matches?.(titleCaseInputSelector)) {
+      event.target.value = toTitleCase(event.target.value);
+    }
+  });
+  document.addEventListener("submit", (event) => {
+    event.target.querySelectorAll(titleCaseInputSelector).forEach((input) => {
+      input.value = toTitleCase(input.value);
+    });
+  });
   const closestTitleCaseTarget = (element) => {
     for (let current = element; current && current !== document.body; current = current.parentElement) {
       if (current.matches?.(titleCaseTargets)) return current;
@@ -135,7 +153,7 @@
   });
   titleCaseObserver.observe(document.body, {
     attributes: true,
-    attributeFilter: ["aria-label", "title", "data-label", "label"],
+    attributeFilter: ["aria-label", "title", "data-label", "label", "data-title-case-value"],
     childList: true,
     characterData: true,
     subtree: true,
