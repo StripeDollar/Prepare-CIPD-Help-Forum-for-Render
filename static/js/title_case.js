@@ -37,6 +37,7 @@
   const titleCaseTargets = [
     "h1", "h2", "h3", "h4", "h5", "h6", "label", "legend", "th", "dt", "caption", "option", "summary",
     "[class*=\"__label\"]", "[class*=\"-label\"]", "[class*=\"__eyebrow\"]",
+    "[class*=\"card\"] [class*=\"label\"]",
     "[class*=\"__level-number\"]", "[class*=\"__level-route\"]", "[class*=\"__level-code\"]",
     ".eyebrow", ".dashboard-kicker", ".blog-tag", ".course-carousel__code",
     ".cmi-course-home__route-menu p", ".cips-course-home__route-title",
@@ -47,18 +48,9 @@
     "nav a:not(.button):not(.btn):not(.dropdown-panel a)",
     ".nav-actions .nav-login", ".utility-links a", ".footer-column a", ".footer-bottom a",
     ".breadcrumbs > a", ".breadcrumbs > span", ".announcement-banner__whatsapp",
-    "body.home-page button", "body.home-page .button", "body.home-page .btn",
-    "body.home-page .home-assignment-alert__cta", "body.home-page input[type=\"button\"]",
-    "body.home-page input[type=\"submit\"]", "body.home-page input[type=\"reset\"]",
-    "body.dashboard-page button", "body.dashboard-page .button", "body.dashboard-page .btn",
-    "body.dashboard-page input[type=\"button\"]", "body.dashboard-page input[type=\"submit\"]",
-    "body.dashboard-page input[type=\"reset\"]",
+    "button", ".button", ".btn",
   ].join(",");
-  const inputButtonSelector = [
-    "body.home-page input[type=\"button\"]", "body.home-page input[type=\"submit\"]",
-    "body.home-page input[type=\"reset\"]", "body.dashboard-page input[type=\"button\"]",
-    "body.dashboard-page input[type=\"submit\"]", "body.dashboard-page input[type=\"reset\"]",
-  ].join(",");
+  const inputButtonSelector = "input[type=\"button\"], input[type=\"submit\"], input[type=\"reset\"]";
   const titleCaseInputSelector = "input[data-title-case-value], textarea[data-title-case-value]";
 
   const titleCaseLabelText = (element) => {
