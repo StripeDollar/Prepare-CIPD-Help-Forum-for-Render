@@ -19,8 +19,8 @@ from orders.models import Order
 def validate_portfolio_document(upload):
     if upload.size > settings.MAX_UPLOAD_SIZE:
         raise ValidationError("This document is too large.")
-    if Path(upload.name).suffix.lower() != ".pdf":
-        raise ValidationError("Portfolio previews accept PDF documents only.")
+    if Path(upload.name).suffix.lower() not in {".pdf", ".docx"}:
+        raise ValidationError("Portfolio previews accept PDF or DOCX documents only.")
     return upload
 
 

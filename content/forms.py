@@ -55,6 +55,10 @@ class PortfolioItemForm(ContentCourseUnitSelectionForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields["document"].widget.attrs["accept"] = (
+            ".pdf,.docx,application/pdf,"
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        )
         # An existing file remains valid when an administrator changes metadata.
         if self.instance and self.instance.pk and self.instance.document:
             self.fields["document"].required = False

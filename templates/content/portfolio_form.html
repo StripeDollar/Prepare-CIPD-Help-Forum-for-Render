@@ -12,7 +12,7 @@
     <div>
       <a class="btn btn--text" href="{{ portfolio_list_url }}"><i data-lucide="arrow-left"></i>Back to portfolio</a>
       <h2 style="margin-top:14px;">{% if is_edit %}Edit portfolio item{% else %}Create portfolio item{% endif %}</h2>
-      <p>Add the course context, a short description, and a PDF preview.</p>
+      <p>Add the course context, a short description, and a PDF or DOCX preview.</p>
     </div>
   </div>
 
@@ -36,7 +36,7 @@
           <div class="field">
             {{ form.document.label_tag }}
             {{ form.document }}
-            <span class="field__help">Portfolio previews accept PDF documents only.</span>
+            <span class="field__help">Portfolio previews accept PDF or DOCX documents.</span>
             {% for error in form.document.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
           </div>
           <div class="field">
