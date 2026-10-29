@@ -53,6 +53,25 @@ from .models import (
 logger = logging.getLogger(__name__)
 
 
+def _delete_order_attachment_from_storage(storage, file_name, order_id, failures, shared_files):
+    """Delete one committed order attachment and report storage failures."""
+
+    try:
+        if OrderAttachment.objects.filter(file=file_name).exists():
+            shared_files.add(file_name)
+            return
+        if storage.exists(file_name):
+            storage.delete(file_name)
+        if storage.exists(file_name):
+            raise OSError("The storage backend still reports the file after deletion.")
+    except Exception:
+        failures.append(file_name)
+        logger.exception(
+            "Unable to delete an attachment for a deleted order",
+            extra={"order_id": order_id, "file_name": file_name},
+        )
+
+
 def _schedule_assignment_notification(*, order, order_url, previous_writer_id=None, notification_url=None):
     """Send an assignment notice only after its locked state change commits."""
 
@@ -1529,11 +1548,18 @@ def admin_delete_order(request, order_number):
             order_number=order_number,
         )
         payments = Payment.objects.filter(order_id=order.pk)
+        attachment_names = list(
+            OrderAttachment.objects.filter(order_id=order.pk)
+            .exclude(file="")
+            .values_list("file", flat=True)
+            .distinct()
+        )
         return render(
             request,
             "orders/admin_order_delete.html",
             {
                 "order": order,
+                "attachment_count": len(attachment_names),
                 "payment_count": payments.count(),
                 "refund_count": PaymentRefund.objects.filter(payment__order_id=order.pk).count(),
                 "payout_count": WriterPayout.objects.filter(order_id=order.pk).count(),
@@ -1541,6 +1567,8 @@ def admin_delete_order(request, order_number):
             },
         )
 
+    file_delete_failures = []
+    shared_file_names = set()
     with transaction.atomic():
         order = get_object_or_404(
             Order.objects.select_for_update(),
@@ -1549,6 +1577,19 @@ def admin_delete_order(request, order_number):
         order_id = order.pk
         order_number_value = order.order_number or str(order.pk)
         retained_review = Review.objects.filter(order_id=order_id).exists()
+        attachment_field = OrderAttachment._meta.get_field("file")
+        attachment_names = list(
+            OrderAttachment.objects.filter(order_id=order_id)
+            .exclude(file="")
+            .values_list("file", flat=True)
+            .distinct()
+        )
+        file_names_to_delete = []
+        for file_name in attachment_names:
+            if OrderAttachment.objects.filter(file=file_name).exclude(order_id=order_id).exists():
+                shared_file_names.add(file_name)
+            else:
+                file_names_to_delete.append(file_name)
 
         payment_ids = list(
             Payment.objects.filter(order_id=order_id).values_list("pk", flat=True)
@@ -1567,15 +1608,42 @@ def admin_delete_order(request, order_number):
                 "refund_records_deleted": refunds_deleted,
                 "writer_payout_records_deleted": payouts_deleted,
                 "customer_review_retained": retained_review,
+                "stored_files_queued_for_deletion": len(file_names_to_delete),
+                "stored_files_shared_with_other_orders": len(shared_file_names),
             },
         )
         order.delete()
+        for file_name in file_names_to_delete:
+            transaction.on_commit(
+                lambda storage=attachment_field.storage, name=file_name, deleted_order_id=order_id: (
+                    _delete_order_attachment_from_storage(
+                        storage,
+                        name,
+                        deleted_order_id,
+                        file_delete_failures,
+                        shared_file_names,
+                    )
+                )
+            )
 
-    messages.success(
-        request,
-        f"Order {order_number_value} and its related payment ledger records were deleted."
-        + (" Its customer review was retained." if retained_review else ""),
-    )
+    if file_delete_failures:
+        messages.error(
+            request,
+            f"Order {order_number_value} and its ledger records were deleted, but "
+            f"{len(file_delete_failures)} attached file(s) could not be removed from storage. Check the server log and remove them manually.",
+        )
+    else:
+        messages.success(
+            request,
+            f"Order {order_number_value}, its related payment ledger records, and "
+            f"{len(file_names_to_delete)} attached file(s) were deleted."
+            + (" Its customer review was retained." if retained_review else ""),
+        )
+    if shared_file_names:
+        messages.warning(
+            request,
+            f"{len(shared_file_names)} stored file(s) were kept because another order still references them.",
+        )
     return redirect("orders:list")
 
 
