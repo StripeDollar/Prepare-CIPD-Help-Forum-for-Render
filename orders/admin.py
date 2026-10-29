@@ -48,5 +48,10 @@ class OrderAdmin(admin.ModelAdmin):
     readonly_fields = ("order_number", "currency", "page_count", "words_per_page_snapshot", "price_per_page_snapshot", "total_price", "writer_total", "created_at", "updated_at", "cancelled_at")
     inlines = [OrderAttachmentInline, RevisionRequestInline, OrderBidInline]
 
+    def has_delete_permission(self, request, obj=None):
+        # Use the application admin flow so order-specific payment ledger
+        # records are removed safely and published customer ratings survive.
+        return False
+
 
 admin.site.register(OrderSubmission)

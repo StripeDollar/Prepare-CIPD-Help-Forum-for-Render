@@ -26,6 +26,7 @@ urlpatterns = [
     path("<str:order_number>/process-revision/", views.process_revision, name="process_revision"),
     path("<str:order_number>/cancel/", views.cancel_order, name="cancel"),
     path("<str:order_number>/client-cancel/", views.client_cancel_order, name="client_cancel"),
+    path("<str:order_number>/admin-delete/", views.admin_delete_order, name="admin_delete"),
     path("<str:order_number>/submit/", views.upload_submission, name="upload_submission"),
     path("<str:order_number>/attachments/new/", views.upload_client_attachment, name="upload_client_attachment"),
     path("<str:order_number>/attachments/<int:attachment_id>/preview/", views.preview_attachment, name="preview_attachment"),

@@ -1,0 +1,41 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Confirm Order Deletion{% endblock %}
+{% block dashboard_heading %}Confirm Order Deletion{% endblock %}
+{% block dashboard_subheading %}Review the order and its related ledger records before deleting them.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'orders:detail' order.order_number as order_url %}
+  <section class="dashboard-panel" style="max-width:780px;">
+    <div class="dashboard-panel__body">
+      <div class="alert alert--warning">
+        <i data-lucide="triangle-alert" aria-hidden="true"></i>
+        <span>This permanently deletes Order {{ order.order_number }}, its linked work history, and its local payment, refund, and writer payout records. File records become unavailable in the app, but stored upload files remain in storage. This does not reverse transactions in external payment services. Other orders and their records are unaffected.</span>
+      </div>
+
+      <div class="form-section">
+        <h3 class="form-section__heading">Records To Be Deleted</h3>
+        <div class="detail-list">
+          <div><span class="detail-list__label">Order</span><span class="detail-list__value">{{ order.order_number }} - {{ order.assignment_title }}</span></div>
+          <div><span class="detail-list__label">Client</span><span class="detail-list__value">{{ order.client.full_name|default:order.client.email }}</span></div>
+          <div><span class="detail-list__label">Payment records</span><span class="detail-list__value">{{ payment_count }}</span></div>
+          <div><span class="detail-list__label">Refund records</span><span class="detail-list__value">{{ refund_count }}</span></div>
+          <div><span class="detail-list__label">Writer payout records</span><span class="detail-list__value">{{ payout_count }}</span></div>
+        </div>
+      </div>
+
+      {% if customer_review_retained %}
+        <div class="alert alert--success" style="margin-top:18px;">
+          <i data-lucide="badge-check" aria-hidden="true"></i>
+          <span>The customer review linked to this order will be retained with its current publication status and rating.</span>
+        </div>
+      {% endif %}
+
+      <form method="post" style="display:flex; gap:8px; justify-content:flex-end; margin-top:20px;">
+        {% csrf_token %}
+        <a class="btn" href="{{ order_url }}">Cancel</a>
+        <button class="btn btn--danger" type="submit"><i data-lucide="trash-2"></i>Delete Order and Ledger Records</button>
+      </form>
+    </div>
+  </section>
+{% endblock %}

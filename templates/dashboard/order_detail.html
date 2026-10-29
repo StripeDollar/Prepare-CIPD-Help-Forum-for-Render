@@ -22,6 +22,7 @@
   {% url 'orders:cancel' order.order_number as cancel_order_url %}
   {% url 'orders:upload_client_attachment' order.order_number as upload_attachment_url %}
   {% url 'orders:delete_draft' order.order_number as delete_draft_url %}
+  {% url 'orders:admin_delete' order.order_number as admin_delete_url %}
   {% url 'orders:client_edit' order.order_number as client_edit_url %}
   {% url 'orders:client_cancel' order.order_number as client_cancel_url %}
   {% url 'orders:confirm_external_payment' order.order_number as confirm_external_payment_url %}
@@ -58,6 +59,7 @@
       {% if user.role == 'writer' and order.status == 'revision' %}<form method="post" action="{{ take_revision_url|default:'' }}">{% csrf_token %}<button class="btn btn--warning" type="submit"><i data-lucide="rotate-ccw"></i>Take revision</button></form>{% endif %}
       {% if user.is_administrator %}
         <a class="btn" href="{{ edit_order_url|default:'#' }}"><i data-lucide="file-pen-line"></i>Edit order</a>
+        <a class="btn btn--danger" href="{{ admin_delete_url|default:'#' }}"><i data-lucide="trash-2"></i>Delete Order</a>
         {% if can_confirm_external_payment %}<a class="btn btn--warning" href="#external-payment-confirmation"><i data-lucide="receipt-text"></i>Confirm external payment</a>{% endif %}
         {% if order.status != 'cancelled' and order.status != 'completed' and order.payment_status == 'paid' %}<a class="btn btn--primary" href="{{ assign_order_url|default:'#' }}"><i data-lucide="user-plus"></i>{% if order.assigned_writer %}Reassign writer{% else %}Assign writer{% endif %}</a>{% endif %}
       {% endif %}

@@ -1511,6 +1511,74 @@ def delete_draft_order(request, order_number):
     return redirect("orders:list")
 
 
+@role_required(UserRole.ADMIN)
+@require_http_methods(["GET", "POST"])
+def admin_delete_order(request, order_number):
+    """Delete one order and only its related payment ledger records.
+
+    Customer reviews use SET_NULL for their order relation, so a review remains
+    published with its original content and rating after its order is removed.
+    """
+
+    from content.models import Review
+    from payments.models import Payment, PaymentRefund, WriterPayout
+
+    if request.method == "GET":
+        order = get_object_or_404(
+            Order.objects.select_related("client", "course_level"),
+            order_number=order_number,
+        )
+        payments = Payment.objects.filter(order_id=order.pk)
+        return render(
+            request,
+            "orders/admin_order_delete.html",
+            {
+                "order": order,
+                "payment_count": payments.count(),
+                "refund_count": PaymentRefund.objects.filter(payment__order_id=order.pk).count(),
+                "payout_count": WriterPayout.objects.filter(order_id=order.pk).count(),
+                "customer_review_retained": Review.objects.filter(order_id=order.pk).exists(),
+            },
+        )
+
+    with transaction.atomic():
+        order = get_object_or_404(
+            Order.objects.select_for_update(),
+            order_number=order_number,
+        )
+        order_id = order.pk
+        order_number_value = order.order_number or str(order.pk)
+        retained_review = Review.objects.filter(order_id=order_id).exists()
+
+        payment_ids = list(
+            Payment.objects.filter(order_id=order_id).values_list("pk", flat=True)
+        )
+        refunds_deleted, _ = PaymentRefund.objects.filter(payment_id__in=payment_ids).delete()
+        payments_deleted, _ = Payment.objects.filter(pk__in=payment_ids).delete()
+        payouts_deleted, _ = WriterPayout.objects.filter(order_id=order_id).delete()
+
+        log_event(
+            request,
+            "order.admin_deleted",
+            order,
+            {
+                "order_number": order_number_value,
+                "payment_records_deleted": payments_deleted,
+                "refund_records_deleted": refunds_deleted,
+                "writer_payout_records_deleted": payouts_deleted,
+                "customer_review_retained": retained_review,
+            },
+        )
+        order.delete()
+
+    messages.success(
+        request,
+        f"Order {order_number_value} and its related payment ledger records were deleted."
+        + (" Its customer review was retained." if retained_review else ""),
+    )
+    return redirect("orders:list")
+
+
 def quote_calculator(request):
     """Public, non-persistent price preview. Order creation still requires login."""
     word_count = request.GET.get("word_count")
