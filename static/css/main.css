@@ -851,7 +851,8 @@ h3 { font-size: 1.125rem; letter-spacing: 0; }
 .filter-chip:hover, .filter-chip.active { color: #fff; background: var(--forest); border-color: var(--forest); }
 .portfolio-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
 .portfolio-card { overflow: hidden; background: var(--paper); border: 1px solid var(--line); border-radius: 6px; }
-.document-preview { position: relative; height: 207px; overflow: hidden; padding: 20px; background: #d2d9d5; }
+.document-preview { position: relative; height: 207px; overflow: hidden; padding: 0; background: #e9edf4; }
+.document-preview__image { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top center; }
 .document-paper { position: relative; z-index: 1; height: 240px; padding: 17px; background: #fff; box-shadow: 0 6px 15px rgba(0, 0, 0, .11); transform: rotate(-2deg); }
 .document-paper .doc-bar { width: 54%; height: 7px; margin-bottom: 13px; background: #0b5d45; }
 .document-paper .doc-line { height: 5px; margin: 7px 0; background: #dfe7e2; }

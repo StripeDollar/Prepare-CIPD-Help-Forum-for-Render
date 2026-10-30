@@ -112,8 +112,8 @@
                     <article class="portfolio-card" data-portfolio-card data-category="{{ item.course_level.provider|lower }}">
                         <a class="portfolio-card__visual" href="{{ portfolio_detail_url }}" aria-label="View {{ item.assignment_title }}">
                             <div class="document-preview" aria-hidden="true">
-                                <i data-lucide="file-text"></i>
-                                <span>Published example</span>
+                                {% url 'portfolio_preview_image' item.pk 1 as portfolio_thumbnail_url %}
+                                <img class="document-preview__image" src="{{ portfolio_thumbnail_url }}" alt="" width="1400" height="1980" loading="lazy" decoding="async">
                             </div>
                         </a>
                         <div class="portfolio-card-content">
