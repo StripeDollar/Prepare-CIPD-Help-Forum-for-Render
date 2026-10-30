@@ -17,8 +17,10 @@ class DocumentPreviewError(Exception):
     """Raised when a source document cannot be safely rendered as an image preview."""
 
 
-_CACHE_PREFIX = "content.document-preview"
+_CACHE_PREFIX = "content.document-preview:a4-portrait:v1"
 _SUPPORTED_EXTENSIONS = {".pdf", ".docx"}
+_A4_PORTRAIT_WIDTH = 1400
+_A4_PORTRAIT_HEIGHT = 1980
 
 
 def preview_page_count(document) -> int:
@@ -113,7 +115,7 @@ def _render_pdf_page(data: bytes, page_number: int) -> Image.Image:
             page = source.load_page(page_number - 1)
             pixmap = page.get_pixmap(matrix=pymupdf.Matrix(1.65, 1.65), alpha=False)
             rendered = Image.open(io.BytesIO(pixmap.tobytes("png"))).convert("RGB")
-            return _resize_page(rendered)
+            return _a4_portrait_page(rendered)
     except (pymupdf.FileDataError, RuntimeError, ValueError) as error:
         raise DocumentPreviewError("The PDF page cannot be rendered.") from error
 
@@ -158,7 +160,7 @@ def _render_docx_pages(data: bytes) -> list[Image.Image]:
     if sum(len(text) for text, _ in blocks) > maximum_characters:
         raise DocumentPreviewError("The DOCX document is too large to render safely.")
 
-    width, height = 1400, 1980
+    width, height = _A4_PORTRAIT_WIDTH, _A4_PORTRAIT_HEIGHT
     margin = 100
     page_bottom = height - margin
     body_font = _font(29)
@@ -172,7 +174,7 @@ def _render_docx_pages(data: bytes) -> list[Image.Image]:
         lines = _wrap_lines(draw, text, font, width - (margin * 2))
         required_height = max(line_height, len(lines) * line_height) + (18 if is_heading else 12)
         if cursor + required_height > page_bottom and cursor > margin + 100:
-            pages.append(_resize_page(image))
+            pages.append(_a4_portrait_page(image))
             image, draw, cursor = _new_docx_page(width, height, margin, heading_font)
 
         for line in lines:
@@ -180,7 +182,7 @@ def _render_docx_pages(data: bytes) -> list[Image.Image]:
             cursor += line_height
         cursor += 18 if is_heading else 12
 
-    pages.append(_resize_page(image))
+    pages.append(_a4_portrait_page(image))
     return pages
 
 
@@ -210,12 +212,23 @@ def _wrap_lines(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont,
     return lines
 
 
-def _resize_page(image: Image.Image) -> Image.Image:
+def _a4_portrait_page(image: Image.Image) -> Image.Image:
+    """Fit page content onto a consistent A4 portrait canvas."""
+
+    page = Image.new("RGB", (_A4_PORTRAIT_WIDTH, _A4_PORTRAIT_HEIGHT), "#ffffff")
+    content = image.convert("RGB")
+    content.thumbnail((_A4_PORTRAIT_WIDTH, _A4_PORTRAIT_HEIGHT), Image.Resampling.LANCZOS)
+    position = (
+        (_A4_PORTRAIT_WIDTH - content.width) // 2,
+        (_A4_PORTRAIT_HEIGHT - content.height) // 2,
+    )
+    page.paste(content, position)
+
     maximum_width = int(getattr(settings, "PUBLIC_DOCUMENT_PREVIEW_MAX_WIDTH", 1800))
-    if image.width <= maximum_width:
-        return image
-    height = math.floor(image.height * (maximum_width / image.width))
-    return image.resize((maximum_width, height), Image.Resampling.LANCZOS)
+    if page.width > maximum_width:
+        height = math.floor(page.height * (maximum_width / page.width))
+        page = page.resize((maximum_width, height), Image.Resampling.LANCZOS)
+    return page
 
 
 def _watermark(image: Image.Image, page_number: int) -> Image.Image:
