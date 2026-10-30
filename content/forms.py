@@ -85,7 +85,6 @@ class BlogPostForm(ContentCourseUnitSelectionForm):
             "manual_unit_name",
             "title",
             "slug",
-            "excerpt",
             "body",
             "featured_image",
             "document",

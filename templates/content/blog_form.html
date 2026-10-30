@@ -40,11 +40,6 @@
             {% for error in form.status.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
           </div>
           <div class="field field--span-all">
-            {{ form.excerpt.label_tag }}
-            {{ form.excerpt }}
-            {% for error in form.excerpt.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
-          </div>
-          <div class="field field--span-all">
             {{ form.body.label_tag }}
             {{ form.body }}
             {% for error in form.body.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
