@@ -1,10 +1,38 @@
 /* Image-based public document previews. */
+.document-preview-viewer {
+  width: min(100%, 920px);
+  margin: 0 auto;
+}
+
+.protected-preview-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.protected-preview-controls button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+  transform: none;
+}
+
+.protected-preview-zoom-level {
+  min-width: 4ch;
+  color: var(--muted, #62708a);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
 .protected-preview {
   width: min(100%, 920px);
   max-height: min(78vh, 980px);
   margin: 0 auto;
   padding: 18px;
-  overflow-y: auto;
+  overflow: auto;
   overscroll-behavior: contain;
   scroll-behavior: smooth;
   scrollbar-gutter: stable;
@@ -23,7 +51,8 @@
 
 .protected-preview img {
   display: block;
-  width: 100%;
+  width: var(--preview-zoom, 100%);
+  max-width: none;
   height: auto;
   margin: 0 auto 18px;
   border: 1px solid var(--line, #d8e0ed);

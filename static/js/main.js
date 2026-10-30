@@ -732,5 +732,34 @@
     preview.addEventListener("dragstart", (event) => event.preventDefault());
   });
 
+  bySelector("[data-document-preview-viewer]").forEach((viewer) => {
+    const preview = viewer.querySelector("[data-protected-preview]");
+    const level = viewer.querySelector("[data-preview-zoom-level]");
+    const controls = bySelector("[data-preview-zoom]", viewer);
+    if (!preview || !controls.length) return;
+
+    let zoom = 1;
+    const updateZoom = () => {
+      const percentage = Math.round(zoom * 100);
+      preview.style.setProperty("--preview-zoom", `${percentage}%`);
+      if (level) level.textContent = `${percentage}%`;
+      controls.forEach((button) => {
+        button.disabled = (button.dataset.previewZoom === "out" && zoom <= 0.5)
+          || (button.dataset.previewZoom === "in" && zoom >= 2)
+          || (button.dataset.previewZoom === "reset" && zoom === 1);
+      });
+    };
+
+    controls.forEach((button) => {
+      button.addEventListener("click", () => {
+        if (button.dataset.previewZoom === "in") zoom = Math.min(2, zoom + 0.25);
+        else if (button.dataset.previewZoom === "out") zoom = Math.max(0.5, zoom - 0.25);
+        else zoom = 1;
+        updateZoom();
+      });
+    });
+    updateZoom();
+  });
+
   renderIcons();
 })();

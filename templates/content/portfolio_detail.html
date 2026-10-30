@@ -53,10 +53,18 @@
       <h2 id="portfolio-document-heading">Read the published document</h2>
     </div>
     {% if portfolio_preview_pages %}
-      <div class="protected-preview" data-protected-preview tabindex="0" aria-label="Scrollable document preview">
-        {% for page in portfolio_preview_pages %}
-          <img src="{{ page.url }}" alt="Page {{ page.number }} of {{ portfolio_item.assignment_title }}" loading="lazy" decoding="async" draggable="false">
-        {% endfor %}
+      <div class="document-preview-viewer" data-document-preview-viewer>
+        <div class="protected-preview-controls" role="group" aria-label="Document zoom controls">
+          <button class="button button-secondary button-sm" type="button" data-preview-zoom="out" disabled>Zoom Out</button>
+          <output class="protected-preview-zoom-level" data-preview-zoom-level aria-live="polite" aria-label="Zoom level">100%</output>
+          <button class="button button-secondary button-sm" type="button" data-preview-zoom="in">Zoom In</button>
+          <button class="button button-quiet button-sm" type="button" data-preview-zoom="reset" disabled>Reset Zoom</button>
+        </div>
+        <div class="protected-preview" data-protected-preview tabindex="0" aria-label="Scrollable document preview">
+          {% for page in portfolio_preview_pages %}
+            <img src="{{ page.url }}" alt="Page {{ page.number }} of {{ portfolio_item.assignment_title }}" loading="lazy" decoding="async" draggable="false">
+          {% endfor %}
+        </div>
       </div>
     {% else %}
       <div class="notice protected-preview-empty">
