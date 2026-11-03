@@ -754,7 +754,7 @@ class PublicContentTests(TestCase):
         response = self.client.get(reverse("blog"))
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "No articles published yet")
+        self.assertContains(response, "No Articles Published Yet")
         self.assertNotContains(response, "/blog/preparing-an-assignment-brief/")
 
     def test_published_blog_artwork_uses_a_controlled_public_endpoint(self):
