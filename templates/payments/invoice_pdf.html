@@ -47,7 +47,7 @@
     .note { color: #596575; font-size: 8.8pt; white-space: pre-wrap; }
     .signature-block { margin-top: 16px; page-break-inside: avoid; }
     .signature-image { display: block; width: 170px; }
-    .signature-line { width: 205px; border-top: 1px solid #aeb7c2; color: #596575; font-size: 8pt; padding-top: 4px; }
+    .signature-caption { color: {{ palette.primary }}; font-family: serif; font-size: 10pt; font-weight: bold; margin-top: 5px; }
     .footer { border-top: 1px solid #e1e4e8; color: #66717f; font-size: 8pt; margin-top: 19px; padding-top: 8px; }
   </style>
 </head>
@@ -123,11 +123,11 @@
 
   {% if invoice.payment_instructions %}<div class="section">Payment Instructions</div><div class="note">{{ invoice.payment_instructions|linebreaksbr }}</div>{% endif %}
   {% if invoice.notes %}<div class="section">Notes</div><div class="note">{{ invoice.notes|linebreaksbr }}</div>{% endif %}
-  {% if signature_data_uri %}
+  {% if signature_data_uri or invoice.business_signatory_name %}
     <div class="signature-block">
       <div class="section">Authorized Business Signature</div>
-      <img class="signature-image" src="{{ signature_data_uri }}" alt="Business Signature">
-      <div class="signature-line">For {{ invoice.business_name }}</div>
+      {% if signature_data_uri %}<img class="signature-image" src="{{ signature_data_uri }}" alt="Business Signature">{% endif %}
+      {% if invoice.business_signatory_name %}<div class="signature-caption">Signed By {{ invoice.business_signatory_name }}{% if invoice.business_signatory_title %}, {{ invoice.business_signatory_title }}{% endif %}.</div>{% endif %}
     </div>
   {% endif %}
   <div class="footer">{{ invoice.payment_terms }}. Please contact {{ invoice.business_email }} with any questions about this invoice.</div>

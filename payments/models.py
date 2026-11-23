@@ -602,6 +602,8 @@ class InvoiceBusinessProfile(models.Model):
         blank=True,
         validators=[validate_invoice_signature],
     )
+    signatory_name = models.CharField(max_length=120, blank=True)
+    signatory_title = models.CharField(max_length=120, default="Business Founder", blank=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -663,6 +665,8 @@ class Invoice(models.Model):
         blank=True,
         validators=[validate_invoice_signature],
     )
+    business_signatory_name = models.CharField(max_length=120, blank=True)
+    business_signatory_title = models.CharField(max_length=120, default="Business Founder", blank=True)
     customer_name = models.CharField(max_length=200)
     customer_email = models.EmailField()
     customer_address = models.TextField(blank=True, default="")

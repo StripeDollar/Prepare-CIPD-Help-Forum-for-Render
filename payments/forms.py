@@ -200,6 +200,8 @@ class InvoiceBusinessProfileForm(forms.ModelForm):
             "payment_terms",
             "logo",
             "signature",
+            "signatory_name",
+            "signatory_title",
         )
         widgets = {
             "payment_instructions": forms.Textarea(attrs={"rows": 4}),
@@ -228,12 +230,23 @@ class InvoiceBusinessProfileForm(forms.ModelForm):
         self.fields["logo"].help_text = "Use the supplied Skills and Business Hub mark by default, or upload a JPG, PNG, or WebP logo up to 5 MB."
         self.fields["signature"].label = "Business Signature"
         self.fields["signature"].help_text = "Upload a JPG or PNG of the business signature (up to 5 MB). It will appear on invoices created after saving."
+        self.fields["signatory_name"].label = "Signed By (Full Name)"
+        self.fields["signatory_name"].widget.attrs["placeholder"] = "e.g. Samson Mbugua"
+        self.fields["signatory_name"].help_text = "Enter the business signatory's first and last names."
+        self.fields["signatory_title"].label = "Business Title"
+        self.fields["signatory_title"].help_text = "Shown after the signatory's name on the invoice."
         if self.instance and self.instance.pk:
             legacy = _address_lines(self.instance.business_address)
             for suffix, value in legacy.items():
                 field_name = f"business_{suffix}"
                 if not getattr(self.instance, field_name):
                     self.fields[field_name].initial = value
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get("signature") and not cleaned.get("signatory_name"):
+            self.add_error("signatory_name", "Enter the signatory's full name when uploading a business signature.")
+        return cleaned
 
 class InvoiceForm(forms.ModelForm):
     logo_override = forms.ImageField(
@@ -261,6 +274,8 @@ class InvoiceForm(forms.ModelForm):
             "business_country",
             "business_email",
             "business_phone",
+            "business_signatory_name",
+            "business_signatory_title",
             "tax_registration_number",
             "payment_instructions",
             "payment_terms",
@@ -292,6 +307,7 @@ class InvoiceForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         profile = kwargs.pop("business_profile", None)
+        self.business_profile = profile
         super().__init__(*args, **kwargs)
         self.fields["business_name"].label = "Business Name"
         self.fields["business_address_line_1"].label = "Seller Address Line 1"
@@ -302,6 +318,11 @@ class InvoiceForm(forms.ModelForm):
         self.fields["business_phone"].label = "Business Contact (+ Country Code)"
         self.fields["business_phone"].widget.attrs.update({"type": "tel", "placeholder": "+254 700 000 000"})
         self.fields["business_phone"].help_text = "Enter the international number with + and its country calling code."
+        self.fields["business_signatory_name"].label = "Signed By (Full Name)"
+        self.fields["business_signatory_name"].widget.attrs["placeholder"] = "e.g. Samson Mbugua"
+        self.fields["business_signatory_name"].help_text = "Enter the business signatory's first and last names."
+        self.fields["business_signatory_title"].label = "Business Title"
+        self.fields["business_signatory_title"].help_text = "Shown after the signatory's name on the invoice."
         self.fields["tax_registration_number"].label = "Tax Registration Number"
         self.fields["payment_instructions"].label = "Payment Instructions"
         self.fields["payment_terms"].label = "Payment Terms"
@@ -345,6 +366,8 @@ class InvoiceForm(forms.ModelForm):
                 "business_country": profile.business_country,
                 "business_email": profile.business_email,
                 "business_phone": profile.business_phone,
+                "business_signatory_name": profile.signatory_name,
+                "business_signatory_title": profile.signatory_title,
                 "tax_registration_number": profile.tax_registration_number,
                 "payment_instructions": profile.payment_instructions,
                 "payment_terms": profile.payment_terms,
@@ -355,6 +378,48 @@ class InvoiceForm(forms.ModelForm):
                 field_name = f"business_{suffix}"
                 if not self.fields[field_name].initial:
                     self.fields[field_name].initial = value
+        self.order_fields(
+            (
+                "business_name",
+                "business_address_line_1",
+                "business_city",
+                "business_postal_code",
+                "business_country",
+                "business_email",
+                "business_phone",
+                "signature_override",
+                "business_signatory_name",
+                "business_signatory_title",
+                "tax_registration_number",
+                "payment_instructions",
+                "payment_terms",
+                "customer_name",
+                "customer_address_line_1",
+                "customer_city",
+                "customer_postal_code",
+                "customer_country",
+                "customer_email",
+                "issue_date",
+                "due_date",
+                "service_date",
+                "currency",
+                "discount_amount",
+                "tax_rate",
+                "style",
+                "status",
+                "logo_override",
+                "notes",
+            )
+        )
+
+    def clean(self):
+        cleaned = super().clean()
+        has_signature = bool(cleaned.get("signature_override") or self.instance.business_signature)
+        if not self.instance.pk and self.business_profile and self.business_profile.signature:
+            has_signature = True
+        if has_signature and not cleaned.get("business_signatory_name"):
+            self.add_error("business_signatory_name", "Enter the signatory's full name to show it with the business signature.")
+        return cleaned
 
 class InvoiceLineItemForm(forms.ModelForm):
     class Meta:
