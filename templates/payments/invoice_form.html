@@ -78,12 +78,13 @@
           {% endif %}
         {% endfor %}
         {% for field in form %}
-          {% if field.name == 'logo_override' or field.name == 'notes' %}
+          {% if field.name == 'logo_override' or field.name == 'signature_override' or field.name == 'notes' %}
             <div class="field field--span-all"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% if field.help_text %}<span class="field__help">{{ field.help_text }}</span>{% endif %}{% for error in field.errors %}<span class="invoice-field-error">{{ error }}</span>{% endfor %}</div>
           {% endif %}
         {% endfor %}
       </div>
       {% if invoice and invoice.business_logo %}<div class="invoice-logo-preview invoice-logo-preview--small"><img src="{{ invoice.business_logo.url }}" alt="Current invoice logo"><span><strong>Current Invoice Logo</strong><small>Upload an override above to replace it on this invoice.</small></span></div>{% endif %}
+      {% if invoice and invoice.business_signature %}<div class="invoice-signature-preview invoice-signature-preview--small"><img src="{{ invoice.business_signature.url }}" alt="Current business signature on this invoice"><span><strong>Current Business Signature</strong><small>Upload an override above to replace it on this invoice.</small></span></div>{% elif not invoice and business_profile.signature %}<div class="invoice-signature-preview invoice-signature-preview--small"><img src="{{ business_profile.signature.url }}" alt="Default business signature"><span><strong>Default Business Signature</strong><small>This will be added to the invoice unless you upload an override.</small></span></div>{% endif %}
       <div class="invoice-form-actions"><button class="btn btn--primary" type="submit"><i data-lucide="save"></i>Save Invoice</button><a class="btn" href="{% if invoice %}{% url 'payments:invoice_detail' invoice.pk %}{% else %}{% url 'payments:invoice_list' %}{% endif %}">Cancel</a></div>
       </div>
     </section>

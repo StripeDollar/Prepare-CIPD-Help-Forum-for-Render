@@ -24,6 +24,16 @@ def validate_invoice_logo(upload):
         raise ValidationError("The logo must be 5 MB or smaller.")
 
 
+def validate_invoice_signature(upload):
+    """Accept clear signature scans in common image formats up to 5 MB."""
+
+    extension = Path(getattr(upload, "name", "")).suffix.lower()
+    if extension not in {".jpg", ".jpeg", ".png"}:
+        raise ValidationError("Upload a JPG or PNG signature image.")
+    if getattr(upload, "size", 0) > 5 * 1024 * 1024:
+        raise ValidationError("The signature image must be 5 MB or smaller.")
+
+
 def totals_by_currency(queryset, *, currency_field="currency", amount_field="amount", include_zero=False):
     """Return currency-separated totals without inventing an FX conversion."""
 
@@ -587,6 +597,11 @@ class InvoiceBusinessProfile(models.Model):
     payment_instructions = models.TextField(blank=True)
     payment_terms = models.CharField(max_length=120, default="Due within 14 days")
     logo = models.ImageField(upload_to="invoices/business-logos/", blank=True, validators=[validate_invoice_logo])
+    signature = models.ImageField(
+        upload_to="invoices/business-signatures/",
+        blank=True,
+        validators=[validate_invoice_signature],
+    )
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -603,10 +618,14 @@ class InvoiceBusinessProfile(models.Model):
     def save(self, *args, **kwargs):
         self.pk = 1
         old_logo_name = type(self).objects.filter(pk=1).values_list("logo", flat=True).first()
+        old_signature_name = type(self).objects.filter(pk=1).values_list("signature", flat=True).first()
         super().save(*args, **kwargs)
         if old_logo_name and old_logo_name != self.logo.name:
             storage = self.logo.storage
             transaction.on_commit(lambda: storage.delete(old_logo_name))
+        if old_signature_name and old_signature_name != self.signature.name:
+            storage = self.signature.storage
+            transaction.on_commit(lambda: storage.delete(old_signature_name))
 
 
 class Invoice(models.Model):
@@ -639,6 +658,11 @@ class Invoice(models.Model):
     payment_instructions = models.TextField(blank=True)
     payment_terms = models.CharField(max_length=120, default="Due within 14 days")
     business_logo = models.ImageField(upload_to="invoices/logos/", blank=True, validators=[validate_invoice_logo])
+    business_signature = models.ImageField(
+        upload_to="invoices/signatures/",
+        blank=True,
+        validators=[validate_invoice_signature],
+    )
     customer_name = models.CharField(max_length=200)
     customer_email = models.EmailField()
     customer_address = models.TextField(blank=True, default="")
@@ -684,8 +708,12 @@ class Invoice(models.Model):
     def save(self, *args, **kwargs):
         is_new = self._state.adding
         old_logo_name = None
+        old_signature_name = None
         if not is_new:
-            old_logo_name = type(self).objects.filter(pk=self.pk).values_list("business_logo", flat=True).first()
+            old_assets = type(self).objects.filter(pk=self.pk).values("business_logo", "business_signature").first()
+            if old_assets:
+                old_logo_name = old_assets["business_logo"]
+                old_signature_name = old_assets["business_signature"]
         super().save(*args, **kwargs)
         if is_new and not self.invoice_number:
             self.invoice_number = f"TSBH-{self.issue_date.year}-{self.pk:06d}"
@@ -693,6 +721,9 @@ class Invoice(models.Model):
         if old_logo_name and old_logo_name != self.business_logo.name:
             storage = self.business_logo.storage
             transaction.on_commit(lambda: storage.delete(old_logo_name))
+        if old_signature_name and old_signature_name != self.business_signature.name:
+            storage = self.business_signature.storage
+            transaction.on_commit(lambda: storage.delete(old_signature_name))
 
     @property
     def subtotal(self):

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import base64
+import mimetypes
 from io import BytesIO
 
 import pymupdf
@@ -18,6 +20,19 @@ INVOICE_PALETTES = {
 def render_invoice_pdf(invoice) -> bytes:
     """Render one styled, downloadable A4 PDF invoice using the app's PyMuPDF dependency."""
 
+    signature_data_uri = ""
+    if invoice.business_signature:
+        try:
+            with invoice.business_signature.open("rb") as signature_file:
+                encoded_signature = base64.b64encode(signature_file.read()).decode("ascii")
+            content_type = mimetypes.guess_type(invoice.business_signature.name)[0]
+            if content_type in {"image/jpeg", "image/png"}:
+                signature_data_uri = f"data:{content_type};base64,{encoded_signature}"
+        except (OSError, ValueError):
+            # The downloadable invoice remains available if signature storage
+            # is temporarily unavailable.
+            pass
+
     items = [
         {
             "description": item.description,
@@ -31,6 +46,7 @@ def render_invoice_pdf(invoice) -> bytes:
         "payments/invoice_pdf.html",
         {
             "invoice": invoice,
+            "signature_data_uri": signature_data_uri,
             "items": items,
             "palette": INVOICE_PALETTES.get(invoice.style, INVOICE_PALETTES["sunset"]),
             "subtotal_display": format_currency(invoice.subtotal, invoice.currency),

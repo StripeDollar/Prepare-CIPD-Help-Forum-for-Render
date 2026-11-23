@@ -10,6 +10,7 @@ from .models import (
     Payment,
     WriterPayout,
     validate_invoice_logo,
+    validate_invoice_signature,
 )
 from .services import PROVIDER_CURRENCIES as PROVIDER_CURRENCY_SUPPORT
 
@@ -198,10 +199,12 @@ class InvoiceBusinessProfileForm(forms.ModelForm):
             "payment_instructions",
             "payment_terms",
             "logo",
+            "signature",
         )
         widgets = {
             "payment_instructions": forms.Textarea(attrs={"rows": 4}),
             "logo": forms.ClearableFileInput(attrs={"accept": "image/jpeg,image/png,image/webp"}),
+            "signature": forms.ClearableFileInput(attrs={"accept": "image/jpeg,image/png"}),
         }
 
     def __init__(self, *args, **kwargs):
@@ -223,6 +226,8 @@ class InvoiceBusinessProfileForm(forms.ModelForm):
         self.fields["business_country"].required = True
         self.fields["business_email"].required = True
         self.fields["logo"].help_text = "Use the supplied Skills and Business Hub mark by default, or upload a JPG, PNG, or WebP logo up to 5 MB."
+        self.fields["signature"].label = "Business Signature"
+        self.fields["signature"].help_text = "Upload a JPG or PNG of the business signature (up to 5 MB). It will appear on invoices created after saving."
         if self.instance and self.instance.pk:
             legacy = _address_lines(self.instance.business_address)
             for suffix, value in legacy.items():
@@ -237,6 +242,13 @@ class InvoiceForm(forms.ModelForm):
         widget=forms.ClearableFileInput(attrs={"accept": "image/jpeg,image/png,image/webp"}),
         help_text="Optional. Upload a different logo for this invoice only.",
         validators=[validate_invoice_logo],
+    )
+    signature_override = forms.ImageField(
+        required=False,
+        label="Business Signature Upload",
+        widget=forms.ClearableFileInput(attrs={"accept": "image/jpeg,image/png"}),
+        help_text="Optional. Upload a signature for this invoice only; otherwise the saved business signature is used.",
+        validators=[validate_invoice_signature],
     )
 
     class Meta:

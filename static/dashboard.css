@@ -606,6 +606,11 @@ body.client-dashboard {
 .invoice-logo-preview span { display: grid; gap: 3px; }
 .invoice-logo-preview small { color: var(--dash-muted); }
 .invoice-logo-preview--small { margin-top: 16px; }
+.invoice-signature-preview { display: flex; align-items: center; gap: 13px; margin: 0 0 20px; padding: 13px; background: #f8fafc; border: 1px solid var(--dash-line); border-radius: 8px; }
+.invoice-signature-preview img { width: 220px; height: 76px; object-fit: contain; background: #fff; border: 1px solid var(--dash-line); border-radius: 6px; }
+.invoice-signature-preview span { display: grid; gap: 3px; }
+.invoice-signature-preview small { color: var(--dash-muted); }
+.invoice-signature-preview--small { margin-top: 16px; }
 .invoice-items-list { display: grid; gap: 10px; }
 .invoice-item-row { display: grid; grid-template-columns: minmax(220px, 2fr) minmax(90px, .55fr) minmax(125px, .8fr) auto; align-items: end; gap: 10px; padding: 12px; background: #f8fafc; border: 1px solid var(--dash-line); border-radius: 8px; }
 .invoice-item-row[hidden] { display: none; }

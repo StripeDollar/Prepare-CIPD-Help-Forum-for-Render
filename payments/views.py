@@ -631,6 +631,29 @@ def _snapshot_invoice_logo(invoice, profile, uploaded_logo=None):
     )
 
 
+def _snapshot_invoice_signature(invoice, profile, uploaded_signature=None):
+    """Save an uploaded or default business signature with this invoice."""
+
+    if uploaded_signature is not None:
+        content = uploaded_signature.read()
+        filename = uploaded_signature.name
+    elif profile.signature:
+        with profile.signature.open("rb") as signature_file:
+            content = signature_file.read()
+        filename = profile.signature.name
+    else:
+        return
+
+    suffix = Path(filename).suffix.lower()
+    if suffix not in {".jpg", ".jpeg", ".png"}:
+        suffix = ".png"
+    invoice.business_signature.save(
+        f"{invoice.invoice_number}-signature{suffix}",
+        ContentFile(content),
+        save=True,
+    )
+
+
 def _invoice_form_context(form, item_formset, *, title, profile, invoice=None):
     return {
         "form": form,
@@ -721,6 +744,7 @@ def invoice_create(request):
             invoice.created_by = request.user
             invoice.save()
             _snapshot_invoice_logo(invoice, profile, form.cleaned_data.get("logo_override"))
+            _snapshot_invoice_signature(invoice, profile, form.cleaned_data.get("signature_override"))
             item_formset.instance = invoice
             item_formset.save()
             log_event(request, "invoice.created", invoice, {"currency": invoice.currency, "amount": str(invoice.total_amount)})
@@ -755,6 +779,8 @@ def invoice_edit(request, invoice_id):
             invoice = form.save()
             if form.cleaned_data.get("logo_override"):
                 _snapshot_invoice_logo(invoice, profile, form.cleaned_data["logo_override"])
+            if form.cleaned_data.get("signature_override"):
+                _snapshot_invoice_signature(invoice, profile, form.cleaned_data["signature_override"])
             item_formset.instance = invoice
             item_formset.save()
             log_event(request, "invoice.updated", invoice, {"currency": invoice.currency, "amount": str(invoice.total_amount)})
