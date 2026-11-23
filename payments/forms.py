@@ -174,12 +174,24 @@ class WriterPayoutStatusForm(forms.Form):
         return cleaned
 
 
+def _address_lines(value):
+    """Best-effort prefill for old free-form addresses while keeping the original saved."""
+    lines = [line.strip() for line in (value or "").splitlines() if line.strip()]
+    keys = ("address_line_1", "city", "postal_code", "country")
+    if len(lines) == 1:
+        return {keys[0]: lines[0]}
+    return {key: lines[index] for index, key in enumerate(keys) if index < len(lines)}
+
+
 class InvoiceBusinessProfileForm(forms.ModelForm):
     class Meta:
         model = InvoiceBusinessProfile
         fields = (
             "business_name",
-            "business_address",
+            "business_address_line_1",
+            "business_city",
+            "business_postal_code",
+            "business_country",
             "business_email",
             "business_phone",
             "tax_registration_number",
@@ -188,7 +200,6 @@ class InvoiceBusinessProfileForm(forms.ModelForm):
             "logo",
         )
         widgets = {
-            "business_address": forms.Textarea(attrs={"rows": 4}),
             "payment_instructions": forms.Textarea(attrs={"rows": 4}),
             "logo": forms.ClearableFileInput(attrs={"accept": "image/jpeg,image/png,image/webp"}),
         }
@@ -196,16 +207,26 @@ class InvoiceBusinessProfileForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["business_name"].label = "Business Name"
-        self.fields["business_address"].label = "Business Address"
+        self.fields["business_address_line_1"].label = "Address Line 1"
+        self.fields["business_city"].label = "City/Town"
+        self.fields["business_postal_code"].label = "Postal/ZIP Code"
+        self.fields["business_country"].label = "Country"
         self.fields["business_email"].label = "Business Email"
         self.fields["business_phone"].label = "Business Phone"
         self.fields["tax_registration_number"].label = "Tax Registration Number"
         self.fields["payment_instructions"].label = "Payment Instructions"
         self.fields["payment_terms"].label = "Default Payment Terms"
-        self.fields["business_address"].required = True
+        self.fields["business_address_line_1"].required = True
+        self.fields["business_city"].required = True
+        self.fields["business_country"].required = True
         self.fields["business_email"].required = True
         self.fields["logo"].help_text = "Use the supplied Skills and Business Hub mark by default, or upload a JPG, PNG, or WebP logo up to 5 MB."
-
+        if self.instance and self.instance.pk:
+            legacy = _address_lines(self.instance.business_address)
+            for suffix, value in legacy.items():
+                field_name = f"business_{suffix}"
+                if not getattr(self.instance, field_name):
+                    self.fields[field_name].initial = value
 
 class InvoiceForm(forms.ModelForm):
     logo_override = forms.ImageField(
@@ -220,7 +241,10 @@ class InvoiceForm(forms.ModelForm):
         model = Invoice
         fields = (
             "business_name",
-            "business_address",
+            "business_address_line_1",
+            "business_city",
+            "business_postal_code",
+            "business_country",
             "business_email",
             "business_phone",
             "tax_registration_number",
@@ -228,7 +252,10 @@ class InvoiceForm(forms.ModelForm):
             "payment_terms",
             "customer_name",
             "customer_email",
-            "customer_address",
+            "customer_address_line_1",
+            "customer_city",
+            "customer_postal_code",
+            "customer_country",
             "issue_date",
             "due_date",
             "service_date",
@@ -240,9 +267,7 @@ class InvoiceForm(forms.ModelForm):
             "notes",
         )
         widgets = {
-            "business_address": forms.Textarea(attrs={"rows": 3}),
             "payment_instructions": forms.Textarea(attrs={"rows": 3}),
-            "customer_address": forms.Textarea(attrs={"rows": 3}),
             "issue_date": forms.DateInput(attrs={"type": "date"}),
             "due_date": forms.DateInput(attrs={"type": "date"}),
             "service_date": forms.DateInput(attrs={"type": "date"}),
@@ -255,7 +280,10 @@ class InvoiceForm(forms.ModelForm):
         profile = kwargs.pop("business_profile", None)
         super().__init__(*args, **kwargs)
         self.fields["business_name"].label = "Business Name"
-        self.fields["business_address"].label = "Business Address"
+        self.fields["business_address_line_1"].label = "Seller Address Line 1"
+        self.fields["business_city"].label = "Seller City/Town"
+        self.fields["business_postal_code"].label = "Seller Postal/ZIP Code"
+        self.fields["business_country"].label = "Seller Country"
         self.fields["business_email"].label = "Business Email"
         self.fields["business_phone"].label = "Business Phone"
         self.fields["tax_registration_number"].label = "Tax Registration Number"
@@ -263,7 +291,10 @@ class InvoiceForm(forms.ModelForm):
         self.fields["payment_terms"].label = "Payment Terms"
         self.fields["customer_name"].label = "Customer Name"
         self.fields["customer_email"].label = "Customer Email"
-        self.fields["customer_address"].label = "Customer Address"
+        self.fields["customer_address_line_1"].label = "Customer Address Line 1"
+        self.fields["customer_city"].label = "Customer City/Town"
+        self.fields["customer_postal_code"].label = "Customer Postal/ZIP Code"
+        self.fields["customer_country"].label = "Customer Country"
         self.fields["issue_date"].label = "Issue Date"
         self.fields["due_date"].label = "Due Date"
         self.fields["service_date"].label = "Service Date"
@@ -272,6 +303,19 @@ class InvoiceForm(forms.ModelForm):
         self.fields["tax_rate"].label = "Tax Rate (%)"
         self.fields["style"].label = "Invoice Style"
         self.fields["status"].label = "Invoice Status"
+        if not self.instance.pk:
+            for field_name in (
+                "business_address_line_1", "business_city", "business_country",
+                "customer_address_line_1", "customer_city", "customer_country",
+            ):
+                self.fields[field_name].required = True
+        if self.instance.pk:
+            for prefix, legacy_field in (("business", "business_address"), ("customer", "customer_address")):
+                legacy = _address_lines(getattr(self.instance, legacy_field))
+                for suffix, value in legacy.items():
+                    field_name = f"{prefix}_{suffix}"
+                    if not getattr(self.instance, field_name):
+                        self.fields[field_name].initial = value
         if not self.instance.pk or self.instance.status != Invoice.Status.SENT:
             self.fields["status"].choices = [
                 choice for choice in Invoice.Status.choices if choice[0] != Invoice.Status.SENT
@@ -279,7 +323,10 @@ class InvoiceForm(forms.ModelForm):
         if not self.instance.pk and profile:
             for field, value in {
                 "business_name": profile.business_name,
-                "business_address": profile.business_address,
+                "business_address_line_1": profile.business_address_line_1,
+                "business_city": profile.business_city,
+                "business_postal_code": profile.business_postal_code,
+                "business_country": profile.business_country,
                 "business_email": profile.business_email,
                 "business_phone": profile.business_phone,
                 "tax_registration_number": profile.tax_registration_number,
@@ -287,7 +334,11 @@ class InvoiceForm(forms.ModelForm):
                 "payment_terms": profile.payment_terms,
             }.items():
                 self.fields[field].initial = value
-
+            legacy = _address_lines(profile.business_address)
+            for suffix, value in legacy.items():
+                field_name = f"business_{suffix}"
+                if not self.fields[field_name].initial:
+                    self.fields[field_name].initial = value
 
 class InvoiceLineItemForm(forms.ModelForm):
     class Meta:

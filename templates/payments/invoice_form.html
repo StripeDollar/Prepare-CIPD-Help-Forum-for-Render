@@ -17,11 +17,11 @@
     {% if form.non_field_errors %}<div class="alert alert--error">{{ form.non_field_errors }}</div>{% endif %}
 
     <section class="dashboard-panel invoice-panel">
-      <div class="dashboard-panel__header"><div><h3>Business and Customer</h3><p>Seller details are prefilled from Business Details and saved as a snapshot on this invoice.</p></div></div>
+      <div class="dashboard-panel__header"><div><h3>Business, Customer and Addresses</h3><p>Enter each address by street, city or town, postal code, and country. Seller details are prefilled from Business Details.</p></div></div>
       <div class="dashboard-panel__body"><div class="form-grid">
         {% for field in form %}
-          {% if field.name == 'business_name' or field.name == 'business_address' or field.name == 'business_email' or field.name == 'business_phone' or field.name == 'tax_registration_number' or field.name == 'payment_instructions' or field.name == 'payment_terms' or field.name == 'customer_name' or field.name == 'customer_email' or field.name == 'customer_address' %}
-            <div class="field{% if field.name == 'business_address' or field.name == 'payment_instructions' or field.name == 'customer_address' %} field--span-all{% endif %}">
+          {% if field.name == 'business_name' or field.name == 'business_address_line_1' or field.name == 'business_city' or field.name == 'business_postal_code' or field.name == 'business_country' or field.name == 'business_email' or field.name == 'business_phone' or field.name == 'tax_registration_number' or field.name == 'payment_instructions' or field.name == 'payment_terms' or field.name == 'customer_name' or field.name == 'customer_email' or field.name == 'customer_address_line_1' or field.name == 'customer_city' or field.name == 'customer_postal_code' or field.name == 'customer_country' %}
+            <div class="field{% if field.name == 'business_address_line_1' or field.name == 'payment_instructions' or field.name == 'customer_address_line_1' %} field--span-all{% endif %}">
               <label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}
               {% if field.help_text %}<span class="field__help">{{ field.help_text }}</span>{% endif %}
               {% for error in field.errors %}<span class="invoice-field-error">{{ error }}</span>{% endfor %}

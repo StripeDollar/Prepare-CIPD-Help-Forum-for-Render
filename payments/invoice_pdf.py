@@ -11,7 +11,7 @@ from orders.models import format_currency
 INVOICE_PALETTES = {
     "ocean": {"primary": "#164e7a", "accent": "#31a6a0", "pale": "#e9f5f4"},
     "berry": {"primary": "#593276", "accent": "#c25a91", "pale": "#f7edf5"},
-    "sunset": {"primary": "#963f2c", "accent": "#e59b42", "pale": "#fff3e6"},
+    "sunset": {"primary": "#c83c3c", "accent": "#e7655c", "pale": "#fff1ef"},
 }
 
 
@@ -32,7 +32,7 @@ def render_invoice_pdf(invoice) -> bytes:
         {
             "invoice": invoice,
             "items": items,
-            "palette": INVOICE_PALETTES.get(invoice.style, INVOICE_PALETTES["ocean"]),
+            "palette": INVOICE_PALETTES.get(invoice.style, INVOICE_PALETTES["sunset"]),
             "subtotal_display": format_currency(invoice.subtotal, invoice.currency),
             "discount_display": format_currency(invoice.discount_amount, invoice.currency),
             "taxable_display": format_currency(invoice.taxable_amount, invoice.currency),
@@ -44,7 +44,7 @@ def render_invoice_pdf(invoice) -> bytes:
     output = BytesIO()
     writer = pymupdf.DocumentWriter(output)
     media_box = pymupdf.paper_rect("a4")
-    content_box = pymupdf.Rect(42, 36, media_box.width - 42, media_box.height - 38)
+    content_box = pymupdf.Rect(42, 40, media_box.width - 42, media_box.height - 40)
     story = pymupdf.Story(html=html)
 
     for _ in range(100):
@@ -72,7 +72,7 @@ def render_invoice_pdf(invoice) -> bytes:
         try:
             with invoice.business_logo.open("rb") as logo_file:
                 document[0].insert_image(
-                    pymupdf.Rect(48, 45, 96, 93),
+                    pymupdf.Rect(media_box.width - 100, 42, media_box.width - 42, 100),
                     stream=logo_file.read(),
                     keep_proportion=True,
                 )

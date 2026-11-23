@@ -24,7 +24,7 @@
         {% if form.non_field_errors %}<div class="alert alert--error">{{ form.non_field_errors }}</div>{% endif %}
         <div class="form-grid">
           {% for field in form %}
-            <div class="field{% if field.name == 'business_address' or field.name == 'payment_instructions' or field.name == 'logo' %} field--span-all{% endif %}">
+            <div class="field{% if field.name == 'business_address_line_1' or field.name == 'payment_instructions' or field.name == 'logo' %} field--span-all{% endif %}">
               <label for="{{ field.id_for_label }}">{{ field.label }}</label>
               {{ field }}
               {% if field.help_text %}<span class="field__help">{{ field.help_text }}</span>{% endif %}

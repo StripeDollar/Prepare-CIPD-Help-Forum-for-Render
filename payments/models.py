@@ -560,12 +560,27 @@ def default_invoice_due_date():
     return timezone.localdate() + timedelta(days=14)
 
 
+def _invoice_address(instance, owner, legacy_field):
+    parts = (
+        getattr(instance, f"{owner}_address_line_1", ""),
+        getattr(instance, f"{owner}_city", ""),
+        getattr(instance, f"{owner}_postal_code", ""),
+        getattr(instance, f"{owner}_country", ""),
+    )
+    structured = "\n".join(part.strip() for part in parts if part and part.strip())
+    return structured or getattr(instance, legacy_field, "").strip()
+
+
 class InvoiceBusinessProfile(models.Model):
     """Editable seller defaults used when administrators prepare invoices."""
 
     id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
     business_name = models.CharField(max_length=200, default="The Skills and Business Hub")
-    business_address = models.TextField(blank=True)
+    business_address = models.TextField(blank=True, default="")
+    business_address_line_1 = models.CharField(max_length=255, blank=True)
+    business_city = models.CharField(max_length=120, blank=True)
+    business_postal_code = models.CharField(max_length=40, blank=True)
+    business_country = models.CharField(max_length=100, blank=True)
     business_email = models.EmailField(blank=True)
     business_phone = models.CharField(max_length=40, blank=True)
     tax_registration_number = models.CharField(max_length=80, blank=True)
@@ -580,6 +595,10 @@ class InvoiceBusinessProfile(models.Model):
 
     def __str__(self):
         return self.business_name
+
+    @property
+    def business_address_display(self):
+        return _invoice_address(self, "business", "business_address")
 
     def save(self, *args, **kwargs):
         self.pk = 1
@@ -609,7 +628,11 @@ class Invoice(models.Model):
 
     invoice_number = models.CharField(max_length=32, unique=True, null=True, blank=True, editable=False)
     business_name = models.CharField(max_length=200, default="The Skills and Business Hub")
-    business_address = models.TextField()
+    business_address = models.TextField(blank=True, default="")
+    business_address_line_1 = models.CharField(max_length=255, blank=True)
+    business_city = models.CharField(max_length=120, blank=True)
+    business_postal_code = models.CharField(max_length=40, blank=True)
+    business_country = models.CharField(max_length=100, blank=True)
     business_email = models.EmailField()
     business_phone = models.CharField(max_length=40, blank=True)
     tax_registration_number = models.CharField(max_length=80, blank=True)
@@ -618,7 +641,11 @@ class Invoice(models.Model):
     business_logo = models.ImageField(upload_to="invoices/logos/", blank=True, validators=[validate_invoice_logo])
     customer_name = models.CharField(max_length=200)
     customer_email = models.EmailField()
-    customer_address = models.TextField()
+    customer_address = models.TextField(blank=True, default="")
+    customer_address_line_1 = models.CharField(max_length=255, blank=True)
+    customer_city = models.CharField(max_length=120, blank=True)
+    customer_postal_code = models.CharField(max_length=40, blank=True)
+    customer_country = models.CharField(max_length=100, blank=True)
     issue_date = models.DateField(default=timezone.localdate)
     due_date = models.DateField(default=default_invoice_due_date)
     service_date = models.DateField(null=True, blank=True)
@@ -630,7 +657,7 @@ class Invoice(models.Model):
         default=Decimal("0.00"),
         validators=[MinValueValidator(Decimal("0.00")), MaxValueValidator(Decimal("100.00"))],
     )
-    style = models.CharField(max_length=12, choices=Style.choices, default=Style.OCEAN)
+    style = models.CharField(max_length=12, choices=Style.choices, default=Style.SUNSET)
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.DRAFT)
     notes = models.TextField(blank=True)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="created_invoices")
@@ -645,6 +672,14 @@ class Invoice(models.Model):
 
     def __str__(self):
         return self.invoice_number or f"Invoice {self.pk or 'new'}"
+
+    @property
+    def business_address_display(self):
+        return _invoice_address(self, "business", "business_address")
+
+    @property
+    def customer_address_display(self):
+        return _invoice_address(self, "customer", "customer_address")
 
     def save(self, *args, **kwargs):
         is_new = self._state.adding

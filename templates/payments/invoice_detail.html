@@ -24,11 +24,11 @@
   <div class="invoice-detail-grid">
     <section class="dashboard-panel invoice-panel">
       <div class="dashboard-panel__header"><div><h3>Customer</h3><p>Bill-to details shown on the PDF.</p></div></div>
-      <div class="dashboard-panel__body"><dl class="invoice-detail-list"><dt>Customer Name</dt><dd>{{ invoice.customer_name }}</dd><dt>Email Address</dt><dd><a href="mailto:{{ invoice.customer_email }}">{{ invoice.customer_email }}</a></dd><dt>Billing Address</dt><dd>{{ invoice.customer_address|linebreaksbr }}</dd></dl></div>
+      <div class="dashboard-panel__body"><dl class="invoice-detail-list"><dt>Customer Name</dt><dd>{{ invoice.customer_name }}</dd><dt>Email Address</dt><dd><a href="mailto:{{ invoice.customer_email }}">{{ invoice.customer_email }}</a></dd><dt>Billing Address</dt><dd>{{ invoice.customer_address_display|linebreaksbr }}</dd></dl></div>
     </section>
     <section class="dashboard-panel invoice-panel">
       <div class="dashboard-panel__header"><div><h3>Seller</h3><p>Business details saved with this invoice.</p></div></div>
-      <div class="dashboard-panel__body"><dl class="invoice-detail-list"><dt>Business Name</dt><dd>{{ invoice.business_name }}</dd><dt>Email Address</dt><dd><a href="mailto:{{ invoice.business_email }}">{{ invoice.business_email }}</a></dd><dt>Business Address</dt><dd>{{ invoice.business_address|linebreaksbr }}</dd>{% if invoice.business_phone %}<dt>Phone</dt><dd>{{ invoice.business_phone }}</dd>{% endif %}{% if invoice.tax_registration_number %}<dt>Tax Registration</dt><dd>{{ invoice.tax_registration_number }}</dd>{% endif %}</dl></div>
+      <div class="dashboard-panel__body"><dl class="invoice-detail-list"><dt>Business Name</dt><dd>{{ invoice.business_name }}</dd><dt>Email Address</dt><dd><a href="mailto:{{ invoice.business_email }}">{{ invoice.business_email }}</a></dd><dt>Business Address</dt><dd>{{ invoice.business_address_display|linebreaksbr }}</dd>{% if invoice.business_phone %}<dt>Phone</dt><dd>{{ invoice.business_phone }}</dd>{% endif %}{% if invoice.tax_registration_number %}<dt>Tax Registration</dt><dd>{{ invoice.tax_registration_number }}</dd>{% endif %}</dl></div>
     </section>
   </div>
 
