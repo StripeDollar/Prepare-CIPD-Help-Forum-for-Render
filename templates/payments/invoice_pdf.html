@@ -59,7 +59,8 @@
           {% if invoice.business_postal_code %}<div class="brand-meta"><span class="address-label">Postal/ZIP Code:</span> {{ invoice.business_postal_code }}</div>{% endif %}
           <div class="brand-meta"><span class="address-label">Country:</span> {{ invoice.business_country }}</div>
         {% else %}<div class="brand-meta">{{ invoice.business_address|linebreaksbr }}</div>{% endif %}
-        {% if invoice.business_email %}<div class="brand-meta">{{ invoice.business_email }}{% if invoice.business_phone %} | {{ invoice.business_phone }}{% endif %}</div>{% endif %}
+        {% if invoice.business_email %}<div class="brand-meta"><span class="address-label">Email:</span> {{ invoice.business_email }}</div>{% endif %}
+        {% if invoice.business_phone %}<div class="brand-meta"><span class="address-label">Contact:</span> {{ invoice.business_phone }}</div>{% endif %}
         {% if invoice.tax_registration_number %}<div class="brand-meta">Tax Registration: {{ invoice.tax_registration_number }}</div>{% endif %}
       </td>
       <td class="logo-cell"><div class="logo-slot"></div></td>
@@ -78,20 +79,20 @@
       <td>
         <p class="eyebrow">Bill To</p>
         <div class="strong">{{ invoice.customer_name }}</div>
-        <div class="muted">{{ invoice.customer_email }}</div>
         {% if invoice.customer_address_line_1 %}
           <div class="muted"><span class="address-label">Address Line 1:</span> {{ invoice.customer_address_line_1 }}</div>
           <div class="muted"><span class="address-label">City/Town:</span> {{ invoice.customer_city }}</div>
           {% if invoice.customer_postal_code %}<div class="muted"><span class="address-label">Postal/ZIP Code:</span> {{ invoice.customer_postal_code }}</div>{% endif %}
           <div class="muted"><span class="address-label">Country:</span> {{ invoice.customer_country }}</div>
         {% else %}<div class="muted">{{ invoice.customer_address|linebreaksbr }}</div>{% endif %}
+        <div class="muted"><span class="address-label">Email:</span> {{ invoice.customer_email }}</div>
       </td>
       <td>
         <p class="eyebrow">Invoice Details</p>
         <table class="meta">
           <tr><td class="label">Invoice Date</td><td class="value">{{ invoice.issue_date|date:"d M Y" }}</td></tr>
-          {% if invoice.service_date %}<tr><td class="label">Service Date</td><td class="value">{{ invoice.service_date|date:"d M Y" }}</td></tr>{% endif %}
           <tr><td class="label">Due Date</td><td class="value">{{ invoice.due_date|date:"d M Y" }}</td></tr>
+          {% if invoice.service_date %}<tr><td class="label">Service Date</td><td class="value">{{ invoice.service_date|date:"d M Y" }}</td></tr>{% endif %}
           <tr><td class="label">Payment Terms</td><td class="value">{{ invoice.payment_terms }}</td></tr>
           <tr><td class="label">Currency</td><td class="value">{{ invoice.currency }}</td></tr>
         </table>

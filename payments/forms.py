@@ -212,7 +212,9 @@ class InvoiceBusinessProfileForm(forms.ModelForm):
         self.fields["business_postal_code"].label = "Postal/ZIP Code"
         self.fields["business_country"].label = "Country"
         self.fields["business_email"].label = "Business Email"
-        self.fields["business_phone"].label = "Business Phone"
+        self.fields["business_phone"].label = "Business Contact (+ Country Code)"
+        self.fields["business_phone"].widget.attrs.update({"type": "tel", "placeholder": "+254 700 000 000"})
+        self.fields["business_phone"].help_text = "Enter the international number with + and its country calling code."
         self.fields["tax_registration_number"].label = "Tax Registration Number"
         self.fields["payment_instructions"].label = "Payment Instructions"
         self.fields["payment_terms"].label = "Default Payment Terms"
@@ -251,11 +253,11 @@ class InvoiceForm(forms.ModelForm):
             "payment_instructions",
             "payment_terms",
             "customer_name",
-            "customer_email",
             "customer_address_line_1",
             "customer_city",
             "customer_postal_code",
             "customer_country",
+            "customer_email",
             "issue_date",
             "due_date",
             "service_date",
@@ -285,7 +287,9 @@ class InvoiceForm(forms.ModelForm):
         self.fields["business_postal_code"].label = "Seller Postal/ZIP Code"
         self.fields["business_country"].label = "Seller Country"
         self.fields["business_email"].label = "Business Email"
-        self.fields["business_phone"].label = "Business Phone"
+        self.fields["business_phone"].label = "Business Contact (+ Country Code)"
+        self.fields["business_phone"].widget.attrs.update({"type": "tel", "placeholder": "+254 700 000 000"})
+        self.fields["business_phone"].help_text = "Enter the international number with + and its country calling code."
         self.fields["tax_registration_number"].label = "Tax Registration Number"
         self.fields["payment_instructions"].label = "Payment Instructions"
         self.fields["payment_terms"].label = "Payment Terms"
@@ -295,7 +299,7 @@ class InvoiceForm(forms.ModelForm):
         self.fields["customer_city"].label = "Customer City/Town"
         self.fields["customer_postal_code"].label = "Customer Postal/ZIP Code"
         self.fields["customer_country"].label = "Customer Country"
-        self.fields["issue_date"].label = "Issue Date"
+        self.fields["issue_date"].label = "Invoice Date"
         self.fields["due_date"].label = "Due Date"
         self.fields["service_date"].label = "Service Date"
         self.fields["currency"].label = "Currency"
