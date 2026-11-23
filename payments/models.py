@@ -1,15 +1,27 @@
 from __future__ import annotations
 
-from decimal import Decimal
+from datetime import timedelta
+from decimal import Decimal, ROUND_HALF_UP
+from pathlib import Path
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.validators import MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import IntegrityError, models, transaction
 from django.utils import timezone
 
 from accounts.models import UserRole
 from orders.models import Order, format_currency
+
+
+def validate_invoice_logo(upload):
+    """Keep invoice branding uploads to small, browser-safe image files."""
+
+    extension = Path(getattr(upload, "name", "")).suffix.lower()
+    if extension not in {".jpg", ".jpeg", ".png", ".webp"}:
+        raise ValidationError("Upload a JPG, PNG, or WebP logo.")
+    if getattr(upload, "size", 0) > 5 * 1024 * 1024:
+        raise ValidationError("The logo must be 5 MB or smaller.")
 
 
 def totals_by_currency(queryset, *, currency_field="currency", amount_field="amount", include_zero=False):
@@ -542,3 +554,151 @@ class WriterPayout(models.Model):
         )
         self.refresh_from_db()
         return self
+
+
+def default_invoice_due_date():
+    return timezone.localdate() + timedelta(days=14)
+
+
+class InvoiceBusinessProfile(models.Model):
+    """Editable seller defaults used when administrators prepare invoices."""
+
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    business_name = models.CharField(max_length=200, default="The Skills and Business Hub")
+    business_address = models.TextField(blank=True)
+    business_email = models.EmailField(blank=True)
+    business_phone = models.CharField(max_length=40, blank=True)
+    tax_registration_number = models.CharField(max_length=80, blank=True)
+    payment_instructions = models.TextField(blank=True)
+    payment_terms = models.CharField(max_length=120, default="Due within 14 days")
+    logo = models.ImageField(upload_to="invoices/business-logos/", blank=True, validators=[validate_invoice_logo])
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Invoice business profile"
+        verbose_name_plural = "Invoice business profile"
+
+    def __str__(self):
+        return self.business_name
+
+    def save(self, *args, **kwargs):
+        self.pk = 1
+        old_logo_name = type(self).objects.filter(pk=1).values_list("logo", flat=True).first()
+        super().save(*args, **kwargs)
+        if old_logo_name and old_logo_name != self.logo.name:
+            storage = self.logo.storage
+            transaction.on_commit(lambda: storage.delete(old_logo_name))
+
+
+class Invoice(models.Model):
+    class Currency(models.TextChoices):
+        GBP = "GBP", "British pound (GBP £)"
+        EUR = "EUR", "Euro (EUR €)"
+        USD = "USD", "US dollar (USD $)"
+
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Draft"
+        SENT = "sent", "Sent"
+        PAID = "paid", "Paid"
+        VOID = "void", "Void"
+
+    class Style(models.TextChoices):
+        OCEAN = "ocean", "Ocean Blue"
+        BERRY = "berry", "Berry Violet"
+        SUNSET = "sunset", "Warm Sunset"
+
+    invoice_number = models.CharField(max_length=32, unique=True, null=True, blank=True, editable=False)
+    business_name = models.CharField(max_length=200, default="The Skills and Business Hub")
+    business_address = models.TextField()
+    business_email = models.EmailField()
+    business_phone = models.CharField(max_length=40, blank=True)
+    tax_registration_number = models.CharField(max_length=80, blank=True)
+    payment_instructions = models.TextField(blank=True)
+    payment_terms = models.CharField(max_length=120, default="Due within 14 days")
+    business_logo = models.ImageField(upload_to="invoices/logos/", blank=True, validators=[validate_invoice_logo])
+    customer_name = models.CharField(max_length=200)
+    customer_email = models.EmailField()
+    customer_address = models.TextField()
+    issue_date = models.DateField(default=timezone.localdate)
+    due_date = models.DateField(default=default_invoice_due_date)
+    service_date = models.DateField(null=True, blank=True)
+    currency = models.CharField(max_length=3, choices=Currency.choices, default=Currency.GBP)
+    discount_amount = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0.00"), validators=[MinValueValidator(Decimal("0.00"))])
+    tax_rate = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        default=Decimal("0.00"),
+        validators=[MinValueValidator(Decimal("0.00")), MaxValueValidator(Decimal("100.00"))],
+    )
+    style = models.CharField(max_length=12, choices=Style.choices, default=Style.OCEAN)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.DRAFT)
+    notes = models.TextField(blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="created_invoices")
+    sent_at = models.DateTimeField(null=True, blank=True)
+    send_count = models.PositiveSmallIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+        indexes = [models.Index(fields=["status", "due_date"]), models.Index(fields=["customer_email"])]
+
+    def __str__(self):
+        return self.invoice_number or f"Invoice {self.pk or 'new'}"
+
+    def save(self, *args, **kwargs):
+        is_new = self._state.adding
+        old_logo_name = None
+        if not is_new:
+            old_logo_name = type(self).objects.filter(pk=self.pk).values_list("business_logo", flat=True).first()
+        super().save(*args, **kwargs)
+        if is_new and not self.invoice_number:
+            self.invoice_number = f"TSBH-{self.issue_date.year}-{self.pk:06d}"
+            type(self).objects.filter(pk=self.pk, invoice_number__isnull=True).update(invoice_number=self.invoice_number)
+        if old_logo_name and old_logo_name != self.business_logo.name:
+            storage = self.business_logo.storage
+            transaction.on_commit(lambda: storage.delete(old_logo_name))
+
+    @property
+    def subtotal(self):
+        return sum((item.line_total for item in self.items.all()), Decimal("0.00")).quantize(Decimal("0.01"))
+
+    @property
+    def taxable_amount(self):
+        return max(self.subtotal - self.discount_amount, Decimal("0.00")).quantize(Decimal("0.01"))
+
+    @property
+    def tax_amount(self):
+        return (self.taxable_amount * self.tax_rate / Decimal("100")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+    @property
+    def total_amount(self):
+        return (self.taxable_amount + self.tax_amount).quantize(Decimal("0.01"))
+
+    @property
+    def display_total(self):
+        return format_currency(self.total_amount, self.currency)
+
+
+class InvoiceLineItem(models.Model):
+    invoice = models.ForeignKey(Invoice, on_delete=models.CASCADE, related_name="items")
+    description = models.CharField(max_length=500)
+    quantity = models.DecimalField(max_digits=8, decimal_places=2, default=Decimal("1.00"), validators=[MinValueValidator(Decimal("0.01"))])
+    unit_price = models.DecimalField(max_digits=10, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))])
+    position = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["position", "pk"]
+
+    def __str__(self):
+        return self.description
+
+    @property
+    def line_total(self):
+        return (self.quantity * self.unit_price).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+    def clean(self):
+        if self.quantity is not None and self.quantity <= 0:
+            raise ValidationError({"quantity": "Quantity must be greater than zero."})
+        if self.unit_price is not None and self.unit_price <= 0:
+            raise ValidationError({"unit_price": "Unit price must be greater than zero."})

@@ -15,6 +15,7 @@
   {% url 'accounts:writer_create' as writer_create_url %}
   {% url 'payments:list' as payments_url %}
   {% url 'payments:report' as reports_url %}
+  {% url 'payments:invoice_list' as invoice_list_url %}
   {% url 'orders:pricing_settings' as pricing_url %}
   {% url 'content:admin_portfolio_list' as portfolio_url %}
   {% url 'content:admin_reviews' as reviews_url %}
@@ -48,6 +49,7 @@
   <div class="dashboard-nav__group">
     <span class="dashboard-nav__label">Finance</span>
     <a class="dashboard-nav__link" href="{{ payments_url|default:'#' }}"><i data-lucide="credit-card"></i>Payments{% if business_counts.payments %}<span class="dashboard-nav__badge">{{ business_counts.payments }}</span>{% endif %}</a>
+    <a class="dashboard-nav__link" href="{{ invoice_list_url|default:'#' }}"><i data-lucide="file-text"></i>Invoices</a>
     <a class="dashboard-nav__link" href="{{ reports_url|default:'#' }}"><i data-lucide="chart-no-axes-combined"></i>Revenue reports</a>
     <a class="dashboard-nav__link" href="{{ pricing_url|default:'#' }}"><i data-lucide="calculator"></i>Order pricing</a>
   </div>

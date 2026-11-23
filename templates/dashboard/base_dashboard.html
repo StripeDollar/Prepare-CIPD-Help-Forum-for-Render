@@ -30,6 +30,7 @@
   {% url 'accounts:change_password' as change_password_url %}
   {% url 'payments:list' as payments_url %}
   {% url 'payments:report' as payment_report_url %}
+  {% url 'payments:invoice_list' as invoice_list_url %}
   {% url 'orders:pricing_settings' as pricing_settings_url %}
   {% url 'content:admin_portfolio_list' as admin_portfolio_url %}
   {% url 'content:admin_blog_list' as admin_blogs_url %}
@@ -94,6 +95,7 @@
               <div class="dashboard-nav__group">
                 <span class="dashboard-nav__label">Finance</span>
                 <a class="dashboard-nav__link" href="{{ payments_url|default:'#' }}"><i data-lucide="credit-card"></i>Payments</a>
+                <a class="dashboard-nav__link{% if request.resolver_match.url_name == 'invoice_list' or request.resolver_match.url_name == 'invoice_create' or request.resolver_match.url_name == 'invoice_business_profile' or request.resolver_match.url_name == 'invoice_detail' or request.resolver_match.url_name == 'invoice_edit' %} is-active{% endif %}" href="{{ invoice_list_url|default:'#' }}"><i data-lucide="file-text"></i>Invoices</a>
                 <a class="dashboard-nav__link" href="{{ payment_report_url|default:'#' }}"><i data-lucide="chart-no-axes-combined"></i>Revenue reports</a>
                 <a class="dashboard-nav__link" href="{{ pricing_settings_url|default:'#' }}"><i data-lucide="calculator"></i>Order pricing</a>
               </div>

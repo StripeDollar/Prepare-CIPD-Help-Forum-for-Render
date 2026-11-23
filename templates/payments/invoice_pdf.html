@@ -1,0 +1,108 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    * { box-sizing: border-box; }
+    body { color: #17243a; font-family: sans-serif; font-size: 10pt; line-height: 1.45; }
+    .top { width: 100%; border-collapse: collapse; border-bottom: 3px solid {{ palette.accent }}; margin-bottom: 22px; }
+    .top td { vertical-align: middle; padding: 10px 0 16px; }
+    .logo-cell { width: 58px; }
+    .logo-slot { width: 48px; height: 48px; border-radius: 14px; background: {{ palette.pale }}; }
+    .brand-name { color: {{ palette.primary }}; font-size: 19pt; font-weight: bold; line-height: 1.15; }
+    .brand-meta { color: #607086; font-size: 8.5pt; margin-top: 4px; }
+    .invoice-title { color: {{ palette.primary }}; font-size: 23pt; font-weight: bold; text-align: right; }
+    .invoice-number { color: #40516a; font-size: 10pt; text-align: right; margin-top: 2px; }
+    .status { color: {{ palette.primary }}; font-size: 8pt; font-weight: bold; text-align: right; text-transform: uppercase; margin-top: 5px; }
+    .intro { color: #65758a; font-size: 9pt; margin: 0 0 16px; }
+    .details { width: 100%; border-collapse: separate; border-spacing: 10px 0; margin: 0 -10px 20px; }
+    .details td { width: 50%; vertical-align: top; padding: 13px 14px; background: #f4f7fa; border-top: 3px solid {{ palette.accent }}; }
+    .eyebrow { color: {{ palette.primary }}; font-size: 8pt; font-weight: bold; letter-spacing: .7px; text-transform: uppercase; margin: 0 0 8px; }
+    .strong { color: #17243a; font-size: 11pt; font-weight: bold; margin-bottom: 4px; }
+    .muted { color: #607086; font-size: 9pt; }
+    .meta { width: 100%; border-collapse: collapse; margin: 0 0 20px; }
+    .meta td { width: 50%; padding: 3px 0; font-size: 9pt; }
+    .meta .label { color: #65758a; }
+    .meta .value { color: #17243a; font-weight: bold; text-align: right; }
+    .items { width: 100%; border-collapse: collapse; margin-top: 4px; }
+    .items th { background: {{ palette.primary }}; color: #ffffff; font-size: 8.5pt; font-weight: bold; padding: 9px 8px; text-align: left; }
+    .items th.num, .items td.num { text-align: right; white-space: nowrap; }
+    .items td { border-bottom: 1px solid #e3e9ef; color: #26364a; font-size: 9pt; padding: 10px 8px; vertical-align: top; }
+    .items tr:nth-child(even) td { background: #f8fafc; }
+    .totals-wrap { width: 100%; margin-top: 13px; }
+    .totals { width: 54%; margin-left: auto; border-collapse: collapse; }
+    .totals td { padding: 5px 8px; font-size: 9pt; }
+    .totals .label { color: #607086; }
+    .totals .amount { color: #17243a; text-align: right; white-space: nowrap; }
+    .grand td { background: {{ palette.pale }}; border-top: 2px solid {{ palette.accent }}; color: {{ palette.primary }}; font-size: 13pt; font-weight: bold; padding-top: 10px; padding-bottom: 10px; }
+    .section { color: {{ palette.primary }}; font-size: 9pt; font-weight: bold; margin: 22px 0 5px; }
+    .note { color: #607086; font-size: 9pt; white-space: pre-wrap; }
+    .footer { border-top: 1px solid #dce4ec; color: #607086; font-size: 8pt; margin-top: 25px; padding-top: 10px; }
+  </style>
+</head>
+<body>
+  <table class="top">
+    <tr>
+      <td class="logo-cell"><div class="logo-slot"></div></td>
+      <td>
+        <div class="brand-name">{{ invoice.business_name }}</div>
+        <div class="brand-meta">{{ invoice.business_email }}{% if invoice.business_phone %} &nbsp; · &nbsp; {{ invoice.business_phone }}{% endif %}</div>
+        <div class="brand-meta">{{ invoice.business_address|linebreaksbr }}</div>
+      </td>
+      <td>
+        <div class="invoice-title">INVOICE</div>
+        <div class="invoice-number">{{ invoice.invoice_number }}</div>
+        <div class="status">{{ invoice.get_status_display }}</div>
+      </td>
+    </tr>
+  </table>
+
+  <p class="intro">A clear summary of services and the balance due.</p>
+
+  <table class="details">
+    <tr>
+      <td>
+        <p class="eyebrow">Bill To</p>
+        <div class="strong">{{ invoice.customer_name }}</div>
+        <div class="muted">{{ invoice.customer_email }}</div>
+        <div class="muted">{{ invoice.customer_address|linebreaksbr }}</div>
+      </td>
+      <td>
+        <p class="eyebrow">Invoice Details</p>
+        <table class="meta">
+          <tr><td class="label">Issue Date</td><td class="value">{{ invoice.issue_date|date:"d M Y" }}</td></tr>
+          {% if invoice.service_date %}<tr><td class="label">Service Date</td><td class="value">{{ invoice.service_date|date:"d M Y" }}</td></tr>{% endif %}
+          <tr><td class="label">Due Date</td><td class="value">{{ invoice.due_date|date:"d M Y" }}</td></tr>
+          <tr><td class="label">Terms</td><td class="value">{{ invoice.payment_terms }}</td></tr>
+          <tr><td class="label">Currency</td><td class="value">{{ invoice.currency }}</td></tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+
+  <table class="items">
+    <thead><tr><th>Description</th><th class="num">Qty</th><th class="num">Unit Price</th><th class="num">Amount</th></tr></thead>
+    <tbody>
+      {% for item in items %}
+        <tr><td>{{ item.description }}</td><td class="num">{{ item.quantity }}</td><td class="num">{{ item.unit_price }}</td><td class="num">{{ item.line_total }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <table class="totals-wrap">
+    <tr><td>
+      <table class="totals">
+        <tr><td class="label">Subtotal</td><td class="amount">{{ subtotal_display }}</td></tr>
+        {% if invoice.discount_amount %}<tr><td class="label">Discount</td><td class="amount">−{{ discount_display }}</td></tr>{% endif %}
+        {% if invoice.tax_rate %}<tr><td class="label">Taxable Amount</td><td class="amount">{{ taxable_display }}</td></tr><tr><td class="label">Tax ({{ invoice.tax_rate }}%)</td><td class="amount">{{ tax_display }}</td></tr>{% endif %}
+        <tr class="grand"><td>Amount Due</td><td class="amount">{{ total_display }}</td></tr>
+      </table>
+    </td></tr>
+  </table>
+
+  {% if invoice.payment_instructions %}<div class="section">Payment Instructions</div><div class="note">{{ invoice.payment_instructions|linebreaksbr }}</div>{% endif %}
+  {% if invoice.tax_registration_number %}<div class="section">Tax Registration</div><div class="note">{{ invoice.tax_registration_number }}</div>{% endif %}
+  {% if invoice.notes %}<div class="section">Notes</div><div class="note">{{ invoice.notes|linebreaksbr }}</div>{% endif %}
+  <div class="footer">Thank you for your business. Please contact {{ invoice.business_email }} with any questions about this invoice.</div>
+</body>
+</html>

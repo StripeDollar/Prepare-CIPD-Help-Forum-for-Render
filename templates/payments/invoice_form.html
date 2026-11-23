@@ -1,0 +1,120 @@
+{% extends "dashboard/base_dashboard.html" %}
+{% load static %}
+
+{% block dashboard_title %}{{ page_title }}{% endblock %}
+{% block dashboard_role_label %}Administration{% endblock %}
+{% block dashboard_heading %}{{ page_title }}{% endblock %}
+{% block dashboard_subheading %}Add the customer and service details, choose a currency and design, and set the amount due.{% endblock %}
+
+{% block dashboard_content %}
+  <div class="dashboard-page-heading">
+    <div><p class="dashboard-kicker"><i data-lucide="file-plus-2"></i>Invoice Workspace</p><h2>{{ page_title }}</h2><p>Invoice numbers are assigned automatically when you save.</p></div>
+    <div class="dashboard-page-heading__actions"><a class="btn" href="{% if invoice %}{% url 'payments:invoice_detail' invoice.pk %}{% else %}{% url 'payments:invoice_list' %}{% endif %}"><i data-lucide="arrow-left"></i>Cancel</a></div>
+  </div>
+
+  <form method="post" enctype="multipart/form-data" class="invoice-edit-form" data-invoice-form>
+    {% csrf_token %}
+    {% if form.non_field_errors %}<div class="alert alert--error">{{ form.non_field_errors }}</div>{% endif %}
+
+    <section class="dashboard-panel invoice-panel">
+      <div class="dashboard-panel__header"><div><h3>Business and Customer</h3><p>Seller details are prefilled from Business Details and saved as a snapshot on this invoice.</p></div></div>
+      <div class="dashboard-panel__body"><div class="form-grid">
+        {% for field in form %}
+          {% if field.name == 'business_name' or field.name == 'business_address' or field.name == 'business_email' or field.name == 'business_phone' or field.name == 'tax_registration_number' or field.name == 'payment_instructions' or field.name == 'payment_terms' or field.name == 'customer_name' or field.name == 'customer_email' or field.name == 'customer_address' %}
+            <div class="field{% if field.name == 'business_address' or field.name == 'payment_instructions' or field.name == 'customer_address' %} field--span-all{% endif %}">
+              <label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}
+              {% if field.help_text %}<span class="field__help">{{ field.help_text }}</span>{% endif %}
+              {% for error in field.errors %}<span class="invoice-field-error">{{ error }}</span>{% endfor %}
+            </div>
+          {% endif %}
+        {% endfor %}
+      </div></div>
+    </section>
+
+    <section class="dashboard-panel invoice-panel">
+      <div class="dashboard-panel__header"><div><h3>Services and Amount Due</h3><p>Add one or more service lines. The invoice total is calculated from quantity, price, discount, and tax.</p></div></div>
+      <div class="dashboard-panel__body">
+        {{ item_formset.management_form }}
+        {% if item_formset.non_form_errors %}<div class="alert alert--error">{{ item_formset.non_form_errors }}</div>{% endif %}
+        <div class="invoice-items-list" data-invoice-items>
+          {% for line_form in item_formset %}
+            <div class="invoice-item-row" data-invoice-item-row>
+              {% for field in line_form.visible_fields %}
+                {% if field.name != 'DELETE' %}
+                  <div class="field{% if field.name == 'description' %} invoice-item-row__description{% endif %}">
+                    <label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}
+                    {% for error in field.errors %}<span class="invoice-field-error">{{ error }}</span>{% endfor %}
+                  </div>
+                {% endif %}
+              {% endfor %}
+              <span class="invoice-item-row__delete" hidden>{{ line_form.DELETE }}</span>
+              <button class="btn btn--small" type="button" data-remove-invoice-item aria-label="Remove service line">Remove</button>
+              {{ line_form.id }}
+            </div>
+          {% endfor %}
+        </div>
+        <template data-invoice-empty-row>
+          <div class="invoice-item-row" data-invoice-item-row>
+            {% for field in item_formset.empty_form.visible_fields %}
+              <div class="field{% if field.name == 'description' %} invoice-item-row__description{% endif %}">
+                <label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}
+              </div>
+            {% endfor %}
+            <span class="invoice-item-row__delete" hidden>{{ item_formset.empty_form.DELETE }}</span>
+            <button class="btn btn--small" type="button" data-remove-invoice-item aria-label="Remove service line">Remove</button>
+            {{ item_formset.empty_form.id }}
+          </div>
+        </template>
+        <button class="btn invoice-add-item" type="button" data-add-invoice-item><i data-lucide="plus"></i>Add Service Line</button>
+      </div>
+    </section>
+
+    <section class="dashboard-panel invoice-panel">
+      <div class="dashboard-panel__header"><div><h3>Dates, Currency, and Style</h3><p>Choose when payment is due and select a color palette for the PDF.</p></div></div>
+      <div class="dashboard-panel__body"><div class="form-grid form-grid--three">
+        {% for field in form %}
+          {% if field.name == 'issue_date' or field.name == 'due_date' or field.name == 'service_date' or field.name == 'currency' or field.name == 'discount_amount' or field.name == 'tax_rate' or field.name == 'style' or field.name == 'status' %}
+            <div class="field"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% for error in field.errors %}<span class="invoice-field-error">{{ error }}</span>{% endfor %}</div>
+          {% endif %}
+        {% endfor %}
+        {% for field in form %}
+          {% if field.name == 'logo_override' or field.name == 'notes' %}
+            <div class="field field--span-all"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% if field.help_text %}<span class="field__help">{{ field.help_text }}</span>{% endif %}{% for error in field.errors %}<span class="invoice-field-error">{{ error }}</span>{% endfor %}</div>
+          {% endif %}
+        {% endfor %}
+      </div>
+      {% if invoice and invoice.business_logo %}<div class="invoice-logo-preview invoice-logo-preview--small"><img src="{{ invoice.business_logo.url }}" alt="Current invoice logo"><span><strong>Current Invoice Logo</strong><small>Upload an override above to replace it on this invoice.</small></span></div>{% endif %}
+      <div class="invoice-form-actions"><button class="btn btn--primary" type="submit"><i data-lucide="save"></i>Save Invoice</button><a class="btn" href="{% if invoice %}{% url 'payments:invoice_detail' invoice.pk %}{% else %}{% url 'payments:invoice_list' %}{% endif %}">Cancel</a></div>
+      </div>
+    </section>
+  </form>
+{% endblock %}
+
+{% block extra_js %}
+  {{ block.super }}
+  <script>
+    (() => {
+      const list = document.querySelector('[data-invoice-items]');
+      const template = document.querySelector('[data-invoice-empty-row]');
+      const totalInput = document.querySelector('input[name="items-TOTAL_FORMS"]');
+      if (!list || !template || !totalInput) return;
+      document.querySelector('[data-add-invoice-item]')?.addEventListener('click', () => {
+        const index = Number(totalInput.value);
+        const row = document.createElement('div');
+        row.innerHTML = template.innerHTML.replaceAll('__prefix__', String(index));
+        list.append(row.firstElementChild);
+        totalInput.value = String(index + 1);
+      });
+      list.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-remove-invoice-item]');
+        if (!button) return;
+        const row = button.closest('[data-invoice-item-row]');
+        const deleteInput = row?.querySelector('input[name$="-DELETE"]');
+        if (deleteInput) {
+          deleteInput.checked = true;
+          row.hidden = true;
+        }
+      });
+    })();
+  </script>
+{% endblock %}

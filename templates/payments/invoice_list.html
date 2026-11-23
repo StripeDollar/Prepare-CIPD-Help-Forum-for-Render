@@ -1,0 +1,57 @@
+{% extends "dashboard/base_dashboard.html" %}
+{% load static %}
+
+{% block dashboard_title %}Invoices{% endblock %}
+{% block dashboard_role_label %}Administration{% endblock %}
+{% block dashboard_heading %}Invoices{% endblock %}
+{% block dashboard_subheading %}Create branded invoices, download PDF copies, and email them to customers for later payment.{% endblock %}
+
+{% block dashboard_content %}
+  <div class="dashboard-page-heading">
+    <div>
+      <p class="dashboard-kicker"><i data-lucide="file-text"></i>Accounts Receivable</p>
+      <h2>Invoice Management</h2>
+      <p>Prepare and track customer invoices in GBP, EUR, or USD.</p>
+    </div>
+    <div class="dashboard-page-heading__actions">
+      <a class="btn" href="{% url 'payments:invoice_business_profile' %}"><i data-lucide="settings-2"></i>Business Details</a>
+      <a class="btn btn--primary" href="{% url 'payments:invoice_create' %}"><i data-lucide="plus"></i>Create Invoice</a>
+    </div>
+  </div>
+
+  <section class="dashboard-panel invoice-panel">
+    <div class="dashboard-panel__header">
+      <div><h3>Issued Invoices</h3><p>Download or open an invoice to update its status and send it by email.</p></div>
+    </div>
+    <div class="dashboard-panel__body">
+      <form class="invoice-filters" method="get">
+        <label class="field"><span>Search Invoices</span><input type="search" name="q" value="{{ search }}" placeholder="Invoice Number, Customer, or Email"></label>
+        <label class="field"><span>Invoice Status</span><select name="status"><option value="">All Statuses</option>{% for value, label in invoice_statuses %}<option value="{{ value }}"{% if selected_status == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+        <button class="btn btn--primary" type="submit"><i data-lucide="filter"></i>Filter Invoices</button>
+      </form>
+
+      {% if invoices %}
+        <div class="table-wrap">
+          <table class="dashboard-table">
+            <thead><tr><th>Invoice</th><th>Customer</th><th>Issue Date</th><th>Due Date</th><th>Amount Due</th><th>Status</th><th>Actions</th></tr></thead>
+            <tbody>
+              {% for invoice in invoices %}
+                <tr>
+                  <td><a class="dashboard-table__title" href="{% url 'payments:invoice_detail' invoice.pk %}">{{ invoice.invoice_number }}</a><span class="dashboard-table__meta">{{ invoice.currency }} Invoice</span></td>
+                  <td><strong>{{ invoice.customer_name }}</strong><span class="dashboard-table__meta">{{ invoice.customer_email }}</span></td>
+                  <td>{{ invoice.issue_date|date:"d M Y" }}</td>
+                  <td>{{ invoice.due_date|date:"d M Y" }}</td>
+                  <td><strong>{{ invoice.display_total }}</strong></td>
+                  <td><span class="invoice-status invoice-status--{{ invoice.status }}">{{ invoice.get_status_display }}</span></td>
+                  <td><div class="invoice-row-actions"><a class="btn btn--small" href="{% url 'payments:invoice_detail' invoice.pk %}">View</a><a class="btn btn--small" href="{% url 'payments:invoice_pdf' invoice.pk %}">PDF</a></div></td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="invoice-empty-state"><span class="invoice-empty-state__icon"><i data-lucide="receipt-text"></i></span><h3>No Invoices Found</h3><p>Create an invoice with your business details, customer address, services, currency, and due date.</p><a class="btn btn--primary" href="{% url 'payments:invoice_create' %}">Create Your First Invoice</a></div>
+      {% endif %}
+    </div>
+  </section>
+{% endblock %}

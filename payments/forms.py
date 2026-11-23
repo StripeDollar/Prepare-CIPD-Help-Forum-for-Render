@@ -1,8 +1,16 @@
 from decimal import Decimal
 
 from django import forms
+from django.forms import inlineformset_factory
 
-from .models import Payment, WriterPayout
+from .models import (
+    Invoice,
+    InvoiceBusinessProfile,
+    InvoiceLineItem,
+    Payment,
+    WriterPayout,
+    validate_invoice_logo,
+)
 from .services import PROVIDER_CURRENCIES as PROVIDER_CURRENCY_SUPPORT
 
 
@@ -164,3 +172,140 @@ class WriterPayoutStatusForm(forms.Form):
         if status != WriterPayout.Status.PAID:
             cleaned["payout_reference"] = ""
         return cleaned
+
+
+class InvoiceBusinessProfileForm(forms.ModelForm):
+    class Meta:
+        model = InvoiceBusinessProfile
+        fields = (
+            "business_name",
+            "business_address",
+            "business_email",
+            "business_phone",
+            "tax_registration_number",
+            "payment_instructions",
+            "payment_terms",
+            "logo",
+        )
+        widgets = {
+            "business_address": forms.Textarea(attrs={"rows": 4}),
+            "payment_instructions": forms.Textarea(attrs={"rows": 4}),
+            "logo": forms.ClearableFileInput(attrs={"accept": "image/jpeg,image/png,image/webp"}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["business_name"].label = "Business Name"
+        self.fields["business_address"].label = "Business Address"
+        self.fields["business_email"].label = "Business Email"
+        self.fields["business_phone"].label = "Business Phone"
+        self.fields["tax_registration_number"].label = "Tax Registration Number"
+        self.fields["payment_instructions"].label = "Payment Instructions"
+        self.fields["payment_terms"].label = "Default Payment Terms"
+        self.fields["business_address"].required = True
+        self.fields["business_email"].required = True
+        self.fields["logo"].help_text = "Use the supplied Skills and Business Hub mark by default, or upload a JPG, PNG, or WebP logo up to 5 MB."
+
+
+class InvoiceForm(forms.ModelForm):
+    logo_override = forms.ImageField(
+        required=False,
+        label="Invoice Logo Override",
+        widget=forms.ClearableFileInput(attrs={"accept": "image/jpeg,image/png,image/webp"}),
+        help_text="Optional. Upload a different logo for this invoice only.",
+        validators=[validate_invoice_logo],
+    )
+
+    class Meta:
+        model = Invoice
+        fields = (
+            "business_name",
+            "business_address",
+            "business_email",
+            "business_phone",
+            "tax_registration_number",
+            "payment_instructions",
+            "payment_terms",
+            "customer_name",
+            "customer_email",
+            "customer_address",
+            "issue_date",
+            "due_date",
+            "service_date",
+            "currency",
+            "discount_amount",
+            "tax_rate",
+            "style",
+            "status",
+            "notes",
+        )
+        widgets = {
+            "business_address": forms.Textarea(attrs={"rows": 3}),
+            "payment_instructions": forms.Textarea(attrs={"rows": 3}),
+            "customer_address": forms.Textarea(attrs={"rows": 3}),
+            "issue_date": forms.DateInput(attrs={"type": "date"}),
+            "due_date": forms.DateInput(attrs={"type": "date"}),
+            "service_date": forms.DateInput(attrs={"type": "date"}),
+            "discount_amount": forms.NumberInput(attrs={"min": "0", "step": "0.01"}),
+            "tax_rate": forms.NumberInput(attrs={"min": "0", "max": "100", "step": "0.01"}),
+            "notes": forms.Textarea(attrs={"rows": 3}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        profile = kwargs.pop("business_profile", None)
+        super().__init__(*args, **kwargs)
+        self.fields["business_name"].label = "Business Name"
+        self.fields["business_address"].label = "Business Address"
+        self.fields["business_email"].label = "Business Email"
+        self.fields["business_phone"].label = "Business Phone"
+        self.fields["tax_registration_number"].label = "Tax Registration Number"
+        self.fields["payment_instructions"].label = "Payment Instructions"
+        self.fields["payment_terms"].label = "Payment Terms"
+        self.fields["customer_name"].label = "Customer Name"
+        self.fields["customer_email"].label = "Customer Email"
+        self.fields["customer_address"].label = "Customer Address"
+        self.fields["issue_date"].label = "Issue Date"
+        self.fields["due_date"].label = "Due Date"
+        self.fields["service_date"].label = "Service Date"
+        self.fields["currency"].label = "Currency"
+        self.fields["discount_amount"].label = "Discount Amount"
+        self.fields["tax_rate"].label = "Tax Rate (%)"
+        self.fields["style"].label = "Invoice Style"
+        self.fields["status"].label = "Invoice Status"
+        if not self.instance.pk or self.instance.status != Invoice.Status.SENT:
+            self.fields["status"].choices = [
+                choice for choice in Invoice.Status.choices if choice[0] != Invoice.Status.SENT
+            ]
+        if not self.instance.pk and profile:
+            for field, value in {
+                "business_name": profile.business_name,
+                "business_address": profile.business_address,
+                "business_email": profile.business_email,
+                "business_phone": profile.business_phone,
+                "tax_registration_number": profile.tax_registration_number,
+                "payment_instructions": profile.payment_instructions,
+                "payment_terms": profile.payment_terms,
+            }.items():
+                self.fields[field].initial = value
+
+
+class InvoiceLineItemForm(forms.ModelForm):
+    class Meta:
+        model = InvoiceLineItem
+        fields = ("description", "quantity", "unit_price")
+        widgets = {
+            "description": forms.TextInput(attrs={"placeholder": "Service or deliverable"}),
+            "quantity": forms.NumberInput(attrs={"min": "0.01", "step": "0.01"}),
+            "unit_price": forms.NumberInput(attrs={"min": "0.01", "step": "0.01"}),
+        }
+
+
+InvoiceLineItemFormSet = inlineformset_factory(
+    Invoice,
+    InvoiceLineItem,
+    form=InvoiceLineItemForm,
+    extra=1,
+    can_delete=True,
+    min_num=1,
+    validate_min=True,
+)

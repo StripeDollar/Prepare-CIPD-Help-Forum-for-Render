@@ -2,18 +2,22 @@ import csv
 import hashlib
 import hmac
 import json
+from datetime import timedelta
 from decimal import Decimal
+from pathlib import Path
 
 from django.conf import settings
 from django.contrib import messages
+from django.core.files.base import ContentFile
+from django.core.mail import EmailMessage
 from django.core.exceptions import PermissionDenied
-from django.db import transaction
+from django.db import models, transaction
 from django.http import HttpResponse, HttpResponseBadRequest, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
-from django.views.decorators.http import require_GET, require_http_methods
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from accounts.models import UserRole
 from accounts.permissions import role_required
@@ -22,13 +26,17 @@ from orders.models import Order, PricingConfiguration, format_currency
 
 from .forms import (
     CheckoutForm,
+    InvoiceBusinessProfileForm,
+    InvoiceForm,
+    InvoiceLineItemFormSet,
     PaymentListFilterForm,
     PaymentReportFilterForm,
     RefundPaymentForm,
     WriterPayoutListFilterForm,
     WriterPayoutStatusForm,
 )
-from .models import Payment, PaymentRefund, WriterPayout, totals_by_currency
+from .models import Invoice, InvoiceBusinessProfile, Payment, PaymentRefund, WriterPayout, totals_by_currency
+from .invoice_pdf import render_invoice_pdf
 from .notifications import send_payment_confirmation_once
 from .services import (
     PaymentProviderError,
@@ -589,3 +597,243 @@ def paystack_webhook(request):
     except PaymentProviderError:
         return HttpResponse(status=503)
     return HttpResponse(status=200)
+
+
+def _invoice_business_profile():
+    return InvoiceBusinessProfile.objects.get_or_create(
+        pk=1,
+        defaults={"business_name": "The Skills and Business Hub"},
+    )[0]
+
+
+def _snapshot_invoice_logo(invoice, profile, uploaded_logo=None):
+    """Copy the current or per-invoice logo into an immutable invoice snapshot."""
+
+    if uploaded_logo is not None:
+        content = uploaded_logo.read()
+        filename = uploaded_logo.name
+    elif profile.logo:
+        with profile.logo.open("rb") as logo_file:
+            content = logo_file.read()
+        filename = profile.logo.name
+    else:
+        source = settings.BASE_DIR / "static" / "images" / "brand" / "skills-business-hub-logo.jpg"
+        content = source.read_bytes()
+        filename = source.name
+
+    suffix = Path(filename).suffix.lower()
+    if suffix not in {".jpg", ".jpeg", ".png", ".webp"}:
+        suffix = ".jpg"
+    invoice.business_logo.save(
+        f"{invoice.invoice_number}-logo{suffix}",
+        ContentFile(content),
+        save=True,
+    )
+
+
+def _invoice_form_context(form, item_formset, *, title, profile, invoice=None):
+    return {
+        "form": form,
+        "item_formset": item_formset,
+        "page_title": title,
+        "business_profile": profile,
+        "invoice": invoice,
+    }
+
+
+@role_required(UserRole.ADMIN)
+@require_GET
+def invoice_list(request):
+    invoices = Invoice.objects.all().prefetch_related("items")
+    selected_status = request.GET.get("status", "")
+    if selected_status in Invoice.Status.values:
+        invoices = invoices.filter(status=selected_status)
+    search = (request.GET.get("q") or "").strip()
+    if search:
+        invoices = invoices.filter(
+            models.Q(invoice_number__icontains=search)
+            | models.Q(customer_name__icontains=search)
+            | models.Q(customer_email__icontains=search)
+        )
+    return render(
+        request,
+        "payments/invoice_list.html",
+        {
+            "invoices": invoices,
+            "selected_status": selected_status,
+            "invoice_statuses": Invoice.Status.choices,
+            "search": search,
+        },
+    )
+
+
+@role_required(UserRole.ADMIN)
+@require_http_methods(["GET", "POST"])
+def invoice_business_profile(request):
+    profile = _invoice_business_profile()
+    form = InvoiceBusinessProfileForm(request.POST or None, request.FILES or None, instance=profile)
+    if request.method == "POST" and form.is_valid():
+        profile = form.save()
+        log_event(request, "invoice.business_profile_updated", profile)
+        messages.success(request, "Invoice business details have been updated.")
+        return redirect("payments:invoice_business_profile")
+    return render(
+        request,
+        "payments/invoice_business_profile.html",
+        {"form": form, "business_profile": profile},
+    )
+
+
+def _line_subtotal(formset):
+    return sum(
+        (
+            item_form.cleaned_data["quantity"] * item_form.cleaned_data["unit_price"]
+            for item_form in formset.forms
+            if item_form.cleaned_data
+            and not item_form.cleaned_data.get("DELETE")
+            and item_form.cleaned_data.get("description")
+            and item_form.cleaned_data.get("quantity") is not None
+            and item_form.cleaned_data.get("unit_price") is not None
+        ),
+        Decimal("0.00"),
+    ).quantize(Decimal("0.01"))
+
+
+@role_required(UserRole.ADMIN)
+@require_http_methods(["GET", "POST"])
+def invoice_create(request):
+    profile = _invoice_business_profile()
+    today = timezone.localdate()
+    form = InvoiceForm(
+        request.POST or None,
+        request.FILES or None,
+        business_profile=profile,
+        initial={"issue_date": today, "due_date": today + timedelta(days=14)},
+    )
+    item_formset = InvoiceLineItemFormSet(request.POST or None, prefix="items")
+
+    if request.method == "POST" and form.is_valid() and item_formset.is_valid():
+        subtotal = _line_subtotal(item_formset)
+        if form.cleaned_data["discount_amount"] > subtotal:
+            form.add_error("discount_amount", "Discount cannot exceed the invoice subtotal.")
+        else:
+            invoice = form.save(commit=False)
+            invoice.created_by = request.user
+            invoice.save()
+            _snapshot_invoice_logo(invoice, profile, form.cleaned_data.get("logo_override"))
+            item_formset.instance = invoice
+            item_formset.save()
+            log_event(request, "invoice.created", invoice, {"currency": invoice.currency, "amount": str(invoice.total_amount)})
+            messages.success(request, f"Invoice {invoice.invoice_number} has been created.")
+            return redirect("payments:invoice_detail", invoice_id=invoice.pk)
+
+    return render(
+        request,
+        "payments/invoice_form.html",
+        _invoice_form_context(form, item_formset, title="Create Invoice", profile=profile),
+    )
+
+
+@role_required(UserRole.ADMIN)
+@require_http_methods(["GET", "POST"])
+def invoice_edit(request, invoice_id):
+    invoice = get_object_or_404(Invoice, pk=invoice_id)
+    profile = _invoice_business_profile()
+    form = InvoiceForm(
+        request.POST or None,
+        request.FILES or None,
+        instance=invoice,
+        business_profile=profile,
+    )
+    item_formset = InvoiceLineItemFormSet(request.POST or None, instance=invoice, prefix="items")
+
+    if request.method == "POST" and form.is_valid() and item_formset.is_valid():
+        subtotal = _line_subtotal(item_formset)
+        if form.cleaned_data["discount_amount"] > subtotal:
+            form.add_error("discount_amount", "Discount cannot exceed the invoice subtotal.")
+        else:
+            invoice = form.save()
+            if form.cleaned_data.get("logo_override"):
+                _snapshot_invoice_logo(invoice, profile, form.cleaned_data["logo_override"])
+            item_formset.instance = invoice
+            item_formset.save()
+            log_event(request, "invoice.updated", invoice, {"currency": invoice.currency, "amount": str(invoice.total_amount)})
+            messages.success(request, f"Invoice {invoice.invoice_number} has been updated.")
+            return redirect("payments:invoice_detail", invoice_id=invoice.pk)
+
+    return render(
+        request,
+        "payments/invoice_form.html",
+        _invoice_form_context(form, item_formset, title=f"Edit {invoice.invoice_number}", profile=profile, invoice=invoice),
+    )
+
+
+@role_required(UserRole.ADMIN)
+@require_GET
+def invoice_detail(request, invoice_id):
+    invoice = get_object_or_404(Invoice.objects.prefetch_related("items"), pk=invoice_id)
+    return render(request, "payments/invoice_detail.html", {"invoice": invoice})
+
+
+@role_required(UserRole.ADMIN)
+@require_GET
+def invoice_pdf(request, invoice_id):
+    invoice = get_object_or_404(Invoice.objects.prefetch_related("items"), pk=invoice_id)
+    pdf = render_invoice_pdf(invoice)
+    response = HttpResponse(pdf, content_type="application/pdf")
+    response["Content-Disposition"] = f'attachment; filename="{invoice.invoice_number}.pdf"'
+    response["X-Content-Type-Options"] = "nosniff"
+    response["Cache-Control"] = "private, no-store"
+    return response
+
+
+@role_required(UserRole.ADMIN)
+@require_POST
+def invoice_email(request, invoice_id):
+    invoice = get_object_or_404(Invoice.objects.prefetch_related("items"), pk=invoice_id)
+    if invoice.status in {Invoice.Status.PAID, Invoice.Status.VOID}:
+        messages.error(request, "Paid or void invoices cannot be emailed for payment.")
+        return redirect("payments:invoice_detail", invoice_id=invoice.pk)
+    if settings.EMAIL_BACKEND.endswith(".console.EmailBackend"):
+        messages.error(
+            request,
+            "Email delivery is not configured. Set a real email backend and sender credentials before sending this invoice.",
+        )
+        return redirect("payments:invoice_detail", invoice_id=invoice.pk)
+
+    try:
+        pdf = render_invoice_pdf(invoice)
+        email = EmailMessage(
+            subject=f"Invoice {invoice.invoice_number} from {invoice.business_name}",
+            body=(
+                f"Hello {invoice.customer_name},\n\n"
+                f"Please find attached invoice {invoice.invoice_number} for {invoice.display_total}. "
+                f"Payment is due by {invoice.due_date:%d %b %Y} ({invoice.payment_terms}).\n\n"
+                f"Regards,\n{invoice.business_name}"
+            ),
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            to=[invoice.customer_email],
+            reply_to=[invoice.business_email],
+        )
+        email.attach(f"{invoice.invoice_number}.pdf", pdf, "application/pdf")
+        sent = email.send(fail_silently=False)
+    except Exception:
+        messages.error(request, "The invoice could not be emailed. Check the email configuration and try again.")
+        return redirect("payments:invoice_detail", invoice_id=invoice.pk)
+
+    if not sent:
+        messages.error(request, "The email service did not accept the invoice message.")
+        return redirect("payments:invoice_detail", invoice_id=invoice.pk)
+
+    invoice.status = Invoice.Status.SENT
+    invoice.sent_at = timezone.now()
+    invoice.send_count += 1
+    invoice.save(update_fields=["status", "sent_at", "send_count", "updated_at"])
+    log_event(
+        request,
+        "invoice.emailed",
+        invoice,
+        {"recipient": invoice.customer_email, "send_count": invoice.send_count},
+    )
+    messages.success(request, f"Invoice {invoice.invoice_number} was emailed to {invoice.customer_email}.")
+    return redirect("payments:invoice_detail", invoice_id=invoice.pk)

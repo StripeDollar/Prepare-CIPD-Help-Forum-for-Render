@@ -1,0 +1,44 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}{{ invoice.invoice_number }}{% endblock %}
+{% block dashboard_role_label %}Administration{% endblock %}
+{% block dashboard_heading %}Invoice Details{% endblock %}
+{% block dashboard_subheading %}Review the customer, services, balance, and delivery history for this invoice.{% endblock %}
+
+{% block dashboard_content %}
+  <div class="dashboard-page-heading">
+    <div><p class="dashboard-kicker"><i data-lucide="receipt-text"></i>{{ invoice.invoice_number }}</p><h2>{{ invoice.customer_name }}</h2><p>Created {{ invoice.created_at|date:"d M Y" }}{% if invoice.sent_at %} · Last emailed {{ invoice.sent_at|date:"d M Y, H:i" }}{% endif %}</p></div>
+    <div class="dashboard-page-heading__actions">
+      <a class="btn" href="{% url 'payments:invoice_list' %}"><i data-lucide="arrow-left"></i>All Invoices</a>
+      <a class="btn" href="{% url 'payments:invoice_edit' invoice.pk %}"><i data-lucide="pencil"></i>Edit Invoice</a>
+      <a class="btn btn--primary" href="{% url 'payments:invoice_pdf' invoice.pk %}"><i data-lucide="download"></i>Download PDF</a>
+      {% if invoice.status != 'paid' and invoice.status != 'void' %}<form method="post" action="{% url 'payments:invoice_email' invoice.pk %}">{% csrf_token %}<button class="btn invoice-email-button" type="submit"><i data-lucide="send"></i>{% if invoice.sent_at %}Email Again{% else %}Email Invoice{% endif %}</button></form>{% endif %}
+    </div>
+  </div>
+
+  <section class="invoice-detail-hero">
+    <div class="invoice-detail-hero__main"><span class="invoice-detail-hero__label">Amount Due</span><strong>{{ invoice.display_total }}</strong><span>{{ invoice.currency }} · Due {{ invoice.due_date|date:"d M Y" }}</span></div>
+    <div class="invoice-detail-hero__side"><span class="invoice-status invoice-status--{{ invoice.status }}">{{ invoice.get_status_display }}</span><span>Invoice Style: {{ invoice.get_style_display }}</span><span>{% if invoice.sent_at %}Emailed {{ invoice.send_count }} time{{ invoice.send_count|pluralize }}{% else %}Not emailed yet{% endif %}</span></div>
+  </section>
+
+  <div class="invoice-detail-grid">
+    <section class="dashboard-panel invoice-panel">
+      <div class="dashboard-panel__header"><div><h3>Customer</h3><p>Bill-to details shown on the PDF.</p></div></div>
+      <div class="dashboard-panel__body"><dl class="invoice-detail-list"><dt>Customer Name</dt><dd>{{ invoice.customer_name }}</dd><dt>Email Address</dt><dd><a href="mailto:{{ invoice.customer_email }}">{{ invoice.customer_email }}</a></dd><dt>Billing Address</dt><dd>{{ invoice.customer_address|linebreaksbr }}</dd></dl></div>
+    </section>
+    <section class="dashboard-panel invoice-panel">
+      <div class="dashboard-panel__header"><div><h3>Seller</h3><p>Business details saved with this invoice.</p></div></div>
+      <div class="dashboard-panel__body"><dl class="invoice-detail-list"><dt>Business Name</dt><dd>{{ invoice.business_name }}</dd><dt>Email Address</dt><dd><a href="mailto:{{ invoice.business_email }}">{{ invoice.business_email }}</a></dd><dt>Business Address</dt><dd>{{ invoice.business_address|linebreaksbr }}</dd>{% if invoice.business_phone %}<dt>Phone</dt><dd>{{ invoice.business_phone }}</dd>{% endif %}{% if invoice.tax_registration_number %}<dt>Tax Registration</dt><dd>{{ invoice.tax_registration_number }}</dd>{% endif %}</dl></div>
+    </section>
+  </div>
+
+  <section class="dashboard-panel invoice-panel">
+      <div class="dashboard-panel__header"><div><h3>Services and Totals</h3><p>Issue Date: {{ invoice.issue_date|date:"d M Y" }}{% if invoice.service_date %} · Service Date: {{ invoice.service_date|date:"d M Y" }}{% endif %} · Due Date: {{ invoice.due_date|date:"d M Y" }} · Terms: {{ invoice.payment_terms }}</p></div></div>
+    <div class="dashboard-panel__body">
+      <div class="table-wrap"><table class="dashboard-table invoice-services-table"><thead><tr><th>Description</th><th>Quantity</th><th>Unit Price</th><th>Line Amount</th></tr></thead><tbody>{% for item in invoice.items.all %}<tr><td>{{ item.description }}</td><td>{{ item.quantity }}</td><td>{{ item.unit_price }} {{ invoice.currency }}</td><td><strong>{{ item.line_total }} {{ invoice.currency }}</strong></td></tr>{% endfor %}</tbody></table></div>
+      <div class="invoice-detail-totals"><div><span>Subtotal</span><strong>{{ invoice.subtotal }} {{ invoice.currency }}</strong></div>{% if invoice.discount_amount %}<div><span>Discount</span><strong>−{{ invoice.discount_amount }} {{ invoice.currency }}</strong></div>{% endif %}{% if invoice.tax_rate %}<div><span>Tax ({{ invoice.tax_rate }}%)</span><strong>{{ invoice.tax_amount }} {{ invoice.currency }}</strong></div>{% endif %}<div class="invoice-detail-totals__grand"><span>Amount Due</span><strong>{{ invoice.display_total }}</strong></div></div>
+      {% if invoice.payment_instructions %}<div class="invoice-info-block"><strong>Payment Instructions</strong><p>{{ invoice.payment_instructions|linebreaksbr }}</p></div>{% endif %}
+      {% if invoice.notes %}<div class="invoice-info-block"><strong>Notes</strong><p>{{ invoice.notes|linebreaksbr }}</p></div>{% endif %}
+    </div>
+  </section>
+{% endblock %}

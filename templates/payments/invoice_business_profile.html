@@ -1,0 +1,39 @@
+{% extends "dashboard/base_dashboard.html" %}
+{% load static %}
+
+{% block dashboard_title %}Invoice Business Details{% endblock %}
+{% block dashboard_role_label %}Administration{% endblock %}
+{% block dashboard_heading %}Invoice Business Details{% endblock %}
+{% block dashboard_subheading %}Set the seller identity, contact details, payment instructions, and default logo used on new invoices.{% endblock %}
+
+{% block dashboard_content %}
+  <div class="dashboard-page-heading">
+    <div><p class="dashboard-kicker"><i data-lucide="building-2"></i>Invoice Branding</p><h2>Business Profile</h2><p>New invoices start with these details. You can still edit the seller details or logo for an individual invoice.</p></div>
+    <div class="dashboard-page-heading__actions"><a class="btn" href="{% url 'payments:invoice_list' %}"><i data-lucide="arrow-left"></i>Back to Invoices</a></div>
+  </div>
+
+  <section class="dashboard-panel invoice-panel">
+    <div class="dashboard-panel__header"><div><h3>Seller Details</h3><p>The default business name is The Skills and Business Hub and can be changed here.</p></div></div>
+    <div class="dashboard-panel__body">
+      <div class="invoice-logo-preview">
+        <img src="{% if business_profile.logo %}{{ business_profile.logo.url }}{% else %}{% static 'images/brand/skills-business-hub-logo.jpg' %}{% endif %}" alt="Current invoice logo">
+        <span><strong>Current Logo</strong><small>Upload a replacement below or choose a logo for a single invoice.</small></span>
+      </div>
+      <form method="post" enctype="multipart/form-data" class="invoice-edit-form">
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="alert alert--error">{{ form.non_field_errors }}</div>{% endif %}
+        <div class="form-grid">
+          {% for field in form %}
+            <div class="field{% if field.name == 'business_address' or field.name == 'payment_instructions' or field.name == 'logo' %} field--span-all{% endif %}">
+              <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+              {{ field }}
+              {% if field.help_text %}<span class="field__help">{{ field.help_text }}</span>{% endif %}
+              {% for error in field.errors %}<span class="invoice-field-error">{{ error }}</span>{% endfor %}
+            </div>
+          {% endfor %}
+        </div>
+        <div class="invoice-form-actions"><button class="btn btn--primary" type="submit"><i data-lucide="save"></i>Save Business Details</button><a class="btn" href="{% url 'payments:invoice_list' %}">Cancel</a></div>
+      </form>
+    </div>
+  </section>
+{% endblock %}
