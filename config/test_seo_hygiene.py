@@ -52,14 +52,13 @@ class PrivateRouteCrawlHygieneTests(TestCase):
 @override_settings(
     SECURE_SSL_REDIRECT=False,
     PUBLIC_SITE_URL="https://cipdhelpforum.com",
-    RENDER_EXTERNAL_HOSTNAME="cipd-help-forum.onrender.com",
-    ALLOWED_HOSTS=["testserver", "cipdhelpforum.com", "cipd-help-forum.onrender.com"],
+    ALLOWED_HOSTS=["testserver", "cipdhelpforum.com", "www.cipdhelpforum.com"],
 )
-class RenderCanonicalHostRedirectTests(TestCase):
-    def test_render_hostname_redirects_public_get_requests_to_the_canonical_domain(self):
+class CanonicalHostRedirectTests(TestCase):
+    def test_www_hostname_redirects_public_get_requests_to_the_canonical_domain(self):
         response = self.client.get(
             f"{reverse('home')}?campaign=search",
-            HTTP_HOST="cipd-help-forum.onrender.com",
+            HTTP_HOST="www.cipdhelpforum.com",
         )
 
         self.assertEqual(response.status_code, 301)
@@ -67,14 +66,6 @@ class RenderCanonicalHostRedirectTests(TestCase):
             response["Location"],
             "https://cipdhelpforum.com/?campaign=search",
         )
-
-    def test_render_health_check_remains_available_on_the_service_hostname(self):
-        response = self.client.get(
-            reverse("healthz"),
-            HTTP_HOST="cipd-help-forum.onrender.com",
-        )
-
-        self.assertEqual(response.status_code, 200)
 
     def test_canonical_domain_is_not_redirected(self):
         response = self.client.get(reverse("home"), HTTP_HOST="cipdhelpforum.com")

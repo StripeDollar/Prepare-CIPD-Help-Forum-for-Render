@@ -1,0 +1,10 @@
+[Unit]
+Description=Back up CIPD Help Forum database and uploaded files
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/opt/cipdhelpforum
+ExecStart=/bin/sh /opt/cipdhelpforum/deploy/backup.sh

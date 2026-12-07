@@ -1,0 +1,9 @@
+[Unit]
+Description=Run CIPD Help Forum order deadline warnings hourly
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+
+[Install]
+WantedBy=timers.target

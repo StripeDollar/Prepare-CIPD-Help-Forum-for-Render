@@ -1,0 +1,9 @@
+[Unit]
+Description=Send hourly CIPD Help Forum order deadline warnings
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/cipdhelpforum
+ExecStart=/usr/bin/docker compose run --rm -T --no-deps web python manage.py send_order_deadline_warnings

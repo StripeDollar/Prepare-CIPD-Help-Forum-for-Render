@@ -1,0 +1,8 @@
+www.cipdhelpforum.com {
+	redir https://cipdhelpforum.com{uri} permanent
+}
+
+cipdhelpforum.com {
+	encode zstd gzip
+	reverse_proxy web:8000
+}

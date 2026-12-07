@@ -1,0 +1,11 @@
+[Unit]
+Description=Back up CIPD Help Forum uploaded files
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+User=root
+Environment=BACKUP_MEDIA=1
+WorkingDirectory=/opt/cipdhelpforum
+ExecStart=/bin/sh /opt/cipdhelpforum/deploy/backup.sh

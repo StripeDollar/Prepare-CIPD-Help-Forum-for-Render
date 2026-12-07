@@ -7,7 +7,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 RUN apt-get update \
-    && apt-get install --no-install-recommends -y build-essential gosu libpq-dev \
+    && apt-get install --no-install-recommends -y build-essential gosu libpq-dev tar \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt ./
@@ -15,16 +15,16 @@ RUN pip install --upgrade pip && pip install -r requirements.txt
 
 COPY . .
 
-RUN python manage.py collectstatic --noinput \
-    && addgroup --system app && adduser --system --ingroup app app \
+RUN addgroup --system app && adduser --system --ingroup app app \
     && mkdir -p /app/staticfiles /app/media \
     && chown -R app:app /app
 
 COPY scripts/docker-entrypoint.sh /usr/local/bin/docker-entrypoint
-RUN chmod 755 /usr/local/bin/docker-entrypoint
+COPY scripts/start-web.sh /usr/local/bin/start-web
+RUN chmod 755 /usr/local/bin/docker-entrypoint /usr/local/bin/start-web
 
-EXPOSE 10000
+EXPOSE 8000
 
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint"]
 
-CMD ["/bin/sh", "-c", "exec gunicorn config.wsgi:application --bind 0.0.0.0:${PORT:-10000} --workers ${WEB_CONCURRENCY:-3} --access-logfile - --error-logfile -"]
+CMD ["/usr/local/bin/start-web"]

@@ -50,31 +50,30 @@ class DeploymentConfigurationTests(SimpleTestCase):
         self.assertEqual(media_root_from_environment({}, Path("project")), Path("project") / "media")
         self.assertEqual(media_root_from_environment({"DJANGO_MEDIA_ROOT": ""}, Path("project")), Path("project") / "media")
 
-    def test_docker_render_media_disk_environment_and_runtime_use_the_same_path(self):
-        render_configuration = (Path(__file__).resolve().parent.parent / "render.yaml").read_text(encoding="utf-8")
-        media_root = "/app/media"
+    def test_vps_compose_keeps_database_and_media_private_and_persistent(self):
+        project_root = Path(__file__).resolve().parent.parent
+        compose = (project_root / "docker-compose.yml").read_text(encoding="utf-8")
+        caddyfile = (project_root / "deploy" / "Caddyfile").read_text(encoding="utf-8")
 
-        self.assertIn("runtime: docker", render_configuration)
-        self.assertIn("dockerfilePath: ./Dockerfile", render_configuration)
-        self.assertIn("dockerContext: .", render_configuration)
-        self.assertIn('preDeployCommand: "sh scripts/render_predeploy.sh"', render_configuration)
-        self.assertNotIn("buildCommand:", render_configuration)
-        self.assertNotIn("startCommand:", render_configuration)
-        self.assertIn(f"mountPath: {media_root}", render_configuration)
-        self.assertIn(f"value: {media_root}", render_configuration)
+        self.assertIn("postgres:18-alpine", compose)
+        self.assertIn("postgres_data:/var/lib/postgresql", compose)
+        self.assertIn("media_data:/app/media", compose)
+        self.assertIn('"443:443"', compose)
+        self.assertNotIn('"5432:5432"', compose)
+        self.assertNotIn('"8000:8000"', compose)
+        self.assertIn("reverse_proxy web:8000", caddyfile)
 
-    def test_docker_image_collects_static_files_and_repairs_media_disk_ownership_at_runtime(self):
+    def test_docker_image_collects_static_files_and_repairs_media_ownership_at_runtime(self):
         project_root = Path(__file__).resolve().parent.parent
         dockerfile = (project_root / "Dockerfile").read_text(encoding="utf-8")
         entrypoint = (project_root / "scripts" / "docker-entrypoint.sh").read_text(encoding="utf-8")
 
-        self.assertIn("python manage.py collectstatic --noinput", dockerfile)
         self.assertIn('ENTRYPOINT ["/usr/local/bin/docker-entrypoint"]', dockerfile)
-        self.assertIn("EXPOSE 10000", dockerfile)
-        self.assertIn("${PORT:-10000}", dockerfile)
+        self.assertIn("EXPOSE 8000", dockerfile)
+        self.assertIn("python manage.py collectstatic --noinput", (project_root / "scripts" / "start-web.sh").read_text(encoding="utf-8"))
         self.assertIn('media_root="${DJANGO_MEDIA_ROOT:-/app/media}"', entrypoint)
-        self.assertIn('static_root="${DJANGO_STATIC_ROOT:-/app/staticfiles}"', entrypoint)
-        self.assertIn('chown -R app:app "$media_root" "$static_root"', entrypoint)
+        self.assertIn('static_root="/app/staticfiles"', entrypoint)
+        self.assertIn('chown app:app "$media_root" "$static_root"', entrypoint)
         self.assertIn('exec gosu app "$@"', entrypoint)
 
 
