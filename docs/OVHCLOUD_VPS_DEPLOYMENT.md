@@ -138,8 +138,9 @@ Edit `.env` with `nano .env`. Replace both generated-value placeholders and all 
 | `WEB_CONCURRENCY`, `GUNICORN_TIMEOUT` | Start with `2` workers and `120` seconds on VPS-1. Adjust after reviewing RAM, CPU, and response-time metrics. |
 | `DB_ENGINE`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`, `DB_CONN_MAX_AGE` | Keep `django.db.backends.postgresql`, `cipd_help_forum`, `cipd_help_forum`, your generated DB password, `db`, `5432`, and `60` respectively, unless you intentionally change the Compose database name/user. PostgreSQL is not published to the Internet. |
 | `DATABASE_URL` | Leave empty when using the `DB_*` values above. It is an optional PostgreSQL URL override; do not populate both configurations inconsistently. |
-| `EMAIL_BACKEND`, `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, `EMAIL_USE_SSL` | Configure an SMTP provider. The example uses Resend SMTP on port 587; verify your sender domain and use its API key for `EMAIL_HOST_PASSWORD`. Do not run a public mail server on the VPS. |
-| `DEFAULT_FROM_EMAIL`, `SERVER_EMAIL`, `ADMIN_EMAIL` | Set a verified sender address and the address that receives site notifications. |
+| `EMAIL_BACKEND` | Keep `django.core.mail.backends.smtp.EmailBackend` to use Django's SMTP backend with Resend. |
+| `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, `EMAIL_USE_SSL` | Resend SMTP settings: `smtp.resend.com`, `587`, `resend`, your Resend API key, `1`, and `0`, respectively. Port 587 uses STARTTLS. Use the API key only as `EMAIL_HOST_PASSWORD`; keep it secret. |
+| `DEFAULT_FROM_EMAIL`, `SERVER_EMAIL`, `ADMIN_EMAIL` | Use a sender address on the domain verified in Resend, such as `CIPD Help Forum <no-reply@cipdhelpforum.com>`. Set `ADMIN_EMAIL` to the address that receives site notifications. |
 | `ADMIN_INITIAL_PASSWORD` | Leave blank except while creating the first administrator, then remove it from `.env` immediately. |
 | `EMAIL_VERIFICATION_TTL_HOURS`, `EMAIL_CHANGE_CODE_TTL_MINUTES`, `EMAIL_CHANGE_CODE_MAX_ATTEMPTS`, `PHONE_CHANGE_CODE_TTL_MINUTES`, `PHONE_CHANGE_CODE_MAX_ATTEMPTS`, `WRITER_TWO_FACTOR_CODE_TTL_MINUTES`, `WRITER_TWO_FACTOR_CODE_MAX_ATTEMPTS`, `USER_PRESENCE_TIMEOUT_SECONDS`, `USER_PRESENCE_UPDATE_INTERVAL_SECONDS` | Keep the sample defaults unless you have a product reason to change verification, presence, or retry behaviour. |
 | `JWT_ACCESS_MINUTES`, `JWT_REFRESH_DAYS` | Keep `15` minutes and `7` days unless the API authentication policy is deliberately changed. |
@@ -317,19 +318,29 @@ Expect a new `database-*.dump` and `media-*.tar.gz` file. If either service fail
 
 Never run `docker compose down -v` on this server: `-v` removes the named PostgreSQL, media, static, and Caddy certificate volumes.
 
-## 9. Configure email and payment callbacks
+## 9. Configure Resend email and payment callbacks
 
 **Where:** Configure providers in their own dashboards; put their credentials in the VPS `.env`. After editing `.env`, recreate the web container so Django reads the new values.
 
 **Why:** Account verification and notifications depend on SMTP, while Stripe and Paystack confirm payment by signed webhooks sent to public HTTPS endpoints. The credentials do not move with the database.
 
-1. Verify `cipdhelpforum.com` with the SMTP/email provider and publish the provider's required SPF/DKIM/DMARC DNS records. Keep using SMTP on port 587 or the provider's documented TLS port; do not try to send customer mail directly from the VPS IP.
-2. In Stripe, confirm the webhook endpoint is `https://cipdhelpforum.com/payments/webhooks/stripe/` and store its endpoint signing secret in `STRIPE_WEBHOOK_SECRET`. In Paystack, confirm `https://cipdhelpforum.com/payments/webhooks/paystack/` and store its API secret in `PAYSTACK_SECRET_KEY`. The URLs stay the same because the public domain is unchanged, but verify delivery from each provider after DNS cutover.
-3. Use payment test mode first. Confirm checkout, successful webhook fulfilment, and failed/cancelled payment behaviour before relying on live charges.
+1. In the [Resend dashboard](https://resend.com/domains), add `cipdhelpforum.com` as a sending domain. Resend requires a verified domain before sending from your own domain. Open the domain's DNS setup in Resend and copy the exact records it provides (including DKIM and SPF, and any return-path records) into Cloudflare **DNS → Records**. Use the record names, values, and priorities shown by Resend; they are specific to your account and must not be guessed. Keep mail-related records DNS-only in Cloudflare. If an SPF record already exists at the same hostname, update or merge it as Resend instructs rather than creating a second SPF record. Leave the site's A records and other mail-provider records in place. Return to Resend and wait until the domain status shows verified. See Resend's [verified-domain guide](https://resend.com/docs/dashboard/domains/introduction).
+2. In `/opt/cipdhelpforum/.env`, use the Resend SMTP settings already shown in `.env.example`: `EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend`, `EMAIL_HOST=smtp.resend.com`, `EMAIL_PORT=587`, `EMAIL_HOST_USER=resend`, `EMAIL_HOST_PASSWORD=<Resend API key>`, `EMAIL_USE_TLS=1`, and `EMAIL_USE_SSL=0`. Create an API key in Resend and place it only in `EMAIL_HOST_PASSWORD`. Keep the sender addresses in `DEFAULT_FROM_EMAIL` and `SERVER_EMAIL` on the verified domain, for example `CIPD Help Forum <no-reply@cipdhelpforum.com>`. Resend documents these SMTP fields and STARTTLS behavior in [Send emails with SMTP](https://resend.com/docs/send-with-smtp).
+3. After editing `.env`, recreate Django so it reads the credentials, then send a test message to an inbox you can check:
+
+   ```sh
+   docker compose up -d --force-recreate web
+   docker compose exec web python manage.py sendtestemail <your-test-inbox>
+   docker compose logs --tail=100 web
+   ```
+
+   Check delivery in the receiving mailbox and in the Resend dashboard's Emails view. If the message is rejected, check that the domain is verified, the sender address belongs to it, and the API key is valid.
+4. In Stripe, confirm the webhook endpoint is `https://cipdhelpforum.com/payments/webhooks/stripe/` and store its endpoint signing secret in `STRIPE_WEBHOOK_SECRET`. In Paystack, confirm `https://cipdhelpforum.com/payments/webhooks/paystack/` and store its API secret in `PAYSTACK_SECRET_KEY`. The URLs stay the same because the public domain is unchanged, but verify delivery from each provider after DNS cutover.
+5. Use payment test mode first. Confirm checkout, successful webhook fulfilment, and failed/cancelled payment behaviour before relying on live charges.
 
 Do not manually mark an order paid to simulate provider success. Confirm the signed webhook is received and the app records the provider-verified result.
 
-After `.env` changes, recreate the app so it receives the new values:
+After payment-related `.env` changes, recreate the app so it receives the new values:
 
 ```sh
 docker compose up -d --force-recreate web
