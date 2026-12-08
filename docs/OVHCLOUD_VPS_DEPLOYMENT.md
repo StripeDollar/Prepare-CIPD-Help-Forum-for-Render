@@ -1,4 +1,4 @@
-# Deploy CIPD Help Forum on an OVHcloud VPS
+# Deploy CIPD Help Forum on an OVHcloud VPS with Ubuntu 26.04
 
 This guide deploys the Django application afresh on one OVHcloud VPS-1 while keeping `cipdhelpforum.com` as the public domain. Docker Compose runs Django and a new PostgreSQL database on a private network; Caddy serves the public site and obtains HTTPS certificates. The new database and media volume start empty. No Render data or uploaded files are imported.
 
@@ -16,6 +16,7 @@ The domain is registered at Cloudflare. Keep the registration and DNS zone there
 | Item | Value |
 | --- | --- |
 | OVHcloud VPS name | `vps-6ca80084.vps.ovh.ca` |
+| Operating system | Ubuntu 26.04 LTS |
 | Operating system login | `ubuntu` |
 | IPv4 address | `139.99.47.177` |
 | Assigned IPv6 address | `2402:1f00:8000:800::58c7` |
@@ -30,24 +31,26 @@ Check the exact CPU, memory, disk, and backup options for this VPS in the OVHclo
 
 **Why:** Your VPS-1 order is complete. The VPS is self-managed, so you will install and maintain the application stack yourself. The values below are the access details you supplied; use the control panel if you need to confirm status, networking, rescue mode, or console access.
 
+Before connecting, open the password-generation link in the OVHcloud delivery email or authenticated OVHcloud account and set the initial Ubuntu password. The link is time-limited and grants access to set that password, so treat it like a credential: use it privately and do not copy it into this guide, a terminal command, or a chat. If it may have been exposed, request/generate a fresh link through OVHcloud before using it. At first SSH login, set a new, unique password and store it in a password manager.
+
 Connect using the supplied Ubuntu username and IPv4 address:
 
 ```powershell
 ssh ubuntu@139.99.47.177
 ```
 
-On the first connection, accept the SSH host key only if this is your first connection to this new VPS. If asked for a password, use the credential provided securely by OVHcloud; don’t put it in a command or share it. If SSH fails, check the VPS status and access details in OVHcloud, or use its KVM console for recovery.
+On the first connection, accept the SSH host key only if this is your first connection to this new VPS. Enter the password you set through OVHcloud; OVHcloud may require you to change it at first login. Don’t put it in a command or share it. If SSH fails, check the VPS status and access details in OVHcloud, or use its KVM console for recovery. [OVHcloud's first-connection instructions](https://docs.ovhcloud.com/en/guides/bare-metal-cloud/virtual-private-servers/starting-with-a-vps) explain the temporary password and forced first-login change.
 
 Once connected, verify the image and network addresses:
 
 ```sh
-lsb_release -a
+cat /etc/os-release
 ip -4 address
 ip -6 address show scope global
 ip -6 route show default
 ```
 
-Ubuntu should be present. If the IPv6 address is missing, use OVHcloud's IPv6 guide and the exact prefix/gateway shown in the control panel before configuring IPv6. Do not invent a gateway or edit cloud-init/network configuration based only on the address.
+Confirm `PRETTY_NAME` reports Ubuntu 26.04. OVHcloud says recent Linux images may have IPv6 configured already, so check the address and route before changing network files. If IPv6 is missing, use OVHcloud's IPv6 guide and the exact prefix/gateway shown in the control panel. Do not invent a gateway or edit cloud-init/network configuration based only on the address.
 
 Update Ubuntu and allow SSH, HTTP, HTTPS, and optional HTTP/3 in the host firewall. If your SSH connection uses a nonstandard port, allow that port instead of `OpenSSH` before enabling the firewall.
 
@@ -95,7 +98,7 @@ sudo docker run hello-world
 docker compose version
 ```
 
-These are Docker's repository installation steps; the convenience installer is intended for testing and development rather than production. [Docker: install Engine on Ubuntu](https://docs.docker.com/engine/install/ubuntu/)
+These are Docker's signed apt-repository installation steps; the codename is read from `/etc/os-release`, so do not replace it with the codename for Ubuntu 24.04. Docker's current Ubuntu guide lists Ubuntu 26.04 LTS as supported. The convenience installer is intended for testing and development rather than production. [Docker: install Engine on Ubuntu](https://docs.docker.com/engine/install/ubuntu/)
 
 **Why:** The website stack and supplied backup jobs are packaged for Docker Compose. Installing Docker from its signed repository makes the server use the project's Compose configuration consistently.
 
