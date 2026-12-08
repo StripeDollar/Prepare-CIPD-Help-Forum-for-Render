@@ -1,15 +1,15 @@
 # Deploy CIPD Help Forum on an OVHcloud VPS
 
-This guide moves the Django application, PostgreSQL database, and uploaded files to one OVHcloud VPS-1 while keeping `cipdhelpforum.com` as the public domain. The deployment is managed by Docker Compose: Django and PostgreSQL stay on a private Docker network, Caddy serves the public site and obtains HTTPS certificates, and named volumes persist database and upload data.
+This guide deploys the Django application afresh on one OVHcloud VPS-1 while keeping `cipdhelpforum.com` as the public domain. Docker Compose runs Django and a new PostgreSQL database on a private network; Caddy serves the public site and obtains HTTPS certificates. The new database and media volume start empty. No Render data or uploaded files are imported.
 
 The domain is registered at Cloudflare. Keep the registration and DNS zone there; OVHcloud is only the server provider. The app's canonical URL and Caddy host are already configured for `cipdhelpforum.com`.
 
 ## How to use this runbook
 
-- Each step has a **Where** note for the screen or shell to use. Commands marked `powershell` run in Windows PowerShell on your computer; commands marked `sh` run in the VPS SSH session unless the step says otherwise. Dashboard actions are done in the named provider's website.
-- Follow the steps in order. The key cutover order is: copy the final database and media, start and check Django/PostgreSQL on OVH without Caddy, update Cloudflare DNS, then start Caddy to obtain HTTPS.
+- Each step has a **Where** note for the screen or shell to use. PowerShell examples run on your Windows computer. Shell examples under VPS steps run in the VPS SSH session. Dashboard actions are done in the named provider's website.
+- Follow the steps in order. The key cutover order is: initialize the empty database and administrator on OVH without Caddy, update Cloudflare DNS, then start Caddy to obtain HTTPS.
 - Replace angle-bracket placeholders such as `<vps-ipv4>` with your actual values. Never paste passwords, API keys, database URLs, or private files into chat or Git.
-- Keep the Render service, database, and media disk until the OVH site has been checked. A rollback after new orders are accepted also requires preserving and reconciling the new VPS data.
+- No Render database or media is imported. Keep the old Render site only until the clean VPS deployment has been verified; after cutover, the two databases will be separate.
 
 OVHcloud's current worldwide VPS page lists VPS-1 as 2 vCores, 4 GB RAM, 40 GB NVMe storage, and a daily backup. Check the configuration shown for your region and order before purchase because product models and availability change. The 40 GB disk holds Ubuntu, Docker images, PostgreSQL, and uploads, so check free space regularly and move up a tier if file storage or traffic outgrows it. [OVHcloud VPS plans](https://www.ovhcloud.com/en/vps/)
 
@@ -169,128 +169,36 @@ docker compose config --quiet
 
 The quiet option checks Compose configuration without displaying interpolated secrets. The web startup script also refuses a placeholder Django key or `DEBUG` enabled. It is okay for optional payment keys to remain empty until you configure and test the payment providers.
 
-## 5. Copy the current site data before changing DNS
+## 5. Initialize a fresh VPS database and administrator
 
-**Where:** The Render dashboard and service shell provide the source; a trusted computer with PostgreSQL client tools creates and transfers the database dump; the VPS receives and restores the dump and media archive.
+**Where:** On the VPS over SSH, in /opt/cipdhelpforum, after creating the production environment file and installing Docker.
 
-**Why:** The database contains accounts, orders, payment records, invoices, reviews, and site content. Uploaded files live separately on the Render persistent disk. Both copies are needed for the new deployment to match the old one.
+**Why:** This is a clean deployment. On the newly provisioned VPS, the first Compose database volume starts empty; Django migrations create the schema and the startup script seeds the course catalogue. No Render database, user accounts, orders, invoices, reviews, blog or portfolio records, or uploaded files are copied.
 
-Do this before cancelling the Render web service, database, or persistent media disk. Take a final database and media copy during a brief quiet period so new orders, payments, reviews, or uploads are not split between the old and new servers. Keep the Render service and its disk available until the new site is confirmed.
+Start PostgreSQL and Django without Caddy so the application can initialize privately before DNS points at the server:
 
-For the final copy, schedule a short maintenance window, notify users, and prevent new orders, payments, uploads, and reviews before exporting. Finish or pause in-flight payment activity. This app does not include an automatic read-only maintenance switch, so it cannot enforce that freeze by itself. Arrange the pause before beginning the file archive, archive the media while the Render service is still running, then suspend the Render web service from its service page so it cannot accept more requests. Leave the database and persistent disk available. Export the final database after the web service is suspended. If you cannot reliably prevent writes during the media archive, add a temporary maintenance/read-only control or use a planned outage before cutover; otherwise, file and database copies may not match. Keep Render resources until the new site and data are verified.
+    cd /opt/cipdhelpforum
+    docker compose up -d --build db web
+    docker compose ps
+    docker compose logs --tail=100 db web
 
-**Order matters:** Complete the **Uploaded files** steps below first, while the Render web service is running. Then suspend the Render web service from its service page. Return to the **PostgreSQL** steps and take the final database export while the old website is stopped. Keep the Render database and disk; do not delete them during this migration.
+Wait for both db and web to show as healthy. Django startup applies migrations, seeds the catalogue, collects static files, and starts Gunicorn. If either service is unhealthy, inspect the logs and correct the configuration before continuing. These services have no public host ports at this stage.
 
-### Uploaded files
+### Create the first administrator
 
-The Render database does not contain the uploaded files themselves; they are on the Render persistent disk. In the Render web service, open **Shell**, confirm the media mount path used by the old service, and archive it while the old service is available. The old Render setup uses `/app/media`; use the actual configured mount path if it differs. The archive can contain customer or order files, so transfer it through Render's SFTP-based `scp` connection or another encrypted private channel. Do not publish it or put it in a public bucket. [Render: transfer files from a persistent disk](https://render.com/docs/disks#transferring-files)
+Open `/opt/cipdhelpforum/.env` with `nano`. Set `ADMIN_EMAIL` to the administrator's address and set a temporary, unique, strong `ADMIN_INITIAL_PASSWORD`. Do not share or commit this password. Run the one-time bootstrap command:
 
-In the old service's shell, create the archive with:
+    cd /opt/cipdhelpforum
+    docker compose run --rm --no-deps web python manage.py bootstrap_admin
 
-```sh
-tar -C /app/media -czf /tmp/media.tar.gz .
-```
+After it succeeds, clear ADMIN_INITIAL_PASSWORD from the environment file and recreate the web container so the temporary password is no longer in its environment:
 
-Record the source archive's SHA-256 checksum and size in the Render shell:
+    docker compose up -d --force-recreate web
+    docker compose logs --tail=100 web
 
-```sh
-sha256sum /tmp/media.tar.gz
-ls -lh /tmp/media.tar.gz
-```
+Keep ADMIN_EMAIL set if the app uses it for notifications. The first administrator will be the first account in this fresh database; there will be no existing customer or staff accounts.
 
-In the Render service page, open **Connect** and copy the SSH connection username and host. From Windows PowerShell, download the archive over SFTP by replacing the placeholders with those displayed connection details. Compare the local checksum with the source, then copy it to the VPS using `scp`:
-
-```powershell
-scp -s <render-service-user>@ssh.<render-region>.render.com:/tmp/media.tar.gz .\media.tar.gz
-Get-FileHash .\media.tar.gz -Algorithm SHA256
-scp .\media.tar.gz <ovh-username>@<vps-ipv4>:/opt/cipdhelpforum/media.tar.gz
-```
-
-Compare the displayed SHA-256 values. Do not restore if they differ. Once on the VPS, run the following and compare this checksum too; `ls -lh` confirms the file size:
-
-```sh
-sha256sum /opt/cipdhelpforum/media.tar.gz
-ls -lh /opt/cipdhelpforum/media.tar.gz
-```
-
-Keep the archive until migrated documents and customer uploads are verified.
-
-After securely placing `media.tar.gz` in `/opt/cipdhelpforum`, extract it into the new persistent volume before the normal web service starts:
-
-```sh
-cd /opt/cipdhelpforum
-docker compose build web
-docker compose run --rm --no-deps web tar -C /app/media -xzf - < ./media.tar.gz
-```
-
-The command extracts the archive into the Compose `media_data` volume. The container entrypoint prepares the mounted directory and runs the extraction as the app user. Keep the archive until the public documents and order uploads have been checked on the new site; then remove the transfer copy from the VPS.
-
-### PostgreSQL
-
-This deployment uses the PostgreSQL 18 Docker image. In the Render dashboard, open the database and check its server version before exporting; do not assume the running database still has the version shown in an old blueprint. A PostgreSQL 18 `pg_dump` client can dump PostgreSQL 18 and older servers, but refuses to dump a newer major version. If the Render database is newer than 18, stop and plan a compatible restore before proceeding. Do not change the Compose database major version after its persistent volume has been initialized without planning a database upgrade. Use PostgreSQL 18 client tools from a trusted computer and the external connection details shown in Render. Do not put the database URL in shell history, Git, a ticket, or chat. [PostgreSQL 18 `pg_dump` documentation](https://www.postgresql.org/docs/18/app-pgdump.html)
-
-In Render, select the PostgreSQL database and open its connection details. Copy the **External Database URL** only for this backup. In Windows PowerShell, enter it at the hidden prompt below; this keeps the URL out of command history. The value is held temporarily in this PowerShell session and passed to `psql`/`pg_dump` for the export.
-
-Render's external database URL is the one to use from your computer; the internal URL is only for Render services on the same private network. If the connection is rejected, check the database's **Info → Networking** external IP allowlist. Temporarily add your computer's current public IPv4 address as a `/32`, preserving any existing entries, and remove the temporary rule after the dump. [Render: connect to Postgres](https://render.com/docs/postgresql-creating-connecting)
-
-```powershell
-$secureUrl = Read-Host "Render external PostgreSQL URL" -AsSecureString
-$urlPointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secureUrl)
-try {
-    $env:RENDER_DATABASE_URL = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($urlPointer)
-} finally {
-    [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($urlPointer)
-    $secureUrl.Dispose()
-}
-```
-
-Check which server version the URL reaches, then export it. Confirm `pg_dump --version` reports 18.x before proceeding. The `try/finally` block clears the temporary environment variable even if a command fails:
-
-```powershell
-try {
-    psql --dbname="$env:RENDER_DATABASE_URL" --command="SHOW server_version;"
-    if ($LASTEXITCODE -ne 0) { throw "Could not query the Render database version." }
-
-    pg_dump --version
-    if ($LASTEXITCODE -ne 0) { throw "PostgreSQL client tools are missing." }
-
-    pg_dump --format=custom --no-owner --no-acl --dbname="$env:RENDER_DATABASE_URL" --file=cipdhelpforum.dump
-    if ($LASTEXITCODE -ne 0) { throw "Database export failed; do not use a partial dump." }
-
-    scp .\cipdhelpforum.dump <ovh-username>@<vps-ipv4>:/opt/cipdhelpforum/cipdhelpforum.dump
-    if ($LASTEXITCODE -ne 0) { throw "Database dump transfer failed." }
-} finally {
-    Remove-Item Env:RENDER_DATABASE_URL -ErrorAction SilentlyContinue
-}
-```
-
-The `SHOW server_version` result is the database major version; if it is higher than 18, stop before import and plan a compatible target. If Render only provides an internal database address, use its external connection address or run the dump from a machine that can reach that database. Do not expose the PostgreSQL port on the new VPS. If the export or transfer fails, repeat it before proceeding; do not start a partial restore.
-
-On the VPS, start only PostgreSQL, then restore into its empty database:
-
-```sh
-cd /opt/cipdhelpforum
-docker compose up -d db
-docker compose ps
-docker compose exec -T db sh -ec 'pg_restore --exit-on-error --clean --if-exists --no-owner --no-acl -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < ./cipdhelpforum.dump
-```
-
-The restore command is intended for the newly created, empty VPS database. Confirm you are in `/opt/cipdhelpforum` and that this is the intended new database before running it. Do not use it to overwrite a VPS database that already contains production data.
-
-If there are no existing customer records or uploaded files to retain, skip the corresponding import. Keep the original Render database and media until you have checked user accounts, orders, invoices, portfolio/blog documents, and payment records on the new VPS.
-
-The account passwords and payment/order rows are in the database and are retained by the dump. Because you will generate a new `DJANGO_SECRET_KEY`, existing browser sessions and outstanding password-reset links will expire and users may need to sign in again.
-
-Before changing Cloudflare DNS, build and start the database and Django service without Caddy:
-
-```sh
-cd /opt/cipdhelpforum
-docker compose up -d --build db web
-docker compose ps
-docker compose logs --tail=100 db web
-```
-
-Wait until `db` is healthy and `web` is healthy. Django startup applies migrations, seeds the catalogue, collects static assets, and starts Gunicorn. If either service is unhealthy, fix the logs and repeat the check before DNS cutover. These services have no public host ports; this preflight does not send visitor traffic to the VPS.
+The new VPS will have no Render uploads or published portfolio/blog records. Add any documents and content you want on the VPS after deployment. Do not create or restore a database dump or media archive from Render. After the new site is live and verified, cancel the unused Render web service, database, and persistent disk if you no longer need them.
 
 ## 6. Point the Cloudflare domain at the VPS
 
@@ -344,7 +252,7 @@ If either answer still points to the old host, check the Cloudflare records agai
 
 **Why:** Starting Caddy only after DNS points at the VPS allows its automatic HTTPS certificate challenge to reach the right server. The database and Django service were already checked before public traffic is routed here.
 
-After restoring the database and files and updating DNS, start the stack:
+After the fresh database/web preflight and Cloudflare DNS update, start the full stack:
 
 ```sh
 cd /opt/cipdhelpforum
@@ -366,19 +274,9 @@ curl -i https://cipdhelpforum.com/robots.txt
 curl -I https://cipdhelpforum.com/sitemap.xml
 ```
 
-The health endpoint should return `200`, and `robots.txt` should name `https://cipdhelpforum.com/sitemap.xml`. Log in to `/django-admin/` and verify a client account, existing order, uploaded order file, portfolio/blog document, email delivery, and payment status before closing Render.
+The health endpoint should return `200`, and `robots.txt` should name `https://cipdhelpforum.com/sitemap.xml`. Log in to `/django-admin/` with the new administrator and confirm the public pages load. The customer accounts, orders, uploaded order files, and published portfolio/blog content from Render will not be present. Test email delivery and payment callbacks before enabling live customer payments.
 
-Keep Render and its database/disk until those checks pass. A health response only confirms Django is answering; it does not prove that migrated files, email delivery, or payment callbacks work.
-
-### Create the first administrator
-
-If the imported database already has a working administrator, use that account and skip this section. Only create an administrator if the restored database has none. Set `ADMIN_EMAIL` and a temporary strong `ADMIN_INITIAL_PASSWORD` in `.env`, then run:
-
-```sh
-docker compose run --rm --no-deps web python manage.py bootstrap_admin
-```
-
-Clear `ADMIN_INITIAL_PASSWORD` from `.env` after the command succeeds, then recreate the web container so it no longer has the temporary value. Keep the admin email configured if the application uses it for notifications.
+Keep the old Render site available only until the fresh VPS site passes these checks. A health response confirms Django is answering; it does not prove email delivery or payment callbacks work. Then cancel the old Render web service, database, and media disk if you no longer need them.
 
 ## 8. Enable the scheduled order reminders and backups
 
@@ -482,6 +380,6 @@ docker system df
 docker compose ps
 ```
 
-Keep Ubuntu and Docker patched, check Caddy and web logs, test restores from off-server backups, monitor storage for uploaded documents, and review the OVHcloud console's backup status. Retain the Render services until the new deployment has passed these checks and the migration is complete. Then cancel the old web service, database, and media disk so they no longer incur charges.
+Keep Ubuntu and Docker patched, check Caddy and web logs, test restores from off-server backups, monitor storage for uploads, and review the OVHcloud console's backup status. The Render app and its database are not part of this fresh deployment; cancel them once the new VPS site is verified if you no longer need the old service.
 
-If a rollback is needed after DNS cutover, first back up the new VPS database and media. Orders and payments created after cutover exist only on the new VPS. Do not point DNS back to Render and resume writes there until those new transactions have been reconciled; otherwise the two databases will diverge.
+If you point DNS back to Render as a rollback, visitors will see the old Render deployment and its old data; anything created on the fresh VPS will remain only on OVH. Back up and reconcile any new VPS orders or payments before switching traffic back.
