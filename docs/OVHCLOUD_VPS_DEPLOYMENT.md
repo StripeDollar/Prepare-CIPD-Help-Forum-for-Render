@@ -7,44 +7,66 @@ The domain is registered at Cloudflare. Keep the registration and DNS zone there
 ## How to use this runbook
 
 - Each step has a **Where** note for the screen or shell to use. PowerShell examples run on your Windows computer. Shell examples under VPS steps run in the VPS SSH session. Dashboard actions are done in the named provider's website.
-- Follow the steps in order. The key cutover order is: initialize the empty database and administrator on OVH without Caddy, update Cloudflare DNS, then start Caddy to obtain HTTPS.
-- Replace angle-bracket placeholders such as `<vps-ipv4>` with your actual values. Never paste passwords, API keys, database URLs, or private files into chat or Git.
+- Follow the steps in order. The key cutover order is: initialize the empty database and administrator on OVH without Caddy, point Cloudflare's website records to the VPS, start Caddy to obtain HTTPS, then publish IPv6 DNS only if the optional IPv6 checks pass.
+- The VPS details below are the values supplied for your order. Placeholders remain only for private information such as your Git clone URL, passwords, API keys, and test email address. Never paste secrets or private files into chat or Git.
 - No Render database or media is imported. Keep the old Render site only until the clean VPS deployment has been verified; after cutover, the two databases will be separate.
 
-OVHcloud's current worldwide VPS page lists VPS-1 as 2 vCores, 4 GB RAM, 40 GB NVMe storage, and a daily backup. Check the configuration shown for your region and order before purchase because product models and availability change. The 40 GB disk holds Ubuntu, Docker images, PostgreSQL, and uploads, so check free space regularly and move up a tier if file storage or traffic outgrows it. [OVHcloud VPS plans](https://www.ovhcloud.com/en/vps/)
+### Your VPS details
 
-## 1. Order and prepare the VPS
+| Item | Value |
+| --- | --- |
+| OVHcloud VPS name | `vps-6ca80084.vps.ovh.ca` |
+| Operating system login | `ubuntu` |
+| IPv4 address | `139.99.47.177` |
+| Assigned IPv6 address | `2402:1f00:8000:800::58c7` |
 
-**Where:** In the OVHcloud Control Panel, open **Bare Metal Cloud → VPS** and order VPS-1. Choose Ubuntu 24.04 LTS and select the datacentre closest to the main customers. Add an SSH public key during provisioning if that option is offered.
+Use the IPv4 address for the initial SSH connection and website DNS setup. The IPv6 address is assigned, but verify that Ubuntu has configured it and that inbound IPv6 web traffic reaches Caddy before publishing an AAAA record. OVHcloud notes IPv6 may need network configuration depending on the VPS image; the assigned gateway and prefix are shown in the OVHcloud Control Panel and must not be guessed. [OVHcloud IPv6 setup](https://docs.ovhcloud.com/en/guides/bare-metal-cloud/virtual-private-servers/configure-ipv6)
 
-**Why:** OVH VPS is self-managed: you are responsible for installing software, securing the server, applying updates, and checking backups. The plan listing can vary by region and time; verify the actual disk and backup options before ordering. The 40 GB disk must hold the operating system, Docker images, database, and uploaded documents.
+Check the exact CPU, memory, disk, and backup options for this VPS in the OVHcloud Control Panel because available configurations vary. Ubuntu, Docker images, PostgreSQL, backups, and published uploads all use the VPS disk, so monitor free space and expand the plan if storage or traffic outgrows it. [OVHcloud VPS plans](https://www.ovhcloud.com/en/vps/)
 
-1. In OVHcloud, order **VPS-1** and install **Ubuntu 24.04 LTS**. Choose a datacentre near your main customers. Add an SSH public key during setup if the order flow offers it. The login name is supplied in the OVHcloud delivery email; the first account is not necessarily `root`. [OVHcloud: get started with a VPS](https://docs.ovhcloud.com/en/guides/bare-metal-cloud/virtual-private-servers/starting-with-a-vps)
-2. Record the VPS IPv4 address (and IPv6 address only if you plan to use IPv6). Connect from your computer using the username from the delivery email:
+## 1. Confirm access to your ordered VPS
 
-   ```sh
-   ssh <ovh-username>@<vps-ipv4>
-   ```
+**Where:** In the OVHcloud Control Panel, open **Bare Metal Cloud → VPS → `vps-6ca80084.vps.ovh.ca`**. On your Windows computer, open PowerShell or Windows Terminal.
 
-3. Update Ubuntu and allow SSH, HTTP, HTTPS, and optional HTTP/3 in the host firewall. If your SSH connection uses a nonstandard port, allow that port instead of `OpenSSH` before enabling the firewall.
+**Why:** Your VPS-1 order is complete. The VPS is self-managed, so you will install and maintain the application stack yourself. The values below are the access details you supplied; use the control panel if you need to confirm status, networking, rescue mode, or console access.
 
-   ```sh
-   sudo apt update && sudo apt full-upgrade -y
-   sudo apt install -y ca-certificates curl git ufw
-   sudo ufw default deny incoming
-   sudo ufw default allow outgoing
-   sudo ufw allow OpenSSH
-   sudo ufw allow 80/tcp
-   sudo ufw allow 443/tcp
-   sudo ufw allow 443/udp
-   sudo ufw enable
-   sudo ufw status verbose
-   ```
+Connect using the supplied Ubuntu username and IPv4 address:
 
-   Keep PostgreSQL port `5432` and Django port `8000` closed to the public. Docker-published ports can bypass some UFW rules; this Compose setup publishes only Caddy's web ports. If you also enable the OVHcloud network firewall, allow inbound SSH, TCP 80/443, and UDP 443 only. Docker's installation guide documents the interaction with UFW. [Docker Engine on Ubuntu](https://docs.docker.com/engine/install/ubuntu/)
-4. Keep SSH key access working before disabling password login or changing SSH settings. OVHcloud recommends key-based SSH access and regular OS updates. [OVHcloud: secure a VPS](https://docs.ovhcloud.com/en/guides/bare-metal-cloud/virtual-private-servers/secure-your-vps)
+```powershell
+ssh ubuntu@139.99.47.177
+```
 
-**Check before continuing:** From your computer, SSH using the login name from OVHcloud's delivery email. Confirm `sudo` works and record the IPv4 address. Do not continue if you cannot reconnect to the VPS after the first login or firewall setup.
+On the first connection, accept the SSH host key only if this is your first connection to this new VPS. If asked for a password, use the credential provided securely by OVHcloud; don’t put it in a command or share it. If SSH fails, check the VPS status and access details in OVHcloud, or use its KVM console for recovery.
+
+Once connected, verify the image and network addresses:
+
+```sh
+lsb_release -a
+ip -4 address
+ip -6 address show scope global
+ip -6 route show default
+```
+
+Ubuntu should be present. If the IPv6 address is missing, use OVHcloud's IPv6 guide and the exact prefix/gateway shown in the control panel before configuring IPv6. Do not invent a gateway or edit cloud-init/network configuration based only on the address.
+
+Update Ubuntu and allow SSH, HTTP, HTTPS, and optional HTTP/3 in the host firewall. If your SSH connection uses a nonstandard port, allow that port instead of `OpenSSH` before enabling the firewall.
+
+```sh
+sudo apt update && sudo apt full-upgrade -y
+sudo apt install -y ca-certificates curl git ufw
+sudo ufw default deny incoming
+sudo ufw default allow outgoing
+sudo ufw allow OpenSSH
+sudo ufw allow 80/tcp
+sudo ufw allow 443/tcp
+sudo ufw allow 443/udp
+sudo ufw enable
+sudo ufw status verbose
+```
+
+Keep PostgreSQL port `5432` and Django port `8000` closed to the public. Docker-published ports can bypass some UFW rules; this Compose setup publishes only Caddy's web ports. If you also enable the OVHcloud network firewall, allow inbound SSH, TCP 80/443, and UDP 443 only. Docker documents the interaction with UFW in its [Ubuntu installation guide](https://docs.docker.com/engine/install/ubuntu/).
+
+**Check before continuing:** Confirm `sudo` works and that IPv4 address `139.99.47.177` is assigned. Keep this SSH session open while enabling UFW; open a second PowerShell window and verify you can establish a second SSH connection before closing the first. This avoids locking yourself out due to a firewall mistake. [OVHcloud's VPS guide](https://docs.ovhcloud.com/en/guides/bare-metal-cloud/virtual-private-servers/starting-with-a-vps) confirms Ubuntu VPS connections use the `ubuntu` account.
 
 ## 2. Install Docker Engine and Compose
 
@@ -203,7 +225,7 @@ The new VPS will have no Render uploads or published portfolio/blog records. Add
 
 ## 6. Point the Cloudflare domain at the VPS
 
-**Where:** In the Cloudflare dashboard, under the `cipdhelpforum.com` site → **DNS** → **Records**. Use the VPS details in the OVHcloud Control Panel to get its IPv4 address.
+**Where:** In the Cloudflare dashboard, under the `cipdhelpforum.com` site → **DNS** → **Records**. Use IPv4 `139.99.47.177` for the initial cutover. Your assigned IPv6 is `2402:1f00:8000:800::58c7`; add it only after the checks below pass.
 
 **Why:** Cloudflare remains the registrar and authoritative DNS provider. Editing only the web records routes site traffic to OVH without transferring the domain or disrupting email and verification records. Cloudflare Registrar domains already use Cloudflare nameservers and must remain on them. [Cloudflare nameservers](https://developers.cloudflare.com/dns/nameservers/)
 
@@ -215,16 +237,38 @@ Before editing, save a screenshot or export/copy the current DNS records. Find t
 
 ### Change only the website records
 
-In **DNS** → **Records**, edit or add these records using the IPv4 address shown in the OVHcloud VPS details:
+In **DNS** → **Records**, edit or add these website records for the initial IPv4 cutover:
 
-| Type | Name | IPv4 content | Proxy status during cutover |
+| Type | Name | Content | Proxy status during cutover |
 | --- | --- | --- | --- |
-| A | `@` | VPS IPv4 address | DNS only (grey cloud) |
-| A | `www` | Same VPS IPv4 address | DNS only (grey cloud) |
+| A | `@` | `139.99.47.177` | DNS only (grey cloud) |
+| A | `www` | `139.99.47.177`, or keep `www` as a CNAME to `@` | DNS only (grey cloud) |
 
-If `www` already has a CNAME pointing to `@` / `cipdhelpforum.com`, you can keep it and set it to **DNS only**; otherwise replace conflicting `www` records so `www` resolves to the VPS. Remove old A records for these hostnames. Remove old AAAA records for `@` and `www` unless OVH IPv6 is configured and tested on the VPS; a stale AAAA record can send some visitors to the old host even when the A record is correct.
+Remove conflicting old A records. Do not create an AAAA record yet. Remove any old AAAA records for `@` and `www` that point to another host; a stale AAAA record can send IPv6-capable visitors to the wrong server even when the A record is correct. Keep `www` as a CNAME to the apex if it already uses one; do not create an A record and CNAME for `www` at the same time.
 
-Leave MX, SPF, DKIM, DMARC, Google Search Console verification TXT, and other email or service records unchanged. Do not use **Change nameservers** for this move. Cloudflare remains responsible for DNS; the A records route the website requests to OVHcloud.
+Leave existing MX, SPF, DKIM, DMARC, Google Search Console verification TXT, and other email or service records unchanged during the website cutover. Resend's own sending records are added separately in Step 9; if Resend supplies SPF at a hostname that already has SPF, follow its instructions to update/merge the existing policy rather than adding a duplicate. Do not use **Change nameservers** for this move. Cloudflare remains responsible for DNS; these website records route requests to OVHcloud.
+
+### Add IPv6 only after it works end to end
+
+OVHcloud assigned IPv6 `2402:1f00:8000:800::58c7`, but an assigned address is not proof that the VPS image, route, firewall, and Docker port publishing are ready to serve it. First check the VPS and firewall:
+
+```sh
+ip -6 address show scope global
+ip -6 route show default
+grep '^IPV6=' /etc/default/ufw
+sudo ufw status verbose
+```
+
+The address should appear on the network interface, a default IPv6 route should exist, UFW should have IPv6 enabled (`IPV6=yes`), and inbound SSH/80/443 rules should be present for IPv6 too. If the address or route is missing, use the exact IPv6 prefix and gateway in the OVHcloud Control Panel and follow [OVHcloud's IPv6 configuration guide](https://docs.ovhcloud.com/en/guides/bare-metal-cloud/virtual-private-servers/configure-ipv6). Do not guess the gateway. Check any OVHcloud network firewall rules as well. Do these server-side checks now, but leave AAAA records absent; complete the HTTPS test below after Step 7 has started Caddy and obtained its certificate over IPv4.
+
+After Caddy has obtained the normal domain certificate over IPv4, test the VPS's IPv6 listener from Windows PowerShell without publishing DNS:
+
+```powershell
+curl.exe --resolve "cipdhelpforum.com:443:[2402:1f00:8000:800::58c7]" -I https://cipdhelpforum.com/
+curl.exe --resolve "www.cipdhelpforum.com:443:[2402:1f00:8000:800::58c7]" -I https://www.cipdhelpforum.com/
+```
+
+Both requests should connect and return an HTTP response (the `www` request should redirect to the apex domain). If either fails or times out, leave AAAA records absent and keep troubleshooting IPv6. Once both requests work, add an **AAAA** record for `@` with `2402:1f00:8000:800::58c7`; if `www` is an A record, add the same AAAA for `www`. If `www` is a CNAME to `@`, the alias follows the apex, so do not add a second `www` record. Keep these records DNS only during initial deployment. Cloudflare uses AAAA records for IPv6 addresses; [Cloudflare's DNS record reference](https://developers.cloudflare.com/dns/manage-dns-records/reference/dns-record-types/) describes the record types.
 
 ### Keep Cloudflare proxying off at first
 
@@ -238,7 +282,7 @@ If you later enable the orange cloud, wait until Caddy has a valid certificate, 
 
 ### Confirm DNS before starting Caddy
 
-From Windows PowerShell, ask Cloudflare's public resolver for both hostnames and confirm each answer matches the VPS IPv4 address:
+From Windows PowerShell, ask Cloudflare's public resolver for both hostnames and confirm each A record returns `139.99.47.177`:
 
 ```powershell
 Resolve-DnsName -Server 1.1.1.1 -Type A cipdhelpforum.com
@@ -276,6 +320,8 @@ curl -I https://cipdhelpforum.com/sitemap.xml
 ```
 
 The health endpoint should return `200`, and `robots.txt` should name `https://cipdhelpforum.com/sitemap.xml`. Log in to `/django-admin/` with the new administrator and confirm the public pages load. The customer accounts, orders, uploaded order files, and published portfolio/blog content from Render will not be present. Test email delivery and payment callbacks before enabling live customer payments.
+
+After the IPv4 site and certificate are working, return to Step 6's **Add IPv6 only after it works end to end** subsection. Run its forced-IPv6 HTTPS test from a device/network with IPv6 connectivity. Add Cloudflare AAAA records only if both hostname tests succeed; otherwise leave them absent. IPv4 remains a complete working deployment on its own.
 
 Keep the old Render site available only until the fresh VPS site passes these checks. A health response confirms Django is answering; it does not prove email delivery or payment callbacks work. Then cancel the old Render web service, database, and media disk if you no longer need them.
 
