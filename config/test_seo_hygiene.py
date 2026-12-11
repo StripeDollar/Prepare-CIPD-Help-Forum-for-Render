@@ -40,9 +40,7 @@ class PrivateRouteCrawlHygieneTests(TestCase):
                 self.assertNotIn("X-Robots-Tag", response.headers)
 
         sitemap = self.client.get(reverse("sitemap"))
-        sitemap_robots_tag = sitemap.headers.get("X-Robots-Tag", "")
-        self.assertIn("noindex", sitemap_robots_tag)
-        self.assertNotIn("nofollow", sitemap_robots_tag)
+        self.assertNotIn("X-Robots-Tag", sitemap.headers)
 
         robots = self.client.get(reverse("robots"))
         self.assertContains(robots, "Allow: /")

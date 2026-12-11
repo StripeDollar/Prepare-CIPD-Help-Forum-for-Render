@@ -1,7 +1,6 @@
 from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
-from django.contrib.sitemaps.views import sitemap
 from django.urls import include, path
 from rest_framework_simplejwt.views import TokenRefreshView
 from accounts import views as account_views
@@ -11,6 +10,7 @@ from communications import views as communications_views
 from content import views as content_views
 
 from . import public_views
+from .seo import public_sitemap
 from .sitemaps import (
     BlogPostSitemap,
     CourseLevelSitemap,
@@ -25,7 +25,7 @@ urlpatterns = [
     path("robots.txt", public_views.robots, name="robots"),
     path(
         "sitemap.xml",
-        sitemap,
+        public_sitemap,
         {
             "sitemaps": {
                 "public": PublicPageSitemap,

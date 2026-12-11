@@ -3,6 +3,7 @@
 from urllib.parse import urlsplit
 
 from django.conf import settings
+from django.contrib.sitemaps.views import sitemap as django_sitemap
 from django.http import HttpResponsePermanentRedirect
 
 
@@ -98,3 +99,11 @@ def public_absolute_url(path):
     """Return a URL on the configured public site, never a proxy host."""
 
     return f"{settings.PUBLIC_SITE_URL.rstrip('/')}/{path.lstrip('/')}"
+
+
+def public_sitemap(request, *args, **kwargs):
+    """Serve the public sitemap without Django's default noindex response header."""
+
+    response = django_sitemap(request, *args, **kwargs)
+    response.headers.pop("X-Robots-Tag", None)
+    return response
