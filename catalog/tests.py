@@ -139,22 +139,22 @@ class PublicCatalogueTests(TestCase):
         response = self.client.get(reverse("courses"))
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, reverse("catalog:level_detail", kwargs={"pk": self.cipd_level.pk}))
-        self.assertContains(response, reverse("catalog:level_detail", kwargs={"pk": self.cmi_level.pk}))
-        self.assertContains(response, reverse("catalog:provider", kwargs={"provider": "CIPD"}))
+        self.assertContains(response, self.cipd_level.get_absolute_url())
+        self.assertContains(response, self.cmi_level.get_absolute_url())
+        self.assertContains(response, reverse("catalog:provider", kwargs={"provider": "cipd"}))
         self.assertNotContains(response, self.inactive_level.display_name)
-        self.assertNotContains(response, "/courses/cipd/level-3/")
+        self.assertContains(response, "/courses/cipd/level-3/")
         self.assertEqual(response.context["course_level_count"], 2)
 
     def test_provider_catalogue_and_level_detail_exclude_inactive_catalogue_items(self):
-        response = self.client.get(reverse("catalog:provider", kwargs={"provider": "CIPD"}))
+        response = self.client.get(reverse("catalog:provider", kwargs={"provider": "cipd"}))
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["selected_provider"], "CIPD")
         self.assertContains(response, self.cipd_level.display_name)
         self.assertNotContains(response, self.cmi_level.display_name)
 
-        detail = self.client.get(reverse("catalog:level_detail", kwargs={"pk": self.cipd_level.pk}))
+        detail = self.client.get(self.cipd_level.get_absolute_url())
         self.assertEqual(detail.status_code, 200)
         self.assertContains(detail, self.active_unit.name)
         self.assertNotContains(detail, self.inactive_unit.name)

@@ -15,6 +15,7 @@ urlpatterns = [
     path("manage/units/<int:pk>/toggle-active/", views.admin_unit_toggle_active, name="admin_unit_toggle_active"),
     path("manage/units/<int:pk>/delete/", views.admin_unit_delete, name="admin_unit_delete"),
     path("", views.course_list, name="list"),
+    path("<slug:provider>/level-<int:number>/", views.course_level_by_slug, name="level_detail"),
     path("<str:provider>/", views.course_provider, name="provider"),
-    path("level/<int:pk>/", views.course_level_detail, name="level_detail"),
+    path("level/<int:pk>/", views.legacy_course_level_redirect, name="legacy_level_detail"),
 ]

@@ -130,7 +130,7 @@
     </div>
     <div class="unit-grid">
       {% for course_level in course_levels %}
-      <a class="unit-card" href="{% url 'catalog:level_detail' pk=course_level.pk %}">
+      <a class="unit-card" href="{{ course_level.get_absolute_url }}">
         <span class="unit-code">Level {{ course_level.level }}</span>
         <span><h3>{{ course_level.display_name }}</h3><p>{{ course_level.description|default:"View the available course units and add the exact unit to your support request." }}</p></span>
       </a>

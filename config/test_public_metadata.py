@@ -91,8 +91,11 @@ class PublicMetadataTests(TestCase):
             with self.subTest(route=route_name):
                 self.assert_public_metadata(route_name)
 
-        self.assert_public_metadata("catalog:provider", kwargs={"provider": "CIPD"})
-        self.assert_public_metadata("catalog:level_detail", kwargs={"pk": self.level.pk})
+        self.assert_public_metadata("catalog:provider", kwargs={"provider": "cipd"})
+        self.assert_public_metadata(
+            "catalog:level_detail",
+            kwargs={"provider": "cipd", "number": self.level.level},
+        )
         self.assert_public_metadata("blog_detail", kwargs={"slug": self.post.slug})
         self.assert_public_metadata("portfolio_detail", kwargs={"pk": self.portfolio_item.pk})
 

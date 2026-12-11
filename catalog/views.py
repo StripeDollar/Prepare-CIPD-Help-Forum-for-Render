@@ -1,7 +1,7 @@
 from django.contrib import messages
 from django.db.models import Case, Count, IntegerField, Prefetch, Q, When
 from django.db.models.deletion import ProtectedError
-from django.http import Http404
+from django.http import Http404, HttpResponsePermanentRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods, require_POST
@@ -9,10 +9,32 @@ from django.views.decorators.http import require_http_methods, require_POST
 from accounts.models import UserRole
 from accounts.permissions import role_required
 from audit.services import log_event
-from config.seo import public_absolute_url
+from config.seo import THIN_PAGE_NOINDEX_VALUE, public_absolute_url
 
 from .forms import CourseLevelForm, CourseUnitForm
 from .models import CourseLevel, CourseProvider, CourseUnit
+
+
+# These are historical public URL IDs from the original catalogue. Resolve
+# them by provider and level because database primary keys are not portable
+# across the Render and fresh VPS databases.
+LEGACY_COURSE_LEVELS = {
+    1: (CourseProvider.CIPD, 3),
+    2: (CourseProvider.CIPD, 5),
+    3: (CourseProvider.CIPD, 7),
+    4: (CourseProvider.CMI, 2),
+    5: (CourseProvider.CMI, 3),
+    6: (CourseProvider.CMI, 4),
+    7: (CourseProvider.CMI, 5),
+    8: (CourseProvider.CMI, 6),
+    9: (CourseProvider.CMI, 7),
+    10: (CourseProvider.CMI, 8),
+    11: (CourseProvider.CIPS, 2),
+    12: (CourseProvider.CIPS, 3),
+    13: (CourseProvider.CIPS, 4),
+    14: (CourseProvider.CIPS, 5),
+    15: (CourseProvider.CIPS, 6),
+}
 
 
 def _active_course_levels():
@@ -51,23 +73,54 @@ def course_list(request):
 
 
 def course_provider(request, provider):
-    requested_provider = provider
-    provider = provider.upper()
-    provider_label = dict(CourseProvider.choices).get(provider)
+    provider_code = provider.upper()
+    provider_label = dict(CourseProvider.choices).get(provider_code)
     if provider_label is None:
         raise Http404("Unknown course provider")
-    if requested_provider != provider:
-        return redirect("catalog:provider", provider=provider, permanent=True)
-    context = _public_catalogue_context(selected_provider=provider)
+    canonical_path = reverse("catalog:provider", kwargs={"provider": provider_code.lower()})
+    if request.path_info != canonical_path:
+        return _permanent_redirect_preserving_query(request, canonical_path)
+    context = _public_catalogue_context(selected_provider=provider_code)
     context["provider_label"] = provider_label
-    context["canonical_url"] = public_absolute_url(
-        reverse("catalog:provider", kwargs={"provider": provider})
-    )
+    context["canonical_url"] = public_absolute_url(canonical_path)
     return render(request, "catalog/course_provider.html", context)
 
 
-def course_level_detail(request, pk):
-    level = get_object_or_404(_active_course_levels(), pk=pk)
+def _permanent_redirect_preserving_query(request, path):
+    query = request.META.get("QUERY_STRING", "")
+    return HttpResponsePermanentRedirect(f"{path}?{query}" if query else path)
+
+
+def legacy_course_level_redirect(request, pk):
+    target = LEGACY_COURSE_LEVELS.get(pk)
+    if target is None:
+        raise Http404("Unknown legacy course level")
+    provider, number = target
+    level = get_object_or_404(
+        _active_course_levels(),
+        provider=provider,
+        level=number,
+    )
+    return _permanent_redirect_preserving_query(request, level.get_absolute_url())
+
+
+def course_level_by_slug(request, provider, number):
+    provider_code = provider.upper()
+    if provider_code not in CourseProvider.values:
+        raise Http404("Unknown course provider")
+    level = get_object_or_404(
+        _active_course_levels(),
+        provider=provider_code,
+        level=number,
+    )
+    canonical_path = level.get_absolute_url()
+    if request.path_info != canonical_path:
+        return _permanent_redirect_preserving_query(request, canonical_path)
+
+    return _render_course_level_detail(request, level)
+
+
+def _render_course_level_detail(request, level):
     subject = {
         CourseProvider.CIPD: "people practice",
         CourseProvider.CMI: "management and leadership",
@@ -90,17 +143,18 @@ def course_level_detail(request, pk):
         "provider_support_url": reverse(
             f"{level.provider.lower()}_assignment_support"
         ),
-        "canonical_url": public_absolute_url(
-            reverse("catalog:level_detail", kwargs={"pk": level.pk})
-        ),
+        "canonical_url": public_absolute_url(level.get_absolute_url()),
         "home_canonical_url": public_absolute_url(reverse("home")),
         "courses_canonical_url": public_absolute_url(reverse("courses")),
     }
-    return render(
+    response = render(
         request,
         "catalog/course_level_detail.html",
         context,
     )
+    if not level.unit_count:
+        response["X-Robots-Tag"] = THIN_PAGE_NOINDEX_VALUE
+    return response
 
 
 @role_required(UserRole.ADMIN)

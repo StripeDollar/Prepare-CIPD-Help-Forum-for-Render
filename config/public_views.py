@@ -486,7 +486,7 @@ def course_assignment_support(request, provider):
     support_url = reverse(f"{provider_key}_assignment_support")
     course_directory_url = reverse(
         "catalog:provider",
-        kwargs={"provider": provider_code},
+        kwargs={"provider": provider_code.lower()},
     )
     active_levels = list(
         CourseLevel.objects.filter(
@@ -505,7 +505,7 @@ def course_assignment_support(request, provider):
                 "display_name": course_level.display_name if course_level else f"{provider_code} Level {number}",
                 "summary": summary,
                 "detail_url": (
-                    reverse("catalog:level_detail", kwargs={"pk": course_level.pk})
+                    course_level.get_absolute_url()
                     if course_level
                     else course_directory_url
                 ),

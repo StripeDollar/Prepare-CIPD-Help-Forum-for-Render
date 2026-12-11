@@ -12,7 +12,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 from accounts.models import UserRole
 from accounts.permissions import role_required
 from audit.services import log_event
-from config.seo import public_absolute_url
+from config.seo import THIN_PAGE_NOINDEX_VALUE, public_absolute_url
 from orders.models import Order
 
 from .document_previews import DocumentPreviewError, preview_page_count, preview_page_image
@@ -78,7 +78,8 @@ def _preview_ready_for_publication(request, document) -> bool:
 
 def portfolio_list(request):
     items = PortfolioItem.objects.filter(status=PublicationStatus.PUBLISHED).select_related("course_level", "unit")
-    return render(
+    has_public_items = items.exists()
+    response = render(
         request,
         "content/portfolio_list.html",
         {
@@ -86,6 +87,9 @@ def portfolio_list(request):
             "canonical_url": public_absolute_url("/portfolio/"),
         },
     )
+    if not has_public_items:
+        response["X-Robots-Tag"] = THIN_PAGE_NOINDEX_VALUE
+    return response
 
 
 def portfolio_detail(request, pk):
@@ -154,7 +158,8 @@ def blog_list(request):
     featured_post = posts.first()
     if featured_post:
         posts = posts.exclude(pk=featured_post.pk)
-    return render(
+    has_public_posts = featured_post is not None
+    response = render(
         request,
         "content/blog_list.html",
         {
@@ -163,6 +168,9 @@ def blog_list(request):
             "canonical_url": public_absolute_url("/blog/"),
         },
     )
+    if not has_public_posts:
+        response["X-Robots-Tag"] = THIN_PAGE_NOINDEX_VALUE
+    return response
 
 
 def blog_detail(request, slug):
@@ -224,7 +232,10 @@ def blog_preview_image(request, slug, page):
 def review_list(request):
     context = approved_review_context()
     context["canonical_url"] = public_absolute_url("/reviews/")
-    return render(request, "content/review_list.html", context)
+    response = render(request, "content/review_list.html", context)
+    if not context["review_count"]:
+        response["X-Robots-Tag"] = THIN_PAGE_NOINDEX_VALUE
+    return response
 
 
 @role_required(UserRole.CLIENT)

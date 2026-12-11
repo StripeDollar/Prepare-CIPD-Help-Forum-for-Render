@@ -7,6 +7,7 @@ from django.http import HttpResponsePermanentRedirect
 
 
 NOINDEX_VALUE = "noindex, nofollow, noarchive"
+THIN_PAGE_NOINDEX_VALUE = "noindex, follow"
 
 
 class CanonicalHostRedirectMiddleware:

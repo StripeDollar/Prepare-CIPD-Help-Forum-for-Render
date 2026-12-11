@@ -1,5 +1,6 @@
 from django.core.exceptions import ValidationError
 from django.db import models
+from django.urls import reverse
 
 
 class CourseProvider(models.TextChoices):
@@ -34,6 +35,12 @@ class CourseLevel(models.Model):
     @property
     def display_name(self):
         return self.title or f"{self.provider} Level {self.level}"
+
+    def get_absolute_url(self):
+        return reverse(
+            "catalog:level_detail",
+            kwargs={"provider": self.provider.lower(), "number": self.level},
+        )
 
     def clean(self):
         if self.provider in VALID_LEVELS and self.level not in VALID_LEVELS[self.provider]:

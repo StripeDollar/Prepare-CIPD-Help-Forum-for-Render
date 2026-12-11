@@ -405,7 +405,7 @@ class PublicSeoPageTests(TestCase):
         response = self.client.get(reverse("cipd_assignment_support"))
 
         self.assertContains(response, level.display_name)
-        self.assertContains(response, reverse("catalog:level_detail", kwargs={"pk": level.pk}))
+        self.assertContains(response, level.get_absolute_url())
 
     def test_provider_routes_render_separate_course_homes_with_all_requested_levels(self):
         expectations = {
@@ -592,6 +592,8 @@ class PublicSeoPageTests(TestCase):
         )
         level_five = CourseLevel.objects.create(provider="CMI", level=5, title="Management Practice")
         level_six = CourseLevel.objects.create(provider="CMI", level=6, title="Strategic Management")
+        CourseUnit.objects.create(course_level=level_five, code="501", name="Management Practice")
+        CourseUnit.objects.create(course_level=level_six, code="601", name="Strategic Management")
         inactive_level = CourseLevel.objects.create(provider="CIPS", level=6, is_active=False)
         now = timezone.now().replace(microsecond=0)
         level_five_updated_at = now - timedelta(days=8)
@@ -653,9 +655,9 @@ class PublicSeoPageTests(TestCase):
         draft_post_url = f"http://testserver{reverse('blog_detail', args=[draft_post.slug])}"
         published_item_url = f"http://testserver{reverse('portfolio_detail', args=[published_item.pk])}"
         draft_item_url = f"http://testserver{reverse('portfolio_detail', args=[draft_item.pk])}"
-        provider_url = f"http://testserver{reverse('catalog:provider', kwargs={'provider': 'CMI'})}"
-        active_level_url = f"http://testserver{reverse('catalog:level_detail', args=[level_five.pk])}"
-        inactive_level_url = f"http://testserver{reverse('catalog:level_detail', args=[inactive_level.pk])}"
+        provider_url = f"http://testserver{reverse('catalog:provider', kwargs={'provider': 'cmi'})}"
+        active_level_url = f"http://testserver{level_five.get_absolute_url()}"
+        inactive_level_url = f"http://testserver{inactive_level.get_absolute_url()}"
 
         self.assertIn(published_post_url, entries)
         self.assertNotIn(draft_post_url, entries)

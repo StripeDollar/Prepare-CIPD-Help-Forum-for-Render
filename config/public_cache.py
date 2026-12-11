@@ -34,7 +34,7 @@ PUBLIC_HTML_PATH_PATTERNS = tuple(
     re.compile(pattern)
     for pattern in (
         r"^/courses/[^/]+/$",
-        r"^/courses/level/\d+/$",
+        r"^/courses/[^/]+/level-\d+/$",
         r"^/portfolio/\d+/$",
         r"^/blog/[^/]+/$",
     )
@@ -85,6 +85,7 @@ class PublicCacheMiddleware:
             and response.status_code == 200
             and not getattr(response, "streaming", False)
             and public_path
+            and "noindex" not in response.get("X-Robots-Tag", "").lower()
             and settings.SESSION_COOKIE_NAME not in request.COOKIES
             and MESSAGES_COOKIE_NAME not in request.COOKIES
             and not request.META.get("HTTP_AUTHORIZATION")

@@ -8,7 +8,7 @@ from django.db.models import Max
 from django.urls import reverse
 
 from catalog.models import CourseLevel
-from content.models import BlogPost, PortfolioItem, PublicationStatus
+from content.models import BlogPost, PortfolioItem, PublicationStatus, Review
 
 
 class PublicSiteSitemap(Sitemap):
@@ -66,7 +66,17 @@ class PublicPageSitemap(PublicSiteSitemap):
     }
 
     def items(self):
-        return self._routes
+        routes = list(self._routes)
+        has_public_content = {
+            "blog": BlogPost.objects.filter(status=PublicationStatus.PUBLISHED).exists(),
+            "portfolio": PortfolioItem.objects.filter(status=PublicationStatus.PUBLISHED).exists(),
+            "reviews": Review.objects.filter(status=Review.Status.APPROVED).exists(),
+        }
+        return [
+            route
+            for route in routes
+            if route not in has_public_content or has_public_content[route]
+        ]
 
     def location(self, item):
         return reverse(item)
@@ -115,7 +125,7 @@ class CourseProviderSitemap(PublicSiteSitemap):
         )
 
     def location(self, item):
-        return reverse("catalog:provider", kwargs={"provider": item[0]})
+        return reverse("catalog:provider", kwargs={"provider": item[0].lower()})
 
     def lastmod(self, item):
         return item[1]
@@ -126,10 +136,14 @@ class CourseLevelSitemap(PublicSiteSitemap):
     priority = 0.6
 
     def items(self):
-        return CourseLevel.objects.filter(is_active=True).only("pk", "updated_at")
+        return (
+            CourseLevel.objects.filter(is_active=True, units__is_active=True)
+            .distinct()
+            .only("pk", "provider", "level", "updated_at")
+        )
 
     def location(self, item):
-        return reverse("catalog:level_detail", kwargs={"pk": item.pk})
+        return item.get_absolute_url()
 
     def lastmod(self, item):
         return item.updated_at

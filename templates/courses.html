@@ -20,7 +20,7 @@
       <ul class="filter-list">
         <li><a class="{% if not selected_provider %}active{% endif %}" href="{% url 'courses' %}"><span>All courses</span><span class="filter-count">{{ course_level_count }}</span></a></li>
         {% for provider in provider_filters %}
-          <li><a class="{% if selected_provider == provider.code %}active{% endif %}" href="{% url 'catalog:provider' provider=provider.code %}"><span>{{ provider.code }}</span><span class="filter-count">{{ provider.count }} level{{ provider.count|pluralize }}</span></a></li>
+          <li><a class="{% if selected_provider == provider.code %}active{% endif %}" href="{% url 'catalog:provider' provider=provider.code|lower %}"><span>{{ provider.code }}</span><span class="filter-count">{{ provider.count }} level{{ provider.count|pluralize }}</span></a></li>
         {% endfor %}
       </ul>
     </aside>
@@ -36,7 +36,7 @@
             </div>
             <div class="unit-grid">
               {% for course_level in provider_group.list %}
-                <a class="unit-card" href="{% url 'catalog:level_detail' pk=course_level.pk %}">
+                <a class="unit-card" href="{{ course_level.get_absolute_url }}">
                   <span class="unit-code">L{{ course_level.level }}</span>
                   <span><h3>{{ course_level.display_name }}</h3><p>{{ course_level.unit_count }} unit{{ course_level.unit_count|pluralize }} available</p></span>
                 </a>
