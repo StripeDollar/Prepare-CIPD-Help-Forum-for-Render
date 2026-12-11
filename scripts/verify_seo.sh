@@ -84,7 +84,16 @@ for row in "${LEVELS[@]}"; do
 
   robots="$(header_value "$path" 'x-robots-tag')"
   cache_control="$(header_value "$path" 'cache-control')"
-  if [[ "${robots,,}" == *noindex* ]]; then
+  provider="${path#/courses/}"
+  provider="${provider%%/*}"
+  if [[ "$provider" == "cmi" || "$provider" == "cips" ]]; then
+    if [[ "${robots,,}" == *noindex* ]]; then
+      fail "$path must remain indexable for CMI/CIPS course discovery"
+    else
+      pass "$path is indexable as a CMI/CIPS course page"
+    fi
+    if [[ "$sitemap" == *"$path"* ]]; then pass "$path is listed in the sitemap"; else fail "$path is missing from the sitemap"; fi
+  elif [[ "${robots,,}" == *noindex* ]]; then
     pass "$path is noindex because it has no active units"
     if [[ "${cache_control,,}" == *private* && "${cache_control,,}" == *no-store* ]]; then pass "$path is not edge cached while noindex"; else fail "$path should be private, no-store while noindex"; fi
     if [[ "$sitemap" != *"$path"* ]]; then pass "$path is omitted from the sitemap while noindex"; else fail "$path is listed in the sitemap while noindex"; fi
@@ -106,6 +115,7 @@ for provider in cipd cmi cips; do
     fail "$old_path returned $old_status with redirect '${location:-none}'"
   fi
   if [[ "$(status "$path")" == 200 ]]; then pass "$path returns 200"; else fail "$path did not return 200"; fi
+  if [[ "$sitemap" == *"$path"* ]]; then pass "$path is listed in the sitemap"; else fail "$path is missing from the sitemap"; fi
 done
 
 printf '\n== Empty content listings ==\n'

@@ -23,11 +23,14 @@ redirect while that level is active. Unknown IDs and retired levels return
 database primary key. This matters because the VPS database was created fresh
 and IDs can change between databases. Redirects retain query strings.
 
-New course links and canonical tags use the stable address. The level sitemap
-contains only active levels with at least one active unit. A level with no
-active units returns `X-Robots-Tag: noindex, follow` and `Cache-Control:
-private, no-store`; once active units are published, it becomes indexable and
-enters the sitemap automatically.
+New course links and canonical tags use the stable address. All three provider
+landing pages are always included in the sitemap. Active CMI and CIPS levels
+remain indexable and in the sitemap even before their unit lists are populated,
+so the provider and level pages remain discoverable on a fresh deployment.
+Active CIPD levels enter the sitemap once they have an active unit; an empty
+CIPD level returns `X-Robots-Tag: noindex, follow` and `Cache-Control:
+private, no-store` until its unit data is published. Inactive levels are never
+included.
 
 ## Empty public listings
 
@@ -70,8 +73,8 @@ To check a local server instead:
 BASE=http://127.0.0.1:8000 bash scripts/verify_seo.sh
 ```
 
-The script checks each level's current `X-Robots-Tag` against sitemap
-membership, so it remains useful when units are later added or deactivated.
+The script checks CMI/CIPS provider and active level membership, and confirms
+that empty CIPD level pages remain noindexed and outside the sitemap.
 
 ## Search consoles
 

@@ -159,3 +159,19 @@ class PublicCatalogueTests(TestCase):
         self.assertContains(detail, self.active_unit.name)
         self.assertNotContains(detail, self.inactive_unit.name)
         self.assertContains(detail, f"{reverse('quote')}?unit={self.active_unit.pk}")
+
+    def test_empty_cmi_and_cips_level_pages_are_indexable_and_in_the_sitemap(self):
+        cips_level = CourseLevel.objects.create(provider="CIPS", level=5, title="Procurement Practice")
+
+        for level in (self.cmi_level, cips_level):
+            with self.subTest(level=level.display_name):
+                response = self.client.get(level.get_absolute_url())
+                self.assertEqual(response.status_code, 200)
+                self.assertNotIn("noindex", response.headers.get("X-Robots-Tag", "").lower())
+                self.assertContains(response, "No unit list is published for this level yet.")
+
+        sitemap = self.client.get(reverse("sitemap"))
+        self.assertContains(sitemap, self.cmi_level.get_absolute_url())
+        self.assertContains(sitemap, cips_level.get_absolute_url())
+        self.assertContains(sitemap, reverse("catalog:provider", kwargs={"provider": "cmi"}))
+        self.assertContains(sitemap, reverse("catalog:provider", kwargs={"provider": "cips"}))

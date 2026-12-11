@@ -4,10 +4,10 @@ from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.contrib.sitemaps import Sitemap
-from django.db.models import Max
+from django.db.models import Max, Q
 from django.urls import reverse
 
-from catalog.models import CourseLevel
+from catalog.models import CourseLevel, CourseProvider
 from content.models import BlogPost, PortfolioItem, PublicationStatus, Review
 
 
@@ -117,12 +117,16 @@ class CourseProviderSitemap(PublicSiteSitemap):
     priority = 0.7
 
     def items(self):
-        return (
+        last_updated_by_provider = dict(
             CourseLevel.objects.filter(is_active=True)
-            .values_list("provider")
+            .values("provider")
             .annotate(last_updated=Max("updated_at"))
-            .order_by("provider")
+            .values_list("provider", "last_updated")
         )
+        return [
+            (provider, last_updated_by_provider.get(provider))
+            for provider in CourseProvider.values
+        ]
 
     def location(self, item):
         return reverse("catalog:provider", kwargs={"provider": item[0].lower()})
@@ -137,7 +141,11 @@ class CourseLevelSitemap(PublicSiteSitemap):
 
     def items(self):
         return (
-            CourseLevel.objects.filter(is_active=True, units__is_active=True)
+            CourseLevel.objects.filter(is_active=True)
+            .filter(
+                Q(units__is_active=True)
+                | Q(provider__in=(CourseProvider.CMI, CourseProvider.CIPS))
+            )
             .distinct()
             .only("pk", "provider", "level", "updated_at")
         )

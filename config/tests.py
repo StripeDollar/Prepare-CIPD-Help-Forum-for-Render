@@ -592,6 +592,7 @@ class PublicSeoPageTests(TestCase):
         )
         level_five = CourseLevel.objects.create(provider="CMI", level=5, title="Management Practice")
         level_six = CourseLevel.objects.create(provider="CMI", level=6, title="Strategic Management")
+        cips_level_without_units = CourseLevel.objects.create(provider="CIPS", level=5, title="Procurement Practice")
         CourseUnit.objects.create(course_level=level_five, code="501", name="Management Practice")
         CourseUnit.objects.create(course_level=level_six, code="601", name="Strategic Management")
         inactive_level = CourseLevel.objects.create(provider="CIPS", level=6, is_active=False)
@@ -656,7 +657,9 @@ class PublicSeoPageTests(TestCase):
         published_item_url = f"http://testserver{reverse('portfolio_detail', args=[published_item.pk])}"
         draft_item_url = f"http://testserver{reverse('portfolio_detail', args=[draft_item.pk])}"
         provider_url = f"http://testserver{reverse('catalog:provider', kwargs={'provider': 'cmi'})}"
+        cips_provider_url = f"http://testserver{reverse('catalog:provider', kwargs={'provider': 'cips'})}"
         active_level_url = f"http://testserver{level_five.get_absolute_url()}"
+        level_without_units_url = f"http://testserver{cips_level_without_units.get_absolute_url()}"
         inactive_level_url = f"http://testserver{inactive_level.get_absolute_url()}"
 
         self.assertIn(published_post_url, entries)
@@ -664,7 +667,9 @@ class PublicSeoPageTests(TestCase):
         self.assertIn(published_item_url, entries)
         self.assertNotIn(draft_item_url, entries)
         self.assertIn(provider_url, entries)
+        self.assertIn(cips_provider_url, entries)
         self.assertIn(active_level_url, entries)
+        self.assertIn(level_without_units_url, entries)
         self.assertNotIn(inactive_level_url, entries)
         for route_name in ("privacy_policy", "terms_and_conditions", "refund_policy"):
             self.assertIn(f"http://testserver{reverse(route_name)}", entries)

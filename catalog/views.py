@@ -152,7 +152,10 @@ def _render_course_level_detail(request, level):
         "catalog/course_level_detail.html",
         context,
     )
-    if not level.unit_count:
+    # Keep active CMI and CIPS level pages discoverable even before their
+    # unit catalogue is populated on a fresh deployment. CIPD level pages
+    # without active units remain noindexed until they have substantive data.
+    if not level.unit_count and level.provider == CourseProvider.CIPD:
         response["X-Robots-Tag"] = THIN_PAGE_NOINDEX_VALUE
     return response
 
