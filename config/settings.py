@@ -71,6 +71,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "config.seo.CanonicalHostRedirectMiddleware",
     "django.middleware.security.SecurityMiddleware",
+    "config.public_cache.PublicCacheMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -196,6 +197,7 @@ PUBLIC_DOCUMENT_PREVIEW_MAX_PAGES = int(os.environ.get("PUBLIC_DOCUMENT_PREVIEW_
 PUBLIC_DOCUMENT_PREVIEW_MAX_CHARACTERS = int(os.environ.get("PUBLIC_DOCUMENT_PREVIEW_MAX_CHARACTERS", "250000"))
 PUBLIC_DOCUMENT_PREVIEW_MAX_WIDTH = int(os.environ.get("PUBLIC_DOCUMENT_PREVIEW_MAX_WIDTH", "1800"))
 PUBLIC_DOCUMENT_PREVIEW_CACHE_SECONDS = int(os.environ.get("PUBLIC_DOCUMENT_PREVIEW_CACHE_SECONDS", "600"))
+PUBLIC_CACHE_EDGE_TTL = int(os.environ.get("PUBLIC_CACHE_EDGE_TTL", "3600"))
 PUBLIC_ORDER_UPLOAD_MAX_FILES = int(os.environ.get("PUBLIC_ORDER_UPLOAD_MAX_FILES", "20"))
 PUBLIC_ORDER_UPLOAD_MAX_TOTAL_SIZE = int(
     os.environ.get("PUBLIC_ORDER_UPLOAD_MAX_TOTAL_SIZE", str(100 * 1024 * 1024))
