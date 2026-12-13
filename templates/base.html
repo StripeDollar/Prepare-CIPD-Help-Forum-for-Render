@@ -53,42 +53,107 @@
       <nav class="primary-nav" id="primary-navigation" aria-label="Primary navigation" data-primary-nav>
         <a class="nav-link nav-link--home {% block nav_home %}{% endblock %}" href="{{ home_url|default:'/' }}">Home</a>
         <a class="nav-link nav-link--about {% block nav_about %}{% endblock %}" href="{% url 'about' %}">About</a>
-        <a class="nav-link nav-link--services {% block nav_services %}{% endblock %}" href="{{ services_url|default:'/services/' }}">Services</a>
-        <div class="nav-dropdown">
-          <button class="nav-link nav-link--courses" type="button" aria-expanded="false" data-dropdown-toggle>Courses <i data-lucide="chevron-down" aria-hidden="true"></i></button>
-          <div class="dropdown-panel">
-            <a href="{% url 'what_we_do' %}"><span class="dropdown-code">Guide</span><span>What We Do: Units and Modules</span></a>
-            <a href="{% url 'cipd_assessment_units' %}"><span class="dropdown-code">CIPD</span><span>Assessment Unit Guide</span></a>
-            <a href="{% url 'cmi_assessment_units' %}"><span class="dropdown-code">CMI</span><span>Assessment Unit Guide</span></a>
-            <a href="{% url 'cips_assignment_modules' %}"><span class="dropdown-code">CIPS</span><span>Assignment Module Guide</span></a>
-            <a href="{% url 'cipd_assignment_support' %}"><span class="dropdown-code">CIPD</span><span>Assignment Support, Levels 3, 5 &amp; 7</span></a>
-            <a href="{% url 'cmi_assignment_support' %}"><span class="dropdown-code">CMI</span><span>Assignment Support, Levels 2 to 8</span></a>
-            <a href="{% url 'cips_assignment_support' %}"><span class="dropdown-code">CIPS</span><span>Assignment Support, Levels 2 to 6</span></a>
-            <a class="dropdown-all" href="{{ courses_url|default:'/courses/' }}">Explore All Courses <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+
+        <div class="nav-dropdown nav-dropdown--mega">
+          <button class="nav-link nav-link--services {% block nav_services %}{% endblock %}" type="button" aria-expanded="false" aria-controls="menu-services" data-dropdown-toggle>Services <i data-lucide="chevron-down" aria-hidden="true"></i></button>
+          <div class="dropdown-panel mega-panel mega-panel--services" id="menu-services">
+            <div class="mega-panel__links">
+              <p class="mega-panel__title">Our service</p>
+              <a class="mega-link" href="{{ services_url|default:'/services/' }}"><span class="mega-link__icon" aria-hidden="true"><i data-lucide="compass"></i></span><span><strong>How our service works</strong><small>From brief to delivery, step by step</small></span></a>
+              <a class="mega-link" href="{% url 'orders:quote' %}"><span class="mega-link__icon" aria-hidden="true"><i data-lucide="calculator"></i></span><span><strong>Pricing and quote calculator</strong><small>See the price for your word count</small></span></a>
+              <a class="mega-link" href="{{ quote_url|default:'/messages/quote/' }}"><span class="mega-link__icon" aria-hidden="true"><i data-lucide="message-square-text"></i></span><span><strong>Request a quote</strong><small>Send a short brief, no obligation</small></span></a>
+              <a class="mega-link" href="{% url 'place_order' %}"><span class="mega-link__icon" aria-hidden="true"><i data-lucide="file-plus-2"></i></span><span><strong>Place an order</strong><small>Enter your course, unit and deadline</small></span></a>
+            </div>
+            <a class="mega-banner" href="{% url 'orders:quote' %}">
+              <img src="{% static 'images/home/marquee/quote-laptops.webp' %}" width="480" height="360" alt="" decoding="async">
+              <span class="mega-banner__body">
+                <span class="mega-banner__tag">Transparent pricing</span>
+                <strong>Know the price before you begin.</strong>
+                <span>Priced per 275-word page and confirmed before checkout.</span>
+                <span class="mega-banner__cta">Calculate a quote <i data-lucide="arrow-right" aria-hidden="true"></i></span>
+              </span>
+            </a>
           </div>
         </div>
-        <div class="nav-dropdown">
-          <button class="nav-link nav-link--resources" type="button" aria-expanded="false" data-dropdown-toggle>Resources <i data-lucide="chevron-down" aria-hidden="true"></i></button>
-          <div class="dropdown-panel compact">
-            <a href="{{ portfolio_url|default:'/portfolio/' }}">Portfolio</a>
-            <a href="{{ reviews_url|default:'/reviews/' }}">Reviews</a>
-            <a href="{{ blog_url|default:'/blog/' }}">Learning Hub</a>
-            <a href="{{ faq_url|default:'/faq/' }}">FAQs</a>
+
+        <div class="nav-dropdown nav-dropdown--mega">
+          <button class="nav-link nav-link--courses" type="button" aria-expanded="false" aria-controls="menu-courses" data-dropdown-toggle>Courses <i data-lucide="chevron-down" aria-hidden="true"></i></button>
+          <div class="dropdown-panel mega-panel mega-panel--courses" id="menu-courses">
+            <div class="mega-panel__columns">
+              <div class="mega-col mega-col--cipd">
+                <p class="mega-col__head"><span class="dropdown-code">CIPD</span>People practice</p>
+                <a href="{% url 'cipd_assignment_support' %}">Assignment support, Levels 3, 5 &amp; 7</a>
+                <a href="{% url 'cipd_assessment_units' %}">Assessment unit guide</a>
+              </div>
+              <div class="mega-col mega-col--cmi">
+                <p class="mega-col__head"><span class="dropdown-code">CMI</span>Management</p>
+                <a href="{% url 'cmi_assignment_support' %}">Assignment support, Levels 2 to 8</a>
+                <a href="{% url 'cmi_assessment_units' %}">Assessment unit guide</a>
+              </div>
+              <div class="mega-col mega-col--cips">
+                <p class="mega-col__head"><span class="dropdown-code">CIPS</span>Procurement</p>
+                <a href="{% url 'cips_assignment_support' %}">Assignment support, Levels 2 to 6</a>
+                <a href="{% url 'cips_assignment_modules' %}">Assignment module guide</a>
+              </div>
+              <div class="mega-panel__foot">
+                <a href="{% url 'what_we_do' %}"><i data-lucide="layers" aria-hidden="true"></i>What we do: units and modules</a>
+                <a href="{% url 'learning_centres' %}"><i data-lucide="map-pinned" aria-hidden="true"></i>Course providers</a>
+                <a class="dropdown-all" href="{{ courses_url|default:'/courses/' }}">Explore all courses <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+              </div>
+            </div>
+            <a class="mega-banner mega-banner--turnitin" href="{{ home_url|default:'/' }}#turnitin">
+              <img src="{% static 'images/home/marquee/plan-brief.webp' %}" width="480" height="360" alt="" decoding="async">
+              <span class="mega-banner__body">
+                <span class="mega-banner__tag"><i data-lucide="shield-check" aria-hidden="true"></i>Turnitin checked</span>
+                <strong>Every CIPD, CMI and CIPS paper is checked before delivery.</strong>
+                <span class="mega-banner__cta">See how it works <i data-lucide="arrow-right" aria-hidden="true"></i></span>
+              </span>
+            </a>
           </div>
         </div>
+
+        <div class="nav-dropdown nav-dropdown--mega">
+          <button class="nav-link nav-link--resources" type="button" aria-expanded="false" aria-controls="menu-resources" data-dropdown-toggle>Resources <i data-lucide="chevron-down" aria-hidden="true"></i></button>
+          <div class="dropdown-panel mega-panel mega-panel--resources" id="menu-resources">
+            <div class="mega-panel__links">
+              <p class="mega-panel__title">Learn and compare</p>
+              <a class="mega-link" href="{{ blog_url|default:'/blog/' }}"><span class="mega-link__icon" aria-hidden="true"><i data-lucide="book-open"></i></span><span><strong>Learning Hub</strong><small>Guides for professional learners</small></span></a>
+              <a class="mega-link" href="{{ reviews_url|default:'/reviews/' }}"><span class="mega-link__icon" aria-hidden="true"><i data-lucide="star"></i></span><span><strong>Reviews</strong><small>Feedback from completed orders</small></span></a>
+              <a class="mega-link" href="{{ portfolio_url|default:'/portfolio/' }}"><span class="mega-link__icon" aria-hidden="true"><i data-lucide="folder-open"></i></span><span><strong>Portfolio</strong><small>Examples of our approach</small></span></a>
+              <a class="mega-link" href="{{ faq_url|default:'/faq/' }}"><span class="mega-link__icon" aria-hidden="true"><i data-lucide="circle-help"></i></span><span><strong>FAQs</strong><small>Answers before you order</small></span></a>
+            </div>
+            <a class="mega-banner mega-banner--hub" href="{{ blog_url|default:'/blog/' }}">
+              <img src="{% static 'images/home/marquee/study-routine.webp' %}" width="480" height="360" alt="" decoding="async">
+              <span class="mega-banner__body">
+                <span class="mega-banner__tag">Learning Hub</span>
+                <strong>Study guides for CIPD, CMI and CIPS learners.</strong>
+                <span class="mega-banner__cta">Visit the hub <i data-lucide="arrow-right" aria-hidden="true"></i></span>
+              </span>
+            </a>
+          </div>
+        </div>
+
         <a class="nav-link nav-link--contact {% block nav_contact %}{% endblock %}" href="{{ contact_url|default:'/contact/' }}">Contact</a>
-        <a class="nav-link nav-link--pricing" href="{% url 'orders:quote' %}">Pricing</a>
         <div class="nav-mobile-actions">
           <a class="button nav-mobile-login button--login" href="{% url 'login' %}"><i data-lucide="log-in" aria-hidden="true"></i>Log in</a>
           <a class="button nav-mobile-register button--account" href="{% url 'register' %}"><i data-lucide="user-plus" aria-hidden="true"></i>Create account</a>
           <a class="button nav-mobile-order button--order" href="{% url 'place_order' %}"><i data-lucide="arrow-up-right" aria-hidden="true"></i>Place order now</a>
+          <a class="nav-mobile-writer" href="{% url 'register_writer' %}"><i data-lucide="pen-line" aria-hidden="true"></i>Are you a writer? Register as a writer</a>
         </div>
       </nav>
 
       <div class="nav-actions">
-        <a class="login-link nav-login" href="{% url 'login' %}"><i data-lucide="log-in" aria-hidden="true"></i><span>Log in</span></a>
-        <a class="button nav-register button--account" href="{% url 'register' %}"><i data-lucide="user-plus" aria-hidden="true"></i>Create account</a>
-        <a class="button button-primary nav-order button--order" href="{% url 'place_order' %}">Place order now <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+        <div class="nav-dropdown nav-dropdown--account">
+          <button class="nav-account-toggle" type="button" aria-expanded="false" aria-controls="menu-account" data-dropdown-toggle><span class="nav-account-toggle__icon" aria-hidden="true"><i data-lucide="circle-user-round"></i></span><span>Account</span><i data-lucide="chevron-down" aria-hidden="true"></i></button>
+          <div class="dropdown-panel account-panel" id="menu-account">
+            <p class="account-panel__title">Your secure account</p>
+            <p class="account-panel__text">Orders, files, messages and payments in one dashboard.</p>
+            <a class="button button--login account-panel__button" href="{% url 'login' %}"><i data-lucide="log-in" aria-hidden="true"></i>Log in</a>
+            <a class="button button--account account-panel__button" href="{% url 'register' %}"><i data-lucide="user-plus" aria-hidden="true"></i>Create account</a>
+            <a class="account-panel__writer" href="{% url 'register_writer' %}"><i data-lucide="pen-line" aria-hidden="true"></i>Register as a writer</a>
+          </div>
+        </div>
+        <a class="button button-primary nav-order button--order" href="{% url 'place_order' %}">Place order <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
         <button class="icon-button theme-toggle" type="button" aria-label="Use dark mode" title="Toggle color theme" data-theme-toggle>
           <i data-lucide="moon" aria-hidden="true"></i>
         </button>
@@ -147,6 +212,7 @@
         <a href="{% url 'cips_assignment_support' %}">CIPS support</a>
         <a href="{% url 'what_we_do' %}">What we do</a>
         <a href="{% url 'international_assignment_support' %}">International learners</a>
+        <a href="{% url 'learning_centres' %}">Course providers</a>
         <a href="{{ portfolio_url|default:'/portfolio/' }}">Portfolio</a>
         <a href="{{ reviews_url|default:'/reviews/' }}">Reviews</a>
       </div>

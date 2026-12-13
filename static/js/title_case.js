@@ -79,6 +79,8 @@
         const parent = node.parentElement;
         if (!parent || parent.closest("svg, script, style, template, [aria-hidden=\"true\"]")) return NodeFilter.FILTER_REJECT;
         if (parent.closest(".field-help, .field__help, .helptext")) return NodeFilter.FILTER_REJECT;
+        // Proper names such as "ICS Learn" or "PwC Academy" keep their own casing.
+        if (parent.closest("[data-keep-case]")) return NodeFilter.FILTER_REJECT;
         if (complexCheckboxLabel && parent !== element && !parent.closest("strong")) return NodeFilter.FILTER_REJECT;
         return NodeFilter.FILTER_ACCEPT;
       },
@@ -119,6 +121,7 @@
     if (scope.matches?.("[aria-label], [title], [data-label], optgroup[label]")) labelledElements.push(scope);
     labelledElements.push(...bySelector("[aria-label], [title], [data-label], optgroup[label]", scope));
     labelledElements.forEach((element) => {
+      if (element.closest("[data-keep-case]")) return;
       ["aria-label", "title", "data-label", ...(element.matches("optgroup") ? ["label"] : [])].forEach((attribute) => {
         const value = element.getAttribute(attribute);
         if (value) {

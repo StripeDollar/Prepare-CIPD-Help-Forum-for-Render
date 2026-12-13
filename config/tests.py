@@ -16,6 +16,7 @@ from communications.models import ContactRequest
 from communications.models import QuoteRequest
 from catalog.models import CourseLevel, CourseUnit
 from config.environment import database_settings_from_environment, media_root_from_environment
+from config.learning_centres import CENTRES, provider_directory
 from config.qualification_guides import QUALIFICATION_GUIDES
 from content.models import BlogPost, PortfolioItem, PublicationStatus
 from orders.models import PUBLIC_ORDER_UPLOAD_SESSION_KEY, PublicOrderUpload, PublicOrderUploadBatch
@@ -423,6 +424,65 @@ class PublicSeoPageTests(TestCase):
                 self.assertContains(response, f'class="{page_class}"')
                 for level in levels:
                     self.assertContains(response, f"{provider.upper()} Level {level}")
+
+    def test_learning_centres_page_has_canonical_metadata_and_separate_provider_tabs(self):
+        url = reverse("learning_centres")
+        response = self.client.get(url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "learning_centres.html")
+        self.assertContains(response, "Browse selected CIPD, CMI and CIPS course providers")
+        self.assertContains(response, f'<link rel="canonical" href="http://testserver{url}">', html=True)
+        self.assertContains(response, 'role="tablist" aria-label="Choose an awarding body"')
+        self.assertContains(response, 'data-centre-tab="cipd"')
+        self.assertContains(response, 'data-centre-tab="cmi"')
+        self.assertContains(response, 'data-centre-tab="cips"')
+        self.assertContains(response, 'data-centre-panel="cipd"')
+        self.assertContains(response, 'data-centre-panel="cmi"')
+        self.assertContains(response, 'data-centre-panel="cips"')
+        self.assertContains(response, 'images/flags/sa.svg')
+        self.assertContains(response, 'images/flags/ae.svg')
+        self.assertContains(response, "ICS Learn (Dubai)")
+        self.assertContains(response, "Qatar Skills Training Centre")
+        self.assertContains(response, "CMI Bitesize Listing")
+        self.assertContains(response, "confirm each centre&#x27;s current status")
+        self.assertNotContains(response, "Management Training and Consultancy Ltd")
+
+        schema_match = re.search(
+            r'<script type="application/ld\+json">\s*(?P<payload>.*?)\s*</script>',
+            response.content.decode(),
+            re.DOTALL,
+        )
+        self.assertIsNotNone(schema_match)
+        schema = json.loads(schema_match.group("payload"))
+        self.assertEqual(schema["@graph"][0]["url"], f"http://testserver{url}")
+        self.assertEqual(schema["@graph"][1]["itemListElement"][1]["item"], f"http://testserver{url}")
+
+    def test_learning_centres_list_uses_official_cmi_categories_and_no_wrong_country_group(self):
+        cmi_entries = {centre["slug"]: centre for centre in CENTRES["cmi"]}
+
+        self.assertEqual(cmi_entries["university-of-dubai"]["status"], "Dual Accreditation")
+        self.assertEqual(cmi_entries["qatar-skills-training-centre"]["status"], "Recognised Programme Registration")
+        self.assertEqual(cmi_entries["saudi-water-academy"]["status"], "CMI Bitesize Listing")
+        self.assertNotIn("management-training-and-consultancy", cmi_entries)
+
+        grouped = {body["key"]: body for body in provider_directory()}
+        for body in ("cipd", "cmi", "cips"):
+            self.assertTrue(grouped[body]["country_groups"])
+        self.assertEqual(grouped["cmi"]["centre_count"], len(CENTRES["cmi"]))
+
+    def test_learning_centres_are_discoverable_from_homepage_and_sitemap(self):
+        home = self.client.get(reverse("home"))
+        sitemap = self.client.get(reverse("sitemap"))
+        url = reverse("learning_centres")
+
+        self.assertEqual(home.status_code, 200)
+        self.assertContains(home, 'class="provider-card provider-card--cipd"')
+        self.assertContains(home, 'class="provider-card provider-card--cmi"')
+        self.assertContains(home, 'class="provider-card provider-card--cips"')
+        for body in ("cipd", "cmi", "cips"):
+            self.assertContains(home, f"{url}#{body}")
+        self.assertContains(sitemap, f"http://testserver{url}")
 
     def test_homepage_and_sitemap_link_to_assignment_support_pages(self):
         home = self.client.get(reverse("home"))

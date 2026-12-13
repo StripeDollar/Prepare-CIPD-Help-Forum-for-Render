@@ -77,6 +77,7 @@ class PublicMetadataTests(TestCase):
             "cmi_assignment_support",
             "cips_assignment_support",
             "what_we_do",
+            "learning_centres",
             "cipd_assessment_units",
             "cmi_assessment_units",
             "cips_assignment_modules",

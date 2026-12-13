@@ -72,5 +72,12 @@ def _turnitin_logo_url():
 def brand_assets(request):
     """Expose optional, permission-dependent brand assets to templates."""
 
+    from config.learning_centres import awarding_body_logo
+
+    assets = {
+        "awarding_body_logos": {body: awarding_body_logo(body) for body in ("cipd", "cmi", "cips")},
+    }
     logo_url = _turnitin_logo_url()
-    return {"turnitin_logo_url": logo_url} if logo_url else {}
+    if logo_url:
+        assets["turnitin_logo_url"] = logo_url
+    return assets

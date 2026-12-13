@@ -68,7 +68,7 @@
       <div class="cipd-course-home__hero-grid">
         <div>
           <p class="cipd-course-home__eyebrow">CIPD Courses</p>
-          <h1 id="cipd-course-home-heading">CIPD assignment support for the people-practice level you are studying.</h1>
+          <p class="course-landing-brand">{% include "partials/_body_mark.html" with body_key="cipd" body_code="CIPD" body_logo_url=awarding_body_logos.cipd %}<a class="course-landing-brand__link" href="{% url 'learning_centres' %}#cipd"><i data-lucide="map-pinned" aria-hidden="true"></i>Find a CIPD course provider</a></p><h1 id="cipd-course-home-heading">CIPD assignment support for the people-practice level you are studying.</h1>
           <p class="cipd-course-home__lead">Find a dedicated starting point for CIPD Level 3, Level 5 or Level 7. Build your request around the exact unit, assessment brief, word count and deadline.</p>
           <div class="cipd-course-home__actions">
             <a class="button button-primary button--order" href="{% url 'place_order' %}">Start a CIPD order <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>

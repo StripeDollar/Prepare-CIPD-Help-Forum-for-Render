@@ -17,3 +17,23 @@ Services page (`brief-and-notes.*`) and as the sign-in/registration backdrop
 
 Each image has a JPEG fallback and 720px and 1200px WebP derivatives for the
 responsive homepage image elements.
+
+## Running-image strip (`marquee/`)
+
+The twelve 480x360 WebP files in `marquee/` are crops of the five photos
+above (the Unsplash License permits modification). They feed the homepage
+running-image strip and the photo banners in the header's dropdown menus:
+
+- `plan-brief`, `study-routine`: from `brief-and-notes.*`
+- `cipd-discussion`, `cipd-units`: from `cipd-people-practice.*`
+- `cips-notes`, `cips-session`: from `cips-procurement.*`
+- `cmi-team`, `cmi-leaders`, `workplace-brief`, `quote-laptops`: from `cmi-leadership.*`
+- `learner-dashboard`, `learner-focus`: from `learner-study.*`
+
+## Learner moments
+
+- `moments/graduates-outdoors.webp`, `moments/study-cohort.webp` and
+  `../../video/graduation-moments.mp4` (with `moments/graduation-poster.webp`)
+  were supplied by the site owner. The video is a 14-second muted extract of a
+  longer graduation clip. Confirm you hold permission from the copyright holder
+  and the people shown before publishing.

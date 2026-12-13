@@ -135,6 +135,112 @@
     closeMobileMenu(true);
   });
 
+  // Running image marquee: a visible pause control (WCAG 2.2.2) that also
+  // stops the qualification ticker. Reduced-motion users get a still,
+  // swipeable row instead, so the control is hidden for them.
+  const marqueeReducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  bySelector("[data-marquee]").forEach((marquee) => {
+    const toggle = marquee.querySelector("[data-marquee-toggle]");
+    if (!toggle) return;
+    if (marqueeReducedMotion) {
+      toggle.hidden = true;
+      return;
+    }
+    toggle.addEventListener("click", () => {
+      const paused = marquee.classList.toggle("is-paused");
+      const label = paused ? "Play moving images" : "Pause moving images";
+      toggle.setAttribute("aria-pressed", String(paused));
+      toggle.setAttribute("aria-label", label);
+      toggle.setAttribute("title", label);
+      const currentIcon = toggle.querySelector("svg, i");
+      if (currentIcon) currentIcon.replaceWith(iconElement(paused ? "play" : "pause"));
+      renderIcons();
+    });
+  });
+
+  // Course providers: one tab per awarding body so CIPD, CMI and CIPS centres
+  // are never shown together. Without JavaScript every section stays visible.
+  const centreTabList = document.querySelector("[data-centre-tabs]");
+  if (centreTabList) {
+    const tabs = bySelector("[data-centre-tab]", centreTabList);
+    const panels = bySelector("[data-centre-panel]");
+    const selectBody = (key, { focusPanel = false, updateHash = false } = {}) => {
+      if (!tabs.some((tab) => tab.dataset.centreTab === key)) return false;
+      tabs.forEach((tab) => {
+        const active = tab.dataset.centreTab === key;
+        tab.setAttribute("aria-selected", String(active));
+        tab.setAttribute("tabindex", active ? "0" : "-1");
+        tab.classList.toggle("is-active", active);
+      });
+      panels.forEach((panel) => {
+        panel.hidden = panel.dataset.centrePanel !== key;
+      });
+      if (updateHash && window.history && window.history.replaceState) window.history.replaceState(null, "", `#${key}`);
+      if (focusPanel) document.getElementById(key)?.focus({ preventScroll: true });
+      return true;
+    };
+    const keyFromHash = () => {
+      const hash = window.location.hash.replace("#", "");
+      return hash.split("-")[0];
+    };
+    centreTabList.classList.add("is-enhanced");
+    if (!selectBody(keyFromHash())) selectBody(tabs[0].dataset.centreTab);
+    const hashTarget = window.location.hash && document.getElementById(window.location.hash.slice(1));
+    if (hashTarget && hashTarget.matches(".centres-country")) hashTarget.scrollIntoView();
+    tabs.forEach((tab, index) => {
+      tab.addEventListener("click", (event) => {
+        event.preventDefault();
+        selectBody(tab.dataset.centreTab, { updateHash: true });
+      });
+      tab.addEventListener("keydown", (event) => {
+        const moves = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+        let next = null;
+        if (event.key in moves) next = (index + moves[event.key] + tabs.length) % tabs.length;
+        if (event.key === "Home") next = 0;
+        if (event.key === "End") next = tabs.length - 1;
+        if (next === null) return;
+        event.preventDefault();
+        tabs[next].focus();
+        selectBody(tabs[next].dataset.centreTab, { updateHash: true });
+      });
+    });
+    window.addEventListener("hashchange", () => {
+      if (selectBody(keyFromHash())) document.getElementById("tab-" + keyFromHash())?.scrollIntoView({ block: "start" });
+    });
+    bySelector(".centres-hero__stat a").forEach((link) => {
+      link.addEventListener("click", (event) => {
+        const key = link.getAttribute("href").slice(1);
+        if (!selectBody(key, { updateHash: true })) return;
+        event.preventDefault();
+        centreTabList.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    });
+  }
+
+  // Service map: pointing at a country in the list highlights its pin and
+  // shape on the map, and the other way round.
+  bySelector("[data-service-map]").forEach((map) => {
+    const section = map.closest("section") || document;
+    const scroller = map.querySelector(".service-map__scroller");
+    if (scroller && scroller.scrollWidth > scroller.clientWidth) {
+      scroller.scrollLeft = scroller.scrollWidth - scroller.clientWidth;
+    }
+    const setActive = (code) => {
+      bySelector("[data-country], [data-map-country]", section).forEach((element) => {
+        const elementCode = element.dataset.country || element.dataset.mapCountry;
+        element.classList.toggle("is-active", Boolean(code) && elementCode === code);
+      });
+      map.classList.toggle("has-active", Boolean(code));
+    };
+    bySelector("[data-map-country], .map-pin", section).forEach((element) => {
+      const code = element.dataset.mapCountry || element.dataset.country;
+      element.addEventListener("pointerenter", () => setActive(code));
+      element.addEventListener("pointerleave", () => setActive(null));
+      element.addEventListener("focus", () => setActive(code));
+      element.addEventListener("blur", () => setActive(null));
+    });
+  });
+
   bySelector(".flash-dismiss").forEach((button) => {
     button.addEventListener("click", () => button.closest(".flash-message")?.remove());
   });
@@ -299,6 +405,154 @@
 
     bindImageMotion(home.querySelector("[data-home-hero]"), "hero", 14);
     bySelector("[data-home-image-motion]", home).forEach((frame) => bindImageMotion(frame, "image", 8));
+
+    // Learner moments video: plays muted only while it is on screen.
+    bySelector("[data-moment-video]", home).forEach((video) => {
+      const card = video.closest(".moment-card");
+      const toggle = card ? card.querySelector("[data-moment-video-toggle]") : null;
+      let pausedByUser = reducedMotion;
+      let inView = false;
+      const render = () => {
+        if (!toggle) return;
+        const playing = !video.paused;
+        toggle.setAttribute("aria-pressed", playing ? "false" : "true");
+        toggle.setAttribute("aria-label", playing ? "Pause the video" : "Play the video");
+        toggle.innerHTML = `<i data-lucide="${playing ? "pause" : "play"}" aria-hidden="true"></i>`;
+        if (window.lucide) window.lucide.createIcons();
+      };
+      const sync = () => {
+        if (inView && !pausedByUser && !document.hidden) {
+          if (video.preload === "none") video.preload = "auto";
+          const attempt = video.play();
+          if (attempt && attempt.catch) attempt.catch(() => render());
+        } else if (!video.paused) {
+          video.pause();
+        }
+      };
+      video.addEventListener("play", render);
+      video.addEventListener("pause", render);
+      toggle?.addEventListener("click", () => {
+        pausedByUser = !video.paused ? true : false;
+        if (pausedByUser) video.pause();
+        else { inView = true; sync(); }
+      });
+      document.addEventListener("visibilitychange", sync);
+      if ("IntersectionObserver" in window) {
+        new IntersectionObserver((entries) => {
+          entries.forEach((entry) => { inView = entry.isIntersecting; sync(); });
+        }, { threshold: 0.35 }).observe(video);
+      } else {
+        inView = true;
+        sync();
+      }
+      render();
+    });
+
+    // Hero slider: full-width photos that cross-fade and slowly zoom.
+    const heroSlider = home.querySelector("[data-hero-slider]");
+    const heroSlides = heroSlider ? bySelector("[data-hero-slide]", heroSlider) : [];
+    if (heroSlider && heroSlides.length > 1) {
+      const labels = bySelector("[data-hero-label]", heroSlider);
+      const dots = bySelector("[data-hero-dot]", heroSlider);
+      const controls = heroSlider.querySelector("[data-hero-controls]");
+      const toggle = heroSlider.querySelector("[data-hero-toggle]");
+      const heroDelay = 6500;
+      let heroIndex = 0;
+      let heroTimer = null;
+      let heroPausedByUser = reducedMotion;
+      let heroHeld = false;
+
+      const showHeroSlide = (nextIndex) => {
+        const target = (nextIndex + heroSlides.length) % heroSlides.length;
+        if (target === heroIndex) return;
+        const previous = heroSlides[heroIndex];
+        previous.classList.remove("is-active");
+        previous.classList.add("is-leaving");
+        window.setTimeout(() => previous.classList.remove("is-leaving"), 1300);
+        heroIndex = target;
+        heroSlides.forEach((slide, index) => slide.classList.toggle("is-active", index === heroIndex));
+        labels.forEach((label, index) => {
+          label.hidden = index !== heroIndex;
+          label.classList.toggle("is-active", index === heroIndex);
+        });
+        dots.forEach((dot, index) => dot.setAttribute("aria-current", index === heroIndex ? "true" : "false"));
+      };
+      const stopHeroTimer = () => {
+        window.clearInterval(heroTimer);
+        heroTimer = null;
+      };
+      const syncHeroTimer = () => {
+        const shouldRun = !heroPausedByUser && !heroHeld && !document.hidden;
+        heroSlider.classList.toggle("is-paused", !shouldRun);
+        if (shouldRun && !heroTimer) heroTimer = window.setInterval(() => showHeroSlide(heroIndex + 1), heroDelay);
+        if (!shouldRun) stopHeroTimer();
+      };
+      const restartHeroTimer = () => {
+        stopHeroTimer();
+        syncHeroTimer();
+      };
+      const updateHeroToggle = () => {
+        if (!toggle) return;
+        toggle.setAttribute("aria-pressed", heroPausedByUser ? "true" : "false");
+        toggle.setAttribute("aria-label", heroPausedByUser ? "Play the photo slideshow" : "Pause the photo slideshow");
+        toggle.innerHTML = `<i data-lucide="${heroPausedByUser ? "play" : "pause"}" aria-hidden="true"></i>`;
+        if (window.lucide) window.lucide.createIcons();
+      };
+
+      if (controls) controls.hidden = false;
+      dots.forEach((dot, index) => {
+        dot.setAttribute("aria-current", index === 0 ? "true" : "false");
+        dot.addEventListener("click", () => {
+          showHeroSlide(index);
+          restartHeroTimer();
+        });
+      });
+      heroSlider.querySelector("[data-hero-prev]")?.addEventListener("click", () => {
+        showHeroSlide(heroIndex - 1);
+        restartHeroTimer();
+      });
+      heroSlider.querySelector("[data-hero-next]")?.addEventListener("click", () => {
+        showHeroSlide(heroIndex + 1);
+        restartHeroTimer();
+      });
+      toggle?.addEventListener("click", () => {
+        heroPausedByUser = !heroPausedByUser;
+        updateHeroToggle();
+        restartHeroTimer();
+      });
+      controls?.addEventListener("keydown", (event) => {
+        if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+          event.preventDefault();
+          showHeroSlide(heroIndex + (event.key === "ArrowRight" ? 1 : -1));
+          restartHeroTimer();
+        }
+      });
+      // Hovering or tabbing into the hero holds the current photo.
+      heroSlider.addEventListener("pointerenter", (event) => {
+        if (event.pointerType === "mouse") { heroHeld = true; syncHeroTimer(); }
+      });
+      heroSlider.addEventListener("pointerleave", () => { heroHeld = false; syncHeroTimer(); });
+      heroSlider.addEventListener("focusin", () => { heroHeld = true; syncHeroTimer(); });
+      heroSlider.addEventListener("focusout", (event) => {
+        if (!heroSlider.contains(event.relatedTarget)) { heroHeld = false; syncHeroTimer(); }
+      });
+      document.addEventListener("visibilitychange", syncHeroTimer);
+      // Swipe on touch screens.
+      let swipeStartX = null;
+      heroSlider.addEventListener("touchstart", (event) => { swipeStartX = event.touches[0].clientX; }, { passive: true });
+      heroSlider.addEventListener("touchend", (event) => {
+        if (swipeStartX === null) return;
+        const deltaX = event.changedTouches[0].clientX - swipeStartX;
+        swipeStartX = null;
+        if (Math.abs(deltaX) > 50) {
+          showHeroSlide(heroIndex + (deltaX < 0 ? 1 : -1));
+          restartHeroTimer();
+        }
+      }, { passive: true });
+
+      updateHeroToggle();
+      syncHeroTimer();
+    }
 
     const courseCarousel = home.querySelector("[data-home-course-carousel]");
     if (courseCarousel) {

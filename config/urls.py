@@ -87,6 +87,7 @@ urlpatterns = [
         name="cips_assignment_modules",
     ),
     path("what-we-do/", public_views.what_we_do, name="what_we_do"),
+    path("learning-centres/", public_views.learning_centres, name="learning_centres"),
     path("courses/", catalog_views.course_list, name="courses"),
     path("portfolio/", content_views.portfolio_list, name="portfolio"),
     path("portfolio/<int:pk>/preview/<int:page>/", content_views.portfolio_preview_image, name="portfolio_preview_image"),

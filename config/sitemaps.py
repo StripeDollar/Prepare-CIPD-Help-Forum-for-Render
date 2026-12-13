@@ -33,6 +33,7 @@ class PublicPageSitemap(PublicSiteSitemap):
         "cips_assignment_support",
         "international_assignment_support",
         "what_we_do",
+        "learning_centres",
         "cipd_assessment_units",
         "cmi_assessment_units",
         "cips_assignment_modules",

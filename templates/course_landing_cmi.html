@@ -85,7 +85,7 @@
         <nav class="cmi-course-home__route-menu" aria-label="CMI levels"><p>CMI level finder</p>{% for level in landing_levels %}<a href="#cmi-level-{{ level.number }}">Level {{ level.number }} <i data-lucide="arrow-down-right" aria-hidden="true"></i></a>{% endfor %}</nav>
         <div class="cmi-course-home__hero-copy">
           <p class="cmi-course-home__eyebrow">CMI Courses</p>
-          <h1 id="cmi-course-home-heading">CMI assignment support, organised by your management and leadership level.</h1>
+          <p class="course-landing-brand">{% include "partials/_body_mark.html" with body_key="cmi" body_code="CMI" body_logo_url=awarding_body_logos.cmi %}<a class="course-landing-brand__link" href="{% url 'learning_centres' %}#cmi"><i data-lucide="map-pinned" aria-hidden="true"></i>Find a CMI course provider</a></p><h1 id="cmi-course-home-heading">CMI assignment support, organised by your management and leadership level.</h1>
           <p class="cmi-course-home__lead">Explore a focused route for CMI Level 2 through Level 8. Start with the management setting, unit and assessment criteria behind your assignment.</p>
           <div class="cmi-course-home__actions"><a class="button button-primary button--order" href="{% url 'place_order' %}">Start a CMI order <i data-lucide="arrow-up-right" aria-hidden="true"></i></a><a class="button button-secondary button--explore" href="#cmi-levels">View all levels <i data-lucide="arrow-down" aria-hidden="true"></i></a></div>
         </div>

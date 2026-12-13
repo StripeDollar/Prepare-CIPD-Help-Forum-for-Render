@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}{{ page.title }}{% endblock %}
+{% block meta_description %}{{ page.meta_description }}{% endblock %}
+{% block body_class %}centres-page{% endblock %}
+
+{% block extra_head %}
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="{{ page.title }}">
+  <meta property="og:description" content="{{ page.meta_description }}">
+  <meta property="og:url" content="{{ canonical_url }}">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebPage",
+        "@id": "{{ canonical_url }}#webpage",
+        "url": "{{ canonical_url }}",
+        "name": "{{ page.title|escapejs }}",
+        "description": "{{ page.meta_description|escapejs }}",
+        "inLanguage": "en-GB"
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {"@type": "ListItem", "position": 1, "name": "Home", "item": "{{ home_canonical_url }}"},
+          {"@type": "ListItem", "position": 2, "name": "Course providers", "item": "{{ canonical_url }}"}
+        ]
+      }
+    ]
+  }
+  </script>
+{% endblock %}
+
+{% block content %}
+<section class="page-hero centres-hero">
+  <div class="container">
+    <p class="breadcrumbs"><a href="{{ home_url|default:'/' }}">Home</a><i data-lucide="chevron-right" aria-hidden="true"></i><span>Course providers</span></p>
+    <p class="eyebrow">Learning centres</p>
+    <h1>{{ page.heading }}</h1>
+    <p class="lead">{{ page.lead }}</p>
+    <ul class="centres-hero__stats">
+      {% for body in bodies %}
+        <li class="centres-hero__stat centres-hero__stat--{{ body.key }}"><a href="#{{ body.key }}"><strong>{{ body.centre_count }}</strong><span>{{ body.code }} providers</span></a></li>
+      {% endfor %}
+    </ul>
+  </div>
+</section>
+
+<section class="section centres-section">
+  <div class="container">
+    <div class="centres-tabs" role="tablist" aria-label="Choose an awarding body" data-centre-tabs>
+      {% for body in bodies %}
+        <a class="centres-tab centres-tab--{{ body.key }}" id="tab-{{ body.key }}" href="#{{ body.key }}" role="tab" aria-controls="{{ body.key }}" aria-selected="{% if forloop.first %}true{% else %}false{% endif %}" data-centre-tab="{{ body.key }}">
+          {% include "partials/_body_mark.html" with body_key=body.key body_code=body.code body_logo_url=body.logo_url %}
+          <span class="centres-tab__text"><strong data-title-case>{{ body.field }}</strong><small data-title-case>{{ body.centre_count }} providers in {{ body.country_count }} countries</small></span>
+        </a>
+      {% endfor %}
+    </div>
+
+    {% for body in bodies %}
+      <section class="centres-panel centres-panel--{{ body.key }}" id="{{ body.key }}" role="tabpanel" aria-labelledby="tab-{{ body.key }}" tabindex="-1" data-centre-panel="{{ body.key }}">
+        <div class="centres-panel__intro">
+          <div class="centres-panel__media">
+            <picture>
+              <source type="image/webp" srcset="{% static body.image|add:'-720.webp' %} 720w, {% static body.image|add:'-1200.webp' %} 1200w" sizes="(max-width: 860px) calc(100vw - 32px), 460px">
+              <img src="{% static body.image|add:'.jpg' %}" width="1400" height="933" loading="lazy" decoding="async" alt="{{ body.image_alt }}">
+            </picture>
+          </div>
+          <div class="centres-panel__copy">
+            {% include "partials/_body_mark.html" with body_key=body.key body_code=body.code body_name=body.name body_logo_url=body.logo_url %}
+            <h2>{{ body.code }} course providers</h2>
+            <p>{{ body.summary }}</p>
+            <dl class="centres-facts">
+              <div><dt>Subject area</dt><dd>{{ body.field }}</dd></div>
+              <div><dt>Qualification levels</dt><dd>{{ body.levels }}</dd></div>
+              <div><dt>Official finder</dt><dd>{{ body.finder_name }}</dd></div>
+            </dl>
+            <p class="centres-panel__note"><i data-lucide="info" aria-hidden="true"></i><span>{{ body.status_note }}</span></p>
+            <div class="centres-panel__actions">
+              <a class="button button--explore" href="{{ body.finder_url }}" target="_blank" rel="noopener noreferrer">Search the {{ body.finder_name }} <i data-lucide="external-link" aria-hidden="true"></i></a>
+              <a class="text-link" href="{% url body.support_url_name %}">{{ body.code }} assignment support <i data-lucide="arrow-right" aria-hidden="true"></i></a>
+            </div>
+          </div>
+        </div>
+
+        <nav class="centres-countries" aria-label="{{ body.code }} providers by country">
+          {% for group in body.country_groups %}
+            <a href="#{{ body.key }}-{{ group.code }}"><img src="{% static 'images/flags/'|add:group.code|add:'.svg' %}" width="24" height="18" alt="">{{ group.name }}<span>{{ group.centres|length }}</span></a>
+          {% endfor %}
+        </nav>
+
+        {% for group in body.country_groups %}
+          <div class="centres-country" id="{{ body.key }}-{{ group.code }}">
+            <div class="centres-country__head">
+              <h3><img src="{% static 'images/flags/'|add:group.code|add:'.svg' %}" width="32" height="24" alt="">{{ group.name }}</h3>
+              <a class="centres-country__finder" href="{{ group.finder_url }}" target="_blank" rel="noopener noreferrer">Check {{ group.name }} on the official finder <i data-lucide="external-link" aria-hidden="true"></i></a>
+            </div>
+            <ul class="centre-grid">
+              {% for centre in group.centres %}
+                <li class="centre-card">
+                  <span class="centre-card__logo{% if centre.logo_url %} centre-card__logo--image{% endif %}" aria-hidden="true">{% if centre.logo_url %}<img src="{{ centre.logo_url }}" alt="" loading="lazy">{% else %}{{ centre.initials }}{% endif %}</span>
+                  <div class="centre-card__body">
+                    <h4 data-keep-case>{{ centre.name }}</h4>
+                    <p class="centre-card__place"><i data-lucide="map-pin" aria-hidden="true"></i>{{ centre.city }}</p>
+                    <p class="centre-card__status" data-title-case>{{ centre.status }}</p>
+                    <p class="centre-card__source">Source: {{ centre.source }}</p>
+                  </div>
+                  <a class="centre-card__link" href="{{ centre.url }}" target="_blank" rel="noopener noreferrer" aria-label="View {{ centre.name }} listing (opens in a new tab)"><i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+                </li>
+              {% endfor %}
+            </ul>
+          </div>
+        {% endfor %}
+      </section>
+    {% endfor %}
+
+    <aside class="centres-disclaimer" aria-label="About this list">
+      <i data-lucide="shield-alert" aria-hidden="true"></i>
+      <div>
+        <p><strong>Always confirm a centre before you enrol.</strong> This list was last checked in {{ last_checked }} against the sources shown on each card. Approvals change, so check the centre on the awarding body's official finder.</p>
+        <p>CIPD Help Forum is an independent support service. We are not affiliated with, endorsed by or a partner of CIPD, CMI, CIPS or any centre listed here, and a listing is not a recommendation. CIPD, CMI and CIPS names belong to their respective owners.</p>
+      </div>
+    </aside>
+  </div>
+</section>
+{% endblock %}

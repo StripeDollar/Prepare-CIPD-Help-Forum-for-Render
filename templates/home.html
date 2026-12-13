@@ -56,63 +56,184 @@
 {% endblock %}
 
 {% block content %}
-<section class="home-hero home-hero--split" data-home-hero>
-  <div class="home-hero__glow" aria-hidden="true"></div>
-  <div class="container home-hero__grid">
-    <div class="home-hero-content">
-      <aside class="home-assignment-alert" aria-label="Alerts and banners">
-        <span class="home-assignment-alert__icon" aria-hidden="true"><i data-lucide="megaphone"></i></span>
-        <span class="home-assignment-alert__content">
-          <span class="home-assignment-alert__label">Alerts and banners</span>
-          <strong class="home-assignment-alert__message">Pass Your CIPD, CIPS &amp; CMI Assignments</strong>
-          <span class="home-assignment-alert__description">Focused support for your unit, brief and deadline.</span>
-        </span>
-        <a class="home-assignment-alert__cta" href="#support">Explore support <i data-lucide="arrow-down" aria-hidden="true"></i></a>
-      </aside>
-      <p class="eyebrow">Independent academic support</p>
-      <h1>{{ hero_title|default:"CIPD, CMI and CIPS assignment support for professional learners." }}</h1>
-      <p class="hero-copy">{{ hero_copy|default:"Specialist writing support for CIPD, CMI and CIPS learners. Get a transparent quote, share your brief securely, and keep every stage of your order in view." }}</p>
-      <div class="hero-actions">
-        <a class="button button-primary button--order" href="{% url 'place_order' %}">Place order now <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
-        <a class="button button-light button--account" href="{% url 'register' %}">Create account <i data-lucide="user-plus" aria-hidden="true"></i></a>
-      </div>
-      <p class="hero-writer-link"><i data-lucide="pen-line" aria-hidden="true"></i><span>Are you a writer? <a href="{% url 'register_writer' %}">Register as a writer</a></span></p>
-      <nav class="hero-course-links" aria-label="Course support routes">
-        <a class="hero-course-link hero-course-link--cipd" href="{% url 'cipd_assignment_support' %}"><span>CIPD</span><small>People practice</small></a>
-        <a class="hero-course-link hero-course-link--cmi" href="{% url 'cmi_assignment_support' %}"><span>CMI</span><small>Management</small></a>
-        <a class="hero-course-link hero-course-link--cips" href="{% url 'cips_assignment_support' %}"><span>CIPS</span><small>Procurement</small></a>
-      </nav>
-      <div class="hero-stat-row" aria-label="Service highlights">
-        <div class="hero-stat"><strong data-home-count data-count-to="24" data-count-suffix=" hrs">24 hrs</strong><span>Quote response target</span></div>
-        <div class="hero-stat"><strong data-home-count data-count-to="3" data-count-suffix=" paths">3 paths</strong><span>CIPD, CMI and CIPS</span></div>
-        <div class="hero-stat"><strong>UK focused</strong><span>International learner support</span></div>
-      </div>
-      <p class="independent-note">CIPD Help Forum is an independent support service and is not affiliated with or endorsed by CIPD, CMI or CIPS.</p>
-    </div>
-    <div class="home-hero__visual">
-      <div class="home-hero__media">
-        <picture>
-          <source type="image/webp" srcset="{% static 'images/home/learner-study-720.webp' %} 720w, {% static 'images/home/learner-study-1200.webp' %} 1200w" sizes="(max-width: 860px) calc(100vw - 32px), 520px">
-          <img src="{% static 'images/home/learner-study.jpg' %}" width="1600" height="1068" alt="Learner working at a laptop in a quiet study space" fetchpriority="high" decoding="async">
-        </picture>
-      </div>
-      <span class="hero-floating-chip" aria-hidden="true"><i data-lucide="lock-keyhole"></i>Secure order dashboard</span>
-      <a class="hero-turnitin-card" href="#turnitin" aria-label="Turnitin-checked: every CIPD, CMI and CIPS paper is checked before delivery. See how it works">
-        <span class="hero-turnitin-card__top">
-          {% include "partials/_turnitin_mark.html" %}
-          <span class="hero-turnitin-card__status"><i data-lucide="badge-check" aria-hidden="true"></i>Checked</span>
-        </span>
-        <strong>Every paper checked before delivery</strong>
-        <span class="hero-turnitin-card__text">Similarity and AI-writing checks on all CIPD, CMI and CIPS work.</span>
-        <span class="hero-turnitin-card__chips" aria-hidden="true"><span>CIPD</span><span>CMI</span><span>CIPS</span></span>
-        <span class="hero-turnitin-card__cta">See how it works <i data-lucide="arrow-right" aria-hidden="true"></i></span>
-      </a>
-    </div>
+<section class="home-hero home-hero--slider" data-home-hero data-hero-slider aria-label="Welcome">
+  <div class="hero-slider__stage" aria-hidden="true">
+    <figure class="hero-slide hero-slide--study is-active" data-hero-slide>
+      <picture>
+        <source type="image/webp" srcset="{% static 'images/home/learner-study-720.webp' %} 720w, {% static 'images/home/learner-study-1200.webp' %} 1200w" sizes="100vw">
+        <img src="{% static 'images/home/learner-study.jpg' %}" width="1600" height="1068" alt="" fetchpriority="high" decoding="async">
+      </picture>
+    </figure>
+    <figure class="hero-slide hero-slide--cipd" data-hero-slide>
+      <picture>
+        <source type="image/webp" srcset="{% static 'images/home/cipd-people-practice-720.webp' %} 720w, {% static 'images/home/cipd-people-practice-1200.webp' %} 1200w" sizes="100vw">
+        <img src="{% static 'images/home/cipd-people-practice.jpg' %}" width="1400" height="933" alt="" fetchpriority="low" decoding="async">
+      </picture>
+    </figure>
+    <figure class="hero-slide hero-slide--cmi" data-hero-slide>
+      <picture>
+        <source type="image/webp" srcset="{% static 'images/home/cmi-leadership-720.webp' %} 720w, {% static 'images/home/cmi-leadership-1200.webp' %} 1200w" sizes="100vw">
+        <img src="{% static 'images/home/cmi-leadership.jpg' %}" width="1400" height="933" alt="" fetchpriority="low" decoding="async">
+      </picture>
+    </figure>
+    <figure class="hero-slide hero-slide--cips" data-hero-slide>
+      <picture>
+        <source type="image/webp" srcset="{% static 'images/home/cips-procurement-720.webp' %} 720w, {% static 'images/home/cips-procurement-1200.webp' %} 1200w" sizes="100vw">
+        <img src="{% static 'images/home/cips-procurement.jpg' %}" width="1400" height="933" alt="" fetchpriority="low" decoding="async">
+      </picture>
+    </figure>
   </div>
-  <a class="hero-down" href="#support"><span>How we help</span><i data-lucide="arrow-down" aria-hidden="true"></i></a>
+  <div class="hero-slider__scrim" aria-hidden="true"></div>
+
+  <div class="container hero-slider__content">
+    <aside class="home-assignment-alert" aria-label="Alerts and banners">
+      <span class="home-assignment-alert__icon" aria-hidden="true"><i data-lucide="megaphone"></i></span>
+      <span class="home-assignment-alert__content">
+        <span class="home-assignment-alert__label">Alerts and banners</span>
+        <strong class="home-assignment-alert__message">Pass Your CIPD, CIPS &amp; CMI Assignments</strong>
+        <span class="home-assignment-alert__description">Focused support for your unit, brief and deadline.</span>
+      </span>
+      <a class="home-assignment-alert__cta" href="#support">Explore support <i data-lucide="arrow-down" aria-hidden="true"></i></a>
+    </aside>
+    <p class="eyebrow hero-slider__labels" aria-live="polite">
+      <span class="hero-slider__label is-active" data-hero-label>Independent academic support</span>
+      <span class="hero-slider__label" data-hero-label hidden>CIPD &middot; People practice and HR</span>
+      <span class="hero-slider__label" data-hero-label hidden>CMI &middot; Management and leadership</span>
+      <span class="hero-slider__label" data-hero-label hidden>CIPS &middot; Procurement and supply</span>
+    </p>
+    <h1>{{ hero_title|default:"CIPD, CMI and CIPS assignment support for professional learners." }}</h1>
+    <p class="hero-copy">{{ hero_copy|default:"Specialist writing support for CIPD, CMI and CIPS learners. Get a transparent quote, share your brief securely, and keep every stage of your order in view." }}</p>
+    <div class="hero-actions">
+      <a class="button button-primary button--order" href="{% url 'place_order' %}">Place order now <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+      <a class="button button-light button--account" href="{% url 'register' %}">Create account <i data-lucide="user-plus" aria-hidden="true"></i></a>
+    </div>
+    <p class="hero-writer-link"><i data-lucide="pen-line" aria-hidden="true"></i><span>Are you a writer? <a href="{% url 'register_writer' %}">Register as a writer</a></span></p>
+  </div>
+
+  <div class="hero-slider__controls" data-hero-controls hidden>
+    <button class="hero-slider__arrow hero-slider__arrow--prev" type="button" data-hero-prev aria-label="Previous photo"><i data-lucide="arrow-left" aria-hidden="true"></i></button>
+    <div class="hero-slider__dots">
+      <button class="hero-slider__dot" type="button" data-hero-dot aria-label="Show photo 1 of 4"></button>
+      <button class="hero-slider__dot" type="button" data-hero-dot aria-label="Show photo 2 of 4"></button>
+      <button class="hero-slider__dot" type="button" data-hero-dot aria-label="Show photo 3 of 4"></button>
+      <button class="hero-slider__dot" type="button" data-hero-dot aria-label="Show photo 4 of 4"></button>
+    </div>
+    <button class="hero-slider__toggle" type="button" data-hero-toggle aria-label="Pause the photo slideshow" aria-pressed="false"><i data-lucide="pause" aria-hidden="true"></i></button>
+    <button class="hero-slider__arrow hero-slider__arrow--next" type="button" data-hero-next aria-label="Next photo"><i data-lucide="arrow-right" aria-hidden="true"></i></button>
+  </div>
 </section>
 
+<div class="hero-bar">
+  <div class="container hero-bar__inner">
+    <nav class="hero-course-links" aria-label="Course support routes">
+      <a class="hero-course-link hero-course-link--cipd" href="{% url 'cipd_assignment_support' %}"><span>CIPD</span><small>People practice</small></a>
+      <a class="hero-course-link hero-course-link--cmi" href="{% url 'cmi_assignment_support' %}"><span>CMI</span><small>Management</small></a>
+      <a class="hero-course-link hero-course-link--cips" href="{% url 'cips_assignment_support' %}"><span>CIPS</span><small>Procurement</small></a>
+    </nav>
+    <div class="hero-stat-row" aria-label="Service highlights">
+      <div class="hero-stat"><strong data-home-count data-count-to="24" data-count-suffix=" hrs">24 hrs</strong><span>Quote response target</span></div>
+      <div class="hero-stat"><strong data-home-count data-count-to="3" data-count-suffix=" paths">3 paths</strong><span>CIPD, CMI and CIPS</span></div>
+      <div class="hero-stat"><strong>UK focused</strong><span>International learner support</span></div>
+    </div>
+    <a class="hero-turnitin-card" href="#turnitin" aria-label="Turnitin-checked: every CIPD, CMI and CIPS paper is checked before delivery. See how it works">
+      <span class="hero-turnitin-card__top">
+        {% include "partials/_turnitin_mark.html" %}
+        <span class="hero-turnitin-card__status"><i data-lucide="badge-check" aria-hidden="true"></i>Checked</span>
+      </span>
+      <strong>Every paper checked before delivery</strong>
+      <span class="hero-turnitin-card__text">Similarity and AI-writing checks on all CIPD, CMI and CIPS work.</span>
+      <span class="hero-turnitin-card__cta">See how it works <i data-lucide="arrow-right" aria-hidden="true"></i></span>
+    </a>
+    <p class="independent-note">CIPD Help Forum is an independent support service and is not affiliated with or endorsed by CIPD, CMI or CIPS.</p>
+  </div>
+</div>
+
 {% with announcements_modifier="home" %}{% include "partials/_announcements.html" %}{% endwith %}
+
+<section class="photo-marquee" data-marquee aria-labelledby="photo-marquee-heading">
+  <div class="container photo-marquee__head">
+    <div>
+      <p class="eyebrow">CIPD &middot; CMI &middot; CIPS</p>
+      <h2 id="photo-marquee-heading">Support for every stage of professional study.</h2>
+      <p class="lead">Choose a qualification route, check your level, or see how we keep every order on track.</p>
+    </div>
+    <button class="icon-button photo-marquee__toggle" type="button" data-marquee-toggle aria-pressed="false" aria-label="Pause moving images" title="Pause moving images"><i data-lucide="pause" aria-hidden="true"></i></button>
+  </div>
+  <div class="photo-marquee__row">
+    <ul class="photo-marquee__track" aria-label="Course and service highlights">
+      {% include "partials/_photo_marquee_row_one.html" %}
+    </ul>
+    <ul class="photo-marquee__track" aria-hidden="true" inert>
+      {% include "partials/_photo_marquee_row_one.html" %}
+    </ul>
+  </div>
+  <div class="photo-marquee__row photo-marquee__row--reverse">
+    <ul class="photo-marquee__track" aria-label="Qualification levels and resources">
+      {% include "partials/_photo_marquee_row_two.html" %}
+    </ul>
+    <ul class="photo-marquee__track" aria-hidden="true" inert>
+      {% include "partials/_photo_marquee_row_two.html" %}
+    </ul>
+  </div>
+  <div class="qual-ticker" aria-label="Qualification levels we support">
+    <ul class="qual-ticker__track">
+      <li>CIPD Level 3 Foundation</li><li>CIPD Level 5 Associate</li><li>CIPD Level 7 Advanced</li><li>CMI Levels 2 to 8</li><li>CIPS Levels 2 to 6</li><li>Turnitin-checked delivery</li><li>Secure learner dashboard</li><li>UK and international learners</li>
+    </ul>
+    <ul class="qual-ticker__track" aria-hidden="true">
+      <li>CIPD Level 3 Foundation</li><li>CIPD Level 5 Associate</li><li>CIPD Level 7 Advanced</li><li>CMI Levels 2 to 8</li><li>CIPS Levels 2 to 6</li><li>Turnitin-checked delivery</li><li>Secure learner dashboard</li><li>UK and international learners</li>
+    </ul>
+  </div>
+</section>
+
+<section class="section learner-moments" data-learner-moments aria-labelledby="learner-moments-heading">
+  <div class="container">
+    <div class="learner-moments__head">
+      <div>
+        <p class="eyebrow">Learner moments</p>
+        <h2 id="learner-moments-heading">Celebrating every milestone.</h2>
+      </div>
+      <p>From the first unit to graduation day, professional qualifications take steady work. Point to a photo or the video to read more.</p>
+    </div>
+    <div class="learner-moments__grid">
+      <article class="moment-card moment-card--video" tabindex="0">
+        <div class="moment-card__media">
+          <video class="moment-card__video" data-moment-video muted loop playsinline preload="none" poster="{% static 'images/home/moments/graduation-poster.webp' %}" width="848" height="480" aria-label="Graduates in gowns and caps celebrating at a graduation ceremony">
+            <source src="{% static 'video/graduation-moments.mp4' %}" type="video/mp4">
+          </video>
+        </div>
+        <div class="moment-card__info">
+          <span class="moment-card__tag"><i data-lucide="graduation-cap" aria-hidden="true"></i>Graduation day</span>
+          <h3>Celebrating CIPS graduates</h3>
+          <p class="moment-card__more">Gowns, caps and proud families: the moment every assignment, deadline and late-night revision session leads to.</p>
+          <a class="moment-card__link" href="{% url 'cips_assignment_support' %}">CIPS assignment support <i data-lucide="arrow-right" aria-hidden="true"></i></a>
+        </div>
+        <button class="moment-card__play" type="button" data-moment-video-toggle aria-label="Pause the video" aria-pressed="false"><i data-lucide="pause" aria-hidden="true"></i></button>
+      </article>
+      <article class="moment-card moment-card--portrait" tabindex="0">
+        <div class="moment-card__media">
+          <img src="{% static 'images/home/moments/graduates-outdoors.webp' %}" width="720" height="960" alt="Three graduates in blue gowns smiling together outdoors on campus" decoding="async">
+        </div>
+        <div class="moment-card__info">
+          <span class="moment-card__tag"><i data-lucide="award" aria-hidden="true"></i>Qualified</span>
+          <h3>Qualified and proud</h3>
+          <p class="moment-card__more">Finishing a CIPD, CMI or CIPS qualification is a big step. Our support helps learners submit every assignment on time.</p>
+          <a class="moment-card__link" href="{% url 'place_order' %}">Start your order <i data-lucide="arrow-right" aria-hidden="true"></i></a>
+        </div>
+      </article>
+      <article class="moment-card moment-card--square" tabindex="0">
+        <div class="moment-card__media">
+          <img src="{% static 'images/home/moments/study-cohort.webp' %}" width="640" height="641" alt="A large class of learners posing together in a classroom" decoding="async">
+        </div>
+        <div class="moment-card__info">
+          <span class="moment-card__tag"><i data-lucide="users" aria-hidden="true"></i>Study cohorts</span>
+          <h3>Learning together</h3>
+          <p class="moment-card__more">Classes share ideas in the room. Between sessions we help with structure, referencing and meeting the assessment criteria.</p>
+          <a class="moment-card__link" href="{% url 'what_we_do' %}">How we help <i data-lucide="arrow-right" aria-hidden="true"></i></a>
+        </div>
+      </article>
+    </div>
+  </div>
+</section>
 
 <section class="section account-paths" data-home-reveal aria-labelledby="account-paths-heading">
   <div class="container">
@@ -238,7 +359,7 @@
               <figcaption>Focused support for people-practice unit planning.</figcaption>
             </figure>
             <div class="course-carousel__content">
-              <span class="course-carousel__code">CIPD support</span>
+              <span class="course-carousel__brand">{% include "partials/_body_mark.html" with body_key="cipd" body_code="CIPD" body_logo_url=awarding_body_logos.cipd %}<span class="course-carousel__code">CIPD support</span></span>
               <h3>Plan your people-practice assignment with confidence.</h3>
               <p class="course-carousel__hook">Bring your unit, evidence and deadline together in one clear support request.</p>
               <p>Support for Foundation, Associate and Advanced study across Level 3, 5 and 7 units.</p>
@@ -256,7 +377,7 @@
               <figcaption>Clear structure for management and leadership briefs.</figcaption>
             </figure>
             <div class="course-carousel__content">
-              <span class="course-carousel__code">CMI support</span>
+              <span class="course-carousel__brand">{% include "partials/_body_mark.html" with body_key="cmi" body_code="CMI" body_logo_url=awarding_body_logos.cmi %}<span class="course-carousel__code">CMI support</span></span>
               <h3>Move from a management brief to a confident next step.</h3>
               <p class="course-carousel__hook">Share the organisational setting, criteria and outcomes behind your assignment.</p>
               <p>Writing support shaped to CMI Level 2 through Level 8 units and applied management briefs.</p>
@@ -274,7 +395,7 @@
               <figcaption>Practical support for procurement and supply assignments.</figcaption>
             </figure>
             <div class="course-carousel__content">
-              <span class="course-carousel__code">CIPS support</span>
+              <span class="course-carousel__brand">{% include "partials/_body_mark.html" with body_key="cips" body_code="CIPS" body_logo_url=awarding_body_logos.cips %}<span class="course-carousel__code">CIPS support</span></span>
               <h3>Keep procurement assignments organised from brief to delivery.</h3>
               <p class="course-carousel__hook">Start with the unit, supply context and assessment requirements that shape your work.</p>
               <p>Support for CIPS learners progressing from Level 2 through Level 6 study units.</p>
@@ -294,6 +415,33 @@
         <p class="sr-only" data-course-carousel-status aria-live="polite"></p>
       </div>
     </section>
+  </div>
+</section>
+
+<section class="section providers-teaser" data-home-reveal aria-labelledby="providers-heading">
+  <div class="container">
+    <div class="section-heading">
+      <div>
+        <p class="eyebrow">Course providers</p>
+        <h2 id="providers-heading">Find an approved centre for your qualification.</h2>
+      </div>
+      <p class="lead">CIPD, CMI and CIPS each approve their own learning centres. Browse providers in the UK and the Middle East, kept separate by awarding body.</p>
+    </div>
+    <div class="providers-teaser__grid">
+      {% for body in provider_bodies %}
+        <a class="provider-card provider-card--{{ body.key }}" href="{% url 'learning_centres' %}#{{ body.key }}">
+          <span class="provider-card__media"><img src="{% static 'images/home/marquee/'|add:body.teaser_image|add:'.webp' %}" width="480" height="360" alt="" decoding="async"></span>
+          <span class="provider-card__body">
+            {% include "partials/_body_mark.html" with body_key=body.key body_code=body.code body_logo_url=body.logo_url %}
+            <strong class="provider-card__title" data-title-case>{{ body.code }} course providers</strong>
+            <span class="provider-card__field">{{ body.field }} &middot; {{ body.levels }}</span>
+            <span class="provider-card__flags" aria-label="Countries: {% for group in body.country_groups %}{{ group.name }}{% if not forloop.last %}, {% endif %}{% endfor %}">{% for group in body.country_groups %}<img src="{% static 'images/flags/'|add:group.code|add:'.svg' %}" width="26" height="20" alt="" title="{{ group.name }}">{% endfor %}</span>
+            <span class="provider-card__meta">{{ body.centre_count }} providers in {{ body.country_count }} countries</span>
+            <span class="provider-card__cta" data-title-case>View {{ body.code }} providers <i data-lucide="arrow-right" aria-hidden="true"></i></span>
+          </span>
+        </a>
+      {% endfor %}
+    </div>
   </div>
 </section>
 
@@ -380,6 +528,26 @@
         <button class="icon-button" type="button" data-carousel-next aria-label="Next review"><i data-lucide="arrow-right" aria-hidden="true"></i></button>
       </div>
     </section>
+  </div>
+</section>
+
+<section class="section service-map-section" data-home-reveal aria-labelledby="service-map-heading">
+  <div class="container service-map-layout">
+    <div class="service-map-copy">
+      <p class="eyebrow">Where we support learners</p>
+      <h2 id="service-map-heading">Supporting learners across the UK and the Middle East.</h2>
+      <p class="lead">Order online from any of these countries. Point to a flag on the map, or a country below, to see where we work.</p>
+      <div class="country-groups" data-map-list>
+        <div class="country-group"><p class="country-group__title">United Kingdom</p><ul class="country-list"><li><span class="country-chip" data-map-country="gb" tabindex="0"><img src="{% static 'images/flags/gb.svg' %}" width="28" height="21" alt=""><span><strong>United Kingdom</strong><small>London</small></span></span></li></ul></div>
+        <div class="country-group"><p class="country-group__title">Gulf countries</p><ul class="country-list"><li><span class="country-chip" data-map-country="ae" tabindex="0"><img src="{% static 'images/flags/ae.svg' %}" width="28" height="21" alt=""><span><strong>United Arab Emirates</strong><small>Dubai and Abu Dhabi</small></span></span></li><li><span class="country-chip" data-map-country="sa" tabindex="0"><img src="{% static 'images/flags/sa.svg' %}" width="28" height="21" alt=""><span><strong>Saudi Arabia</strong><small>Riyadh and Jeddah</small></span></span></li><li><span class="country-chip" data-map-country="qa" tabindex="0"><img src="{% static 'images/flags/qa.svg' %}" width="28" height="21" alt=""><span><strong>Qatar</strong><small>Doha</small></span></span></li><li><span class="country-chip" data-map-country="bh" tabindex="0"><img src="{% static 'images/flags/bh.svg' %}" width="28" height="21" alt=""><span><strong>Bahrain</strong><small>Manama</small></span></span></li><li><span class="country-chip" data-map-country="om" tabindex="0"><img src="{% static 'images/flags/om.svg' %}" width="28" height="21" alt=""><span><strong>Oman</strong><small>Muscat</small></span></span></li><li><span class="country-chip" data-map-country="kw" tabindex="0"><img src="{% static 'images/flags/kw.svg' %}" width="28" height="21" alt=""><span><strong>Kuwait</strong><small>Kuwait City</small></span></span></li></ul></div>
+        <div class="country-group"><p class="country-group__title">Egypt and the Levant</p><ul class="country-list"><li><span class="country-chip" data-map-country="eg" tabindex="0"><img src="{% static 'images/flags/eg.svg' %}" width="28" height="21" alt=""><span><strong>Egypt</strong><small>Cairo</small></span></span></li><li><span class="country-chip" data-map-country="jo" tabindex="0"><img src="{% static 'images/flags/jo.svg' %}" width="28" height="21" alt=""><span><strong>Jordan</strong><small>Amman</small></span></span></li><li><span class="country-chip" data-map-country="lb" tabindex="0"><img src="{% static 'images/flags/lb.svg' %}" width="28" height="21" alt=""><span><strong>Lebanon</strong><small>Beirut</small></span></span></li></ul></div>
+      </div>
+      <a class="text-link" href="{% url 'international_assignment_support' %}">International support details <i data-lucide="arrow-right" aria-hidden="true"></i></a>
+    </div>
+    <div class="service-map" data-service-map>
+      {% include "partials/_service_map.html" %}
+      <p class="service-map__hint"><i data-lucide="move-horizontal" aria-hidden="true"></i>Swipe the map to see the UK</p>
+    </div>
   </div>
 </section>
 

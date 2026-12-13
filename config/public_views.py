@@ -468,9 +468,19 @@ def home(request):
                 request,
                 static("images/home/learner-study.jpg"),
             ),
+            "provider_bodies": _home_provider_bodies(),
         }
     )
     return render(request, "home.html", context)
+
+
+def _home_provider_bodies():
+    """CIPD, CMI and CIPS provider summaries for the homepage teaser cards."""
+
+    from .learning_centres import provider_directory
+
+    teaser_images = {"cipd": "cipd-discussion", "cmi": "cmi-team", "cips": "cips-notes"}
+    return [dict(body, teaser_image=teaser_images[body["key"]]) for body in provider_directory()]
 
 
 def course_assignment_support(request, provider):
@@ -682,6 +692,37 @@ def what_we_do(request):
         }
     )
     return render(request, "what_we_do.html", context)
+
+
+def learning_centres(request):
+    """Course providers for CIPD, CMI and CIPS, each awarding body on its own tab."""
+
+    from .learning_centres import LAST_CHECKED, provider_directory
+
+    page_url = reverse("learning_centres")
+    page = {
+        "title": "Selected CIPD, CMI and CIPS Course Providers | CIPD Help Forum",
+        "meta_description": (
+            "Browse selected CIPD, CMI and CIPS provider listings in the UK, UAE, Saudi Arabia, Qatar, "
+            "Bahrain and Oman, with links to each awarding body's official finder."
+        ),
+        "heading": "Browse selected CIPD, CMI and CIPS course providers.",
+        "lead": (
+            "Each awarding body approves its own study centres. Browse selected providers in the UK and "
+            "the Middle East, then confirm each centre's current status on the official finder."
+        ),
+    }
+    context = _site_context()
+    context.update(
+        {
+            "page": page,
+            "bodies": provider_directory(),
+            "last_checked": LAST_CHECKED,
+            "canonical_url": _public_absolute_url(request, page_url),
+            "home_canonical_url": _public_absolute_url(request, reverse("home")),
+        }
+    )
+    return render(request, "learning_centres.html", context)
 
 
 def qualification_guide(request, provider):
