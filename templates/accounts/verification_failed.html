@@ -1,17 +1,14 @@
-{% extends "base.html" %}
+{% extends "auth_base.html" %}
 
 {% block title %}Email Verification Link Invalid | CIPD Help Forum{% endblock %}
-{% block body_class %}auth-page{% endblock %}
-{% block content %}
-<div class="auth-layout">
-  <aside class="auth-aside">
-    <p class="eyebrow">Account verification</p>
-    <h1>Your verification link needs attention.</h1>
-    <p>Verification links are single-use and expire to protect your account and order information.</p>
-  </aside>
-  <section class="auth-panel">
+
+{% block auth_eyebrow %}Account verification{% endblock %}
+{% block auth_aside_title %}Your verification link needs attention.{% endblock %}
+{% block auth_aside_text %}<p>Verification links are single-use and expire to protect your account and order information.</p>{% endblock %}
+
+{% block auth_card %}
     <div class="auth-form">
-      <a class="brand" href="{% url 'home' %}"><span class="brand-mark" aria-hidden="true">C</span><span class="brand-name">CIPD Help <strong>Forum</strong></span></a>
+      <a class="brand" href="{% url 'home' %}" aria-label="CIPD Help Forum home"><span class="brand-mark" aria-hidden="true">C</span><span class="brand-name">CIPD Help <strong>Forum</strong></span></a>
       <h1>Unable to verify your email</h1>
       <div class="form-alert form-alert--error" role="alert" aria-live="assertive">
         <i data-lucide="circle-alert" aria-hidden="true"></i>
@@ -19,12 +16,10 @@
       </div>
       {% if request.user.is_authenticated and not request.user.is_email_verified %}
       <p>Return to email verification to request a new link.</p>
-      <a class="button button-primary" href="{% url 'accounts:verification_pending' %}">Request another link <i data-lucide="refresh-cw" aria-hidden="true"></i></a>
+      <a class="button button-primary button--contact" href="{% url 'accounts:verification_pending' %}">Request another link <i data-lucide="refresh-cw" aria-hidden="true"></i></a>
       {% else %}
       <p>Log in to request another verification link for your account.</p>
-      <a class="button button-primary" href="{% url 'accounts:login' %}">Log in <i data-lucide="log-in" aria-hidden="true"></i></a>
+      <a class="button button-primary button--login" href="{% url 'accounts:login' %}">Log in <i data-lucide="log-in" aria-hidden="true"></i></a>
       {% endif %}
     </div>
-  </section>
-</div>
 {% endblock %}

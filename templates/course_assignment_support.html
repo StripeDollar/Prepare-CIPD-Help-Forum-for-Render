@@ -71,8 +71,8 @@
     <h1>{{ page.heading }}</h1>
     <p class="lead">{{ page.lead }}</p>
     <div class="hero-actions">
-      <a class="button button-primary" href="{% url 'quote' %}">Request a quote <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
-      <a class="button button-secondary" href="{{ course_directory_url }}">Explore {{ page.provider }} courses <i data-lucide="book-open" aria-hidden="true"></i></a>
+      <a class="button button-primary button--quote" href="{% url 'quote' %}">Request a quote <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+      <a class="button button-secondary button--explore" href="{{ course_directory_url }}">Explore {{ page.provider }} courses <i data-lucide="book-open" aria-hidden="true"></i></a>
     </div>
     <p class="independent-note">CIPD Help Forum is an independent support service and is not affiliated with or endorsed by {{ page.provider }}.</p>
   </div>
@@ -93,7 +93,7 @@
         <li><i data-lucide="check" aria-hidden="true"></i><span>{{ point }}</span></li>
         {% endfor %}
       </ul>
-      <a class="button button-primary" href="{% url 'place_order' %}">Start an order <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+      <a class="button button-primary button--order" href="{% url 'place_order' %}">Start an order <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
     </div>
   </div>
 </section>
@@ -147,7 +147,7 @@
       <p class="eyebrow">Questions answered</p>
       <h2>{{ page.provider }} support FAQs</h2>
       <p>Share your course level, unit and assignment requirements if you need help with a specific brief.</p>
-      <a class="button button-primary" href="{% url 'contact' %}">Contact support <i data-lucide="message-square-text" aria-hidden="true"></i></a>
+      <a class="button button-primary button--contact" href="{% url 'contact' %}">Contact support <i data-lucide="message-square-text" aria-hidden="true"></i></a>
     </aside>
     <div class="accordion" data-accordion>
       {% for faq in page.faq_items %}
@@ -167,8 +167,8 @@
       <p>Send the brief, unit, word count and deadline for a clear next step.</p>
     </div>
     <div class="cta-actions">
-      <a class="button button-light" href="{% url 'quote' %}">Request a quote <i data-lucide="message-square-text" aria-hidden="true"></i></a>
-      <a class="button button-secondary" href="{% url 'place_order' %}">Place an order <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+      <a class="button button-light button--quote" href="{% url 'quote' %}">Request a quote <i data-lucide="message-square-text" aria-hidden="true"></i></a>
+      <a class="button button-secondary button--order" href="{% url 'place_order' %}">Place an order <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
     </div>
   </div>
 </section>

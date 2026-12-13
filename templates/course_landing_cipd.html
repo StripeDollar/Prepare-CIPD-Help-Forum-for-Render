@@ -71,8 +71,8 @@
           <h1 id="cipd-course-home-heading">CIPD assignment support for the people-practice level you are studying.</h1>
           <p class="cipd-course-home__lead">Find a dedicated starting point for CIPD Level 3, Level 5 or Level 7. Build your request around the exact unit, assessment brief, word count and deadline.</p>
           <div class="cipd-course-home__actions">
-            <a class="button button-primary" href="{% url 'place_order' %}">Start a CIPD order <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
-            <a class="button button-secondary" href="#cipd-levels">Choose your level <i data-lucide="arrow-down" aria-hidden="true"></i></a>
+            <a class="button button-primary button--order" href="{% url 'place_order' %}">Start a CIPD order <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+            <a class="button button-secondary button--explore" href="#cipd-levels">Choose your level <i data-lucide="arrow-down" aria-hidden="true"></i></a>
           </div>
         </div>
         <figure class="cipd-course-home__image">
@@ -122,6 +122,6 @@
     </div>
   </section>
 
-  <section class="cipd-course-home__closing"><div class="container cipd-course-home__closing-inner"><div><h2>Ready to discuss your CIPD assignment?</h2><p>Send the level, unit, brief and deadline for a clear next step.</p></div><a class="button" href="{% url 'quote' %}">Request a quote <i data-lucide="arrow-up-right" aria-hidden="true"></i></a></div></section>
+  <section class="cipd-course-home__closing"><div class="container cipd-course-home__closing-inner"><div><h2>Ready to discuss your CIPD assignment?</h2><p>Send the level, unit, brief and deadline for a clear next step.</p></div><a class="button button--quote" href="{% url 'quote' %}">Request a quote <i data-lucide="arrow-up-right" aria-hidden="true"></i></a></div></section>
 </div>
 {% endblock %}

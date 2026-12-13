@@ -1,0 +1,25 @@
+{% load static %}{% comment %}
+  Service banners. Each banner is a single clickable card that points the
+  visitor to one next step. Rendered under the header on inner pages and
+  directly beneath the hero on the homepage.
+{% endcomment %}
+<section class="site-announcements{% if announcements_modifier %} site-announcements--{{ announcements_modifier }}{% endif %}" aria-label="Service announcements">
+  <div class="container site-announcements__inner">
+    <a class="announcement-banner announcement-banner--learner" href="{{ whatsapp_url|default:'https://wa.me/447446981582' }}" target="_blank" rel="noopener noreferrer" aria-label="CIPD, CMI and CIPS learners: get focused support for your unit, brief and deadline. Chat with CIPD Help Forum on WhatsApp at +44 7446 981582 (opens in a new tab)">
+      <span class="announcement-banner__icon announcement-banner__icon--whatsapp" aria-hidden="true"><img src="{% static 'images/social/whatsapp.svg' %}" alt="" width="20" height="20"></span>
+      <span class="announcement-banner__body">
+        <strong>CIPD, CMI &amp; CIPS learners</strong>
+        <span>Get focused support for your unit, brief and deadline.</span>
+      </span>
+      <span class="announcement-banner__cta announcement-banner__whatsapp"><span class="announcement-banner__cta-label">WhatsApp +44 7446 981582</span><i data-lucide="arrow-up-right" aria-hidden="true"></i></span>
+    </a>
+    <a class="announcement-banner announcement-banner--turnitin" href="{% url 'home' %}#turnitin" aria-label="Turnitin-checked: every CIPD, CMI and CIPS paper is checked for similarity and AI writing before delivery. See how it works">
+      <span class="announcement-banner__icon announcement-banner__icon--turnitin" aria-hidden="true">{% include "partials/_turnitin_mark.html" %}</span>
+      <span class="announcement-banner__body">
+        <strong>Checked through Turnitin</strong>
+        <span>Every CIPD, CMI &amp; CIPS paper is checked for similarity and AI writing before delivery.</span>
+      </span>
+      <span class="announcement-banner__cta"><span class="announcement-banner__cta-label">See how</span><i data-lucide="arrow-right" aria-hidden="true"></i></span>
+    </a>
+  </div>
+</section>

@@ -1,27 +1,26 @@
-{% extends "base.html" %}
+{% extends "auth_base.html" %}
 
 {% block title %}Administrator sign in | CIPD Help Forum{% endblock %}
-{% block body_class %}auth-page{% endblock %}
 
-{% block content %}
+{% block auth_aside_label %}Administrator workspace{% endblock %}
+{% block auth_eyebrow %}Restricted access{% endblock %}
+{% block auth_aside_title %}Administrator workspace{% endblock %}
+{% block auth_aside_text %}<p>Sign in with an authorised administrator account to manage orders, users, payments, and content.</p>{% endblock %}
+{% block auth_features %}
+  <div class="auth-features" aria-label="Administrator workspace areas">
+    <span><i data-lucide="shield-check" aria-hidden="true"></i>Account and writer approval</span>
+    <span><i data-lucide="clipboard-list" aria-hidden="true"></i>Order allocation and oversight</span>
+    <span><i data-lucide="bar-chart-3" aria-hidden="true"></i>Payment and content administration</span>
+  </div>
+{% endblock %}
+
+{% block auth_card %}
   {% url 'accounts:login' as account_login_url %}
   {% url 'home' as home_url %}
-  <section class="auth-layout">
-    <aside class="auth-aside">
-      <p class="eyebrow">Restricted access</p>
-      <h1>Administrator workspace</h1>
-      <p>Sign in with an authorised administrator account to manage orders, users, payments, and content.</p>
-      <div class="auth-features" aria-label="Administrator workspace areas">
-        <span><i data-lucide="shield-check" aria-hidden="true"></i>Account and writer approval</span>
-        <span><i data-lucide="clipboard-list" aria-hidden="true"></i>Order allocation and oversight</span>
-        <span><i data-lucide="bar-chart-3" aria-hidden="true"></i>Payment and content administration</span>
-      </div>
-    </aside>
-    <div class="auth-panel">
-      <form class="auth-form" method="post">
+      <form class="auth-form" method="post" aria-labelledby="admin-login-heading">
         {% csrf_token %}
-        <a class="brand" href="{{ home_url }}"><span class="brand-mark" aria-hidden="true">C</span><span class="brand-name">CIPD Help <strong>Forum</strong></span></a>
-        <h1>Administrator sign in</h1>
+        <a class="brand" href="{{ home_url }}" aria-label="CIPD Help Forum home"><span class="brand-mark" aria-hidden="true">C</span><span class="brand-name">CIPD Help <strong>Forum</strong></span></a>
+        <h1 id="admin-login-heading">Administrator sign in</h1>
         <p>Use your authorised administrator email and password.</p>
         {% if form.non_field_errors %}
           <div class="form-alert" role="alert">
@@ -45,6 +44,4 @@
         </div>
         <button class="button button-primary" type="submit">Sign in <i data-lucide="log-in" aria-hidden="true"></i></button>
       </form>
-    </div>
-  </section>
 {% endblock %}

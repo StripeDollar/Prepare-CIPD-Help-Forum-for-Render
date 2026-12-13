@@ -39,7 +39,7 @@
         <p class="field-help">{{ pricing.words_per_page }} words equals one standard page.</p>
       </div>
       {{ currency_rates|json_script:"quote-currency-rates" }}
-      <button class="button button-primary" type="submit">Calculate estimate <i data-lucide="calculator" aria-hidden="true"></i></button>
+      <button class="button button-primary button--quote" type="submit">Calculate estimate <i data-lucide="calculator" aria-hidden="true"></i></button>
     </form>
     <aside class="form-sidebar">
       <section class="side-panel">
@@ -54,7 +54,7 @@
       <section class="side-panel">
         <h3>Continue with an order</h3>
         <p>Log in or create an account to save the course, unit, files and deadline with your order.</p>
-        <a class="button button-secondary button-sm" href="{% url 'login' %}?next={% url 'orders:create' %}">Log in to place an order <i data-lucide="log-in" aria-hidden="true"></i></a>
+        <a class="button button-secondary button-sm button--login" href="{% url 'login' %}?next={% url 'orders:create' %}">Log in to place an order <i data-lucide="log-in" aria-hidden="true"></i></a>
       </section>
     </aside>
   </div>

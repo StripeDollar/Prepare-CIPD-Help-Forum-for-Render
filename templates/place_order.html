@@ -118,7 +118,7 @@
       <input type="hidden" name="estimated_total" data-hidden-total>
       <label class="checkbox-field"><input name="terms_accepted" type="checkbox"{% if order_errors.terms_accepted %} aria-invalid="true" aria-describedby="order-terms-errors"{% endif %} required><span>I have read and accept the <a class="auth-link" href="{{ terms_url|default:'/terms-and-conditions/' }}">Terms &amp; Conditions</a> and <a class="auth-link" href="{{ refund_url|default:'/refund-policy/' }}">Refund Policy</a>.</span></label>
       {% if order_errors.terms_accepted %}<div class="field-error-list" id="order-terms-errors" role="alert">{% for error in order_errors.terms_accepted %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>{% endif %}
-      <button class="button button-primary" type="submit">Save brief and continue <i data-lucide="arrow-right" aria-hidden="true"></i></button>
+      <button class="button button-primary button--order" type="submit">Save brief and continue <i data-lucide="arrow-right" aria-hidden="true"></i></button>
     </form>
     <aside class="form-sidebar">
       <section class="side-panel">
@@ -130,7 +130,7 @@
         </div>
         <p style="margin-top:13px;">The final price is confirmed after the brief has been reviewed.</p>
       </section>
-      <section class="side-panel"><h3>Already a learner?</h3><p>Log in, then create and manage your order from the learner dashboard.</p><a class="button button-secondary button-sm" href="{{ order_login_url }}">Log in <i data-lucide="log-in" aria-hidden="true"></i></a></section>
+      <section class="side-panel"><h3>Already a learner?</h3><p>Log in, then create and manage your order from the learner dashboard.</p><a class="button button-secondary button-sm button--login" href="{{ order_login_url }}">Log in <i data-lucide="log-in" aria-hidden="true"></i></a></section>
       <section class="side-panel"><h3>New learner?</h3><p>You can also create a learner account before entering an order.</p><a class="text-link" href="{% url 'accounts:register_client' %}">Create learner account <i data-lucide="user-plus" aria-hidden="true"></i></a><p style="margin-top:12px;">Want to work as a writer? <a class="auth-link" href="{% url 'accounts:register_writer' %}">Register as a writer</a>.</p></section>
     </aside>
   </div>

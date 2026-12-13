@@ -18,6 +18,9 @@
   <link rel="icon" type="image/png" sizes="512x512" href="{% static 'images/brand/cipd-help-forum-favicon.png' %}">
   <link rel="apple-touch-icon" href="{% static 'images/brand/cipd-help-forum-favicon.png' %}">
   <link rel="manifest" href="{% static 'site.webmanifest' %}">
+  <script>(function(){try{var t=localStorage.getItem("cipd-help-theme");if(t!=="dark"&&t!=="light"){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";}document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+  <link rel="preload" href="{% static 'fonts/dm-sans-latin.woff2' %}" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="{% static 'fonts/fraunces-latin.woff2' %}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{% static 'css/fonts.css' %}">
   <link rel="stylesheet" href="{% static 'css/main.css' %}">
   {% block extra_css %}{% endblock %}
@@ -43,11 +46,11 @@
         <span class="brand-name">CIPD Help <strong>Forum</strong></span>
       </a>
 
-      <button class="icon-button mobile-menu-toggle" type="button" aria-label="Open menu" aria-expanded="false" data-menu-toggle>
+      <button class="icon-button mobile-menu-toggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="primary-navigation" data-menu-toggle>
         <i data-lucide="menu" aria-hidden="true"></i>
       </button>
 
-      <nav class="primary-nav" aria-label="Primary navigation" data-primary-nav>
+      <nav class="primary-nav" id="primary-navigation" aria-label="Primary navigation" data-primary-nav>
         <a class="nav-link nav-link--home {% block nav_home %}{% endblock %}" href="{{ home_url|default:'/' }}">Home</a>
         <a class="nav-link nav-link--about {% block nav_about %}{% endblock %}" href="{% url 'about' %}">About</a>
         <a class="nav-link nav-link--services {% block nav_services %}{% endblock %}" href="{{ services_url|default:'/services/' }}">Services</a>
@@ -76,16 +79,16 @@
         <a class="nav-link nav-link--contact {% block nav_contact %}{% endblock %}" href="{{ contact_url|default:'/contact/' }}">Contact</a>
         <a class="nav-link nav-link--pricing" href="{% url 'orders:quote' %}">Pricing</a>
         <div class="nav-mobile-actions">
-          <a class="button nav-mobile-login" href="{% url 'login' %}"><i data-lucide="log-in" aria-hidden="true"></i>Log in</a>
-          <a class="button nav-mobile-register" href="{% url 'register' %}"><i data-lucide="user-plus" aria-hidden="true"></i>Create account</a>
-          <a class="button nav-mobile-order" href="{% url 'place_order' %}"><i data-lucide="arrow-up-right" aria-hidden="true"></i>Place order now</a>
+          <a class="button nav-mobile-login button--login" href="{% url 'login' %}"><i data-lucide="log-in" aria-hidden="true"></i>Log in</a>
+          <a class="button nav-mobile-register button--account" href="{% url 'register' %}"><i data-lucide="user-plus" aria-hidden="true"></i>Create account</a>
+          <a class="button nav-mobile-order button--order" href="{% url 'place_order' %}"><i data-lucide="arrow-up-right" aria-hidden="true"></i>Place order now</a>
         </div>
       </nav>
 
       <div class="nav-actions">
         <a class="login-link nav-login" href="{% url 'login' %}"><i data-lucide="log-in" aria-hidden="true"></i><span>Log in</span></a>
-        <a class="button nav-register" href="{% url 'register' %}"><i data-lucide="user-plus" aria-hidden="true"></i>Create account</a>
-        <a class="button button-primary nav-order" href="{% url 'place_order' %}">Place order now <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+        <a class="button nav-register button--account" href="{% url 'register' %}"><i data-lucide="user-plus" aria-hidden="true"></i>Create account</a>
+        <a class="button button-primary nav-order button--order" href="{% url 'place_order' %}">Place order now <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
         <button class="icon-button theme-toggle" type="button" aria-label="Use dark mode" title="Toggle color theme" data-theme-toggle>
           <i data-lucide="moon" aria-hidden="true"></i>
         </button>
@@ -93,27 +96,7 @@
     </div>
   </header>
 
-  <section class="site-announcements" aria-label="Service announcements">
-    <div class="container site-announcements__inner">
-      {% block home_alert %}{% endblock %}
-      <div class="announcement-banner announcement-banner--learner">
-        <span class="announcement-banner__signal" aria-hidden="true"></span>
-        <p><strong>CIPD, CMI &amp; CIPS learners:</strong> Get focused support for your unit, brief and deadline.</p>
-        <a class="announcement-banner__whatsapp" href="{{ whatsapp_url|default:'https://wa.me/447446981582' }}" target="_blank" rel="noopener noreferrer" aria-label="Chat with CIPD Help Forum on WhatsApp at +44 7446 981582">
-          <img src="{% static 'images/social/whatsapp.svg' %}" alt="" width="18" height="18">
-          <span>WhatsApp +44 7446 981582</span>
-          <i data-lucide="arrow-up-right" aria-hidden="true"></i>
-        </a>
-      </div>
-      <div class="announcement-banner announcement-banner--integrity">
-        <span class="announcement-banner__integrity-mark" aria-hidden="true">
-          <!-- Replace this generic integrity mark with a self-hosted, approved Turnitin asset when written permission is available. -->
-          <i data-lucide="shield-check"></i>
-        </span>
-        <p><strong>Originality review:</strong> Ask about similarity and AI-writing checks before delivery.</p>
-      </div>
-    </div>
-  </section>
+  {% block announcements %}{% include "partials/_announcements.html" %}{% endblock %}
 
   {% if messages %}
     <div class="flash-region container" aria-live="polite">

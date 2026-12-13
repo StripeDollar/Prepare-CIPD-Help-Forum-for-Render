@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load static %}
 
 {% block title %}Services | CIPD Help Forum{% endblock %}
 {% block meta_description %}Explore assignment writing, unit-aware briefing, referencing, revision and secure file support for CIPD, CMI and CIPS learners.{% endblock %}
@@ -52,7 +53,10 @@
 <section class="section canvas">
   <div class="container split-layout">
     <div class="media-frame">
-      <img src="https://images.unsplash.com/photo-1457369804613-52c61a468e7d?auto=format&fit=crop&w=1000&q=85" alt="Open notebook and pen prepared for academic work">
+      <picture>
+        <source type="image/webp" srcset="{% static 'images/home/brief-and-notes-720.webp' %} 720w, {% static 'images/home/brief-and-notes-1200.webp' %} 1200w" sizes="(max-width: 860px) calc(100vw - 32px), 520px">
+        <img src="{% static 'images/home/brief-and-notes.jpg' %}" width="1400" height="933" loading="lazy" decoding="async" alt="Learner writing notes beside a study planner">
+      </picture>
       <div class="image-note">A clear brief gives you a clearer quote and smoother order process.</div>
     </div>
     <div>
@@ -64,7 +68,7 @@
         <li><i data-lucide="check" aria-hidden="true"></i><span>Page estimates are rounded to one decimal place where needed.</span></li>
         <li><i data-lucide="check" aria-hidden="true"></i><span>Your confirmed calculation is retained with the order.</span></li>
       </ul>
-      <a class="button button-primary" href="{{ quote_url|default:'/messages/quote/' }}">Calculate a quote <i data-lucide="calculator" aria-hidden="true"></i></a>
+      <a class="button button-primary button--quote" href="{{ quote_url|default:'/messages/quote/' }}">Calculate a quote <i data-lucide="calculator" aria-hidden="true"></i></a>
     </div>
   </div>
 </section>
@@ -84,7 +88,7 @@
 <section class="cta-band">
   <div class="container cta-inner">
     <div><h2>Need to check the scope first?</h2><p>Send your course and word count. We will return a clear estimate before you create an order.</p></div>
-    <div class="cta-actions"><a class="button button-light" href="{{ quote_url|default:'/messages/quote/' }}">Request a quote <i data-lucide="message-square-text" aria-hidden="true"></i></a><a class="button button-secondary" href="{{ order_url|default:'/place-order/' }}">Place an order <i data-lucide="arrow-up-right" aria-hidden="true"></i></a></div>
+    <div class="cta-actions"><a class="button button-light button--quote" href="{{ quote_url|default:'/messages/quote/' }}">Request a quote <i data-lucide="message-square-text" aria-hidden="true"></i></a><a class="button button-secondary button--order" href="{{ order_url|default:'/place-order/' }}">Place an order <i data-lucide="arrow-up-right" aria-hidden="true"></i></a></div>
   </div>
 </section>
 {% endblock %}

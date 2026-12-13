@@ -87,7 +87,7 @@
           <p class="cmi-course-home__eyebrow">CMI Courses</p>
           <h1 id="cmi-course-home-heading">CMI assignment support, organised by your management and leadership level.</h1>
           <p class="cmi-course-home__lead">Explore a focused route for CMI Level 2 through Level 8. Start with the management setting, unit and assessment criteria behind your assignment.</p>
-          <div class="cmi-course-home__actions"><a class="button button-primary" href="{% url 'place_order' %}">Start a CMI order <i data-lucide="arrow-up-right" aria-hidden="true"></i></a><a class="button button-secondary" href="#cmi-levels">View all levels <i data-lucide="arrow-down" aria-hidden="true"></i></a></div>
+          <div class="cmi-course-home__actions"><a class="button button-primary button--order" href="{% url 'place_order' %}">Start a CMI order <i data-lucide="arrow-up-right" aria-hidden="true"></i></a><a class="button button-secondary button--explore" href="#cmi-levels">View all levels <i data-lucide="arrow-down" aria-hidden="true"></i></a></div>
         </div>
       </div>
     </div>
@@ -101,6 +101,6 @@
 
   <section class="cmi-course-home__faq" aria-labelledby="cmi-faq-heading"><div class="container cmi-course-home__faq-grid"><div class="cmi-course-home__faq-intro"><p class="cmi-course-home__eyebrow">Questions answered</p><h2 id="cmi-faq-heading">CMI course FAQs</h2><p>CIPD Help Forum is an independent support service and is not affiliated with or endorsed by CMI.</p></div><div class="cmi-course-home__faq-list">{% for faq in page.faq_items %}<details{% if forloop.first %} open{% endif %}><summary>{{ faq.question }}</summary><p>{{ faq.answer }}</p></details>{% endfor %}</div></div></section>
 
-  <section class="cmi-course-home__closing"><div class="container cmi-course-home__closing-inner"><div><h2>Ready to discuss your CMI assignment?</h2><p>Share your level, unit, criteria and deadline for a clear next step.</p></div><a class="button" href="{% url 'quote' %}">Request a quote <i data-lucide="arrow-up-right" aria-hidden="true"></i></a></div></section>
+  <section class="cmi-course-home__closing"><div class="container cmi-course-home__closing-inner"><div><h2>Ready to discuss your CMI assignment?</h2><p>Share your level, unit, criteria and deadline for a clear next step.</p></div><a class="button button--quote" href="{% url 'quote' %}">Request a quote <i data-lucide="arrow-up-right" aria-hidden="true"></i></a></div></section>
 </div>
 {% endblock %}

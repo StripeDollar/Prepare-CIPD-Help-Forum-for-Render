@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load static %}
 
 {% block title %}About | CIPD Help Forum{% endblock %}
 {% block meta_description %}Learn how CIPD Help Forum supports CIPD, CMI and CIPS learners with a clear, secure academic support process.{% endblock %}
@@ -23,7 +24,10 @@
       <div class="notice"><i data-lucide="info" aria-hidden="true"></i><span>We are an independent service and are not affiliated with, approved by, or endorsed by CIPD, CMI or CIPS.</span></div>
     </div>
     <div class="media-frame">
-      <img src="https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=1000&q=85" alt="Learners discussing notes during a study session">
+      <picture>
+        <source type="image/webp" srcset="{% static 'images/home/cips-procurement-720.webp' %} 720w, {% static 'images/home/cips-procurement-1200.webp' %} 1200w" sizes="(max-width: 860px) calc(100vw - 32px), 520px">
+        <img src="{% static 'images/home/cips-procurement.jpg' %}" width="1400" height="933" loading="lazy" decoding="async" alt="Learners taking notes during a professional study session">
+      </picture>
       <div class="image-note">Course-aware support, responsive communication and a clear order trail.</div>
     </div>
   </div>
@@ -81,7 +85,7 @@
 <section class="cta-band">
   <div class="container cta-inner">
     <div><h2>Start with a brief, not a commitment.</h2><p>Tell us what you are working on and we will return a clear, no-obligation quote.</p></div>
-    <div class="cta-actions"><a class="button button-light" href="{{ quote_url|default:'/messages/quote/' }}">Request a quote <i data-lucide="arrow-up-right" aria-hidden="true"></i></a></div>
+    <div class="cta-actions"><a class="button button-light button--quote" href="{{ quote_url|default:'/messages/quote/' }}">Request a quote <i data-lucide="arrow-up-right" aria-hidden="true"></i></a></div>
   </div>
 </section>
 {% endblock %}

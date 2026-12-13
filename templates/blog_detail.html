@@ -77,10 +77,10 @@
     {% if blog_preview_pages %}
       <div class="document-preview-viewer" data-document-preview-viewer>
         <div class="protected-preview-controls" role="group" aria-label="Document zoom controls">
-          <button class="button button-secondary button-sm" type="button" data-preview-zoom="out" disabled>Zoom Out</button>
+          <button class="button button-secondary button-sm button--neutral" type="button" data-preview-zoom="out" disabled>Zoom Out</button>
           <output class="protected-preview-zoom-level" data-preview-zoom-level aria-live="polite" aria-label="Zoom level">100%</output>
-          <button class="button button-secondary button-sm" type="button" data-preview-zoom="in">Zoom In</button>
-          <button class="button button-quiet button-sm" type="button" data-preview-zoom="reset" disabled>Reset Zoom</button>
+          <button class="button button-secondary button-sm button--neutral" type="button" data-preview-zoom="in">Zoom In</button>
+          <button class="button button-quiet button-sm button--neutral" type="button" data-preview-zoom="reset" disabled>Reset Zoom</button>
         </div>
         <div class="protected-preview" data-protected-preview tabindex="0" aria-label="Scrollable document preview">
           {% for page in blog_preview_pages %}

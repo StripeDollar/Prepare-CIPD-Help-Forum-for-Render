@@ -98,6 +98,7 @@ TEMPLATES = [
                 "django.contrib.messages.context_processors.messages",
                 "accounts.context_processors.current_profile",
                 "content.context_processors.public_site_settings",
+                "content.context_processors.brand_assets",
             ],
         },
     },

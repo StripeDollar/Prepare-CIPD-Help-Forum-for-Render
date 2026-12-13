@@ -18,14 +18,33 @@
   ]);
   const titleCaseWordPattern = /[\p{L}\p{N}]+(?:['\u2019][\p{L}\p{N}]+)*/gu;
 
+  // Email addresses, web addresses and domains must keep their original casing.
+  const preservedTokenPattern = /[^\s@<>()]+@[^\s@<>()]+\.[A-Za-z]{2,}|(?:https?:\/\/|www\.)[^\s<>()]+|\b[a-z0-9-]+\.(?:com|co\.uk|org|net|uk|io)\b/gi;
+
   const toTitleCase = (value) => {
+    preservedTokenPattern.lastIndex = 0;
+    if (preservedTokenPattern.test(value)) {
+      preservedTokenPattern.lastIndex = 0;
+      let result = "";
+      let cursor = 0;
+      for (const match of value.matchAll(preservedTokenPattern)) {
+        result += casePlainText(value.slice(cursor, match.index)) + match[0];
+        cursor = match.index + match[0].length;
+      }
+      return result + casePlainText(value.slice(cursor));
+    }
+    return casePlainText(value);
+  };
+
+  const casePlainText = (value) => {
     const words = Array.from(value.matchAll(titleCaseWordPattern));
     if (!words.length) return value;
     const firstWord = words[0].index;
     const lastWord = words[words.length - 1].index;
     return value.replace(titleCaseWordPattern, (word, offset) => {
       const lower = word.toLocaleLowerCase("en");
-      const special = titleCaseSpecialWords.get(lower);
+      // "us" is only the country when it was written in capitals ("Contact us" stays a pronoun).
+      const special = lower === "us" && word !== "US" ? null : titleCaseSpecialWords.get(lower);
       if (special) return special;
       if (lower === "i") return "I";
       if (titleCaseSmallWords.has(lower) && offset !== firstWord && offset !== lastWord) return lower;
@@ -66,14 +85,17 @@
     });
     const nodes = [];
     while (walker.nextNode()) nodes.push(walker.currentNode);
-    const original = nodes.map((node) => node.nodeValue).join("");
+    // Join text nodes with a private-use separator so words in adjacent
+    // elements (for example "<span>CIPD</span><small>People</small>") are
+    // never merged into a single word before casing.
+    const separator = "\uE000";
+    const original = nodes.map((node) => node.nodeValue).join(separator);
     const cased = toTitleCase(original);
     if (original === cased) return;
-    let offset = 0;
-    nodes.forEach((node) => {
-      const nextValue = cased.slice(offset, offset + node.nodeValue.length);
-      offset += node.nodeValue.length;
-      if (nextValue !== node.nodeValue) node.nodeValue = nextValue;
+    const parts = cased.split(separator);
+    if (parts.length !== nodes.length) return;
+    nodes.forEach((node, index) => {
+      if (parts[index] !== node.nodeValue) node.nodeValue = parts[index];
     });
   };
 

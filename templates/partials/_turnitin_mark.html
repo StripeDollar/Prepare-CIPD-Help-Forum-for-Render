@@ -1,0 +1,4 @@
+{% comment %}
+  Shows the approved Turnitin logo once static/images/brand/turnitin-logo.(svg|png|webp)
+  exists (see content.context_processors.brand_assets); otherwise a neutral text mark.
+{% endcomment %}<span class="turnitin-mark{% if turnitin_logo_url %} turnitin-mark--logo{% endif %}">{% if turnitin_logo_url %}<img src="{{ turnitin_logo_url }}" alt="Turnitin" width="132" height="34" decoding="async">{% else %}<i data-lucide="shield-check" aria-hidden="true"></i><span class="turnitin-mark__text">Turnitin<sup>&reg;</sup></span>{% endif %}</span>

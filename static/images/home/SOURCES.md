@@ -11,5 +11,9 @@ CMI, CIPS, the people shown, or their organisations.
 - `cips-procurement.*`: [The Climate Reality Project, people taking notes](https://unsplash.com/photos/selective-focus-photography-of-people-sitting-on-chairs-while-writing-on-notebooks-Hb6uWq0i4MI)
 - `brief-and-notes.*`: [Cathryn Lavery, person writing in a planner](https://images.unsplash.com/photo-1456324504439-367cee3b3c32)
 
+The same files are reused on the About page (`cips-procurement.*`), the
+Services page (`brief-and-notes.*`) and as the sign-in/registration backdrop
+(`learner-study-1200.webp`), so no public page depends on a third-party image host.
+
 Each image has a JPEG fallback and 720px and 1200px WebP derivatives for the
 responsive homepage image elements.

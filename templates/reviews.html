@@ -26,7 +26,7 @@
           <span class="rating-value">--</span>
           <p>There are no approved learner reviews yet.</p>
         {% endif %}
-        <a class="button button-secondary" href="{% url 'place_order' %}">Start your order <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+        <a class="button button-secondary button--order" href="{% url 'place_order' %}">Start your order <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
       </div>
       <div class="review-carousel" data-review-carousel aria-label="Learner reviews">
         {% if featured_reviews %}

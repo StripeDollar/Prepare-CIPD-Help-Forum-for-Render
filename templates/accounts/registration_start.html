@@ -28,14 +28,14 @@
           <p class="account-choice-card__label">Existing learner</p>
           <h2>Log in and continue.</h2>
           <p>Use your existing learner account to recover the saved brief and continue to the order form.</p>
-          <a class="button button-primary" href="{{ login_url }}">Log in and continue <i data-lucide="arrow-right" aria-hidden="true"></i></a>
+          <a class="button button-primary button--login" href="{{ login_url }}">Log in and continue <i data-lucide="arrow-right" aria-hidden="true"></i></a>
         </article>
         <article class="account-choice-card account-choice-card--learner">
           <span class="account-choice-card__icon" aria-hidden="true"><i data-lucide="user-plus"></i></span>
           <p class="account-choice-card__label">New learner</p>
           <h2>Create a learner account.</h2>
           <p>Verify your email address, then return to the saved order brief to add files and submit it.</p>
-          <a class="button button-secondary" href="{{ client_register_url }}">Create learner account <i data-lucide="arrow-right" aria-hidden="true"></i></a>
+          <a class="button button-secondary button--account" href="{{ client_register_url }}">Create learner account <i data-lucide="arrow-right" aria-hidden="true"></i></a>
         </article>
       {% else %}
         <article class="account-choice-card account-choice-card--learner">
@@ -43,14 +43,14 @@
           <p class="account-choice-card__label">Learner or customer</p>
           <h2>Create an account for orders.</h2>
           <p>Use a learner account to place orders, store files, make payments, track delivery, and send messages.</p>
-          <div class="account-choice-card__actions"><a class="button button-primary" href="{{ client_register_url }}">Create learner account <i data-lucide="user-plus" aria-hidden="true"></i></a><a class="text-link" href="{% url 'place_order' %}">Place an order first <i data-lucide="arrow-right" aria-hidden="true"></i></a></div>
+          <div class="account-choice-card__actions"><a class="button button-primary button--account" href="{{ client_register_url }}">Create learner account <i data-lucide="user-plus" aria-hidden="true"></i></a><a class="text-link" href="{% url 'place_order' %}">Place an order first <i data-lucide="arrow-right" aria-hidden="true"></i></a></div>
         </article>
         <article class="account-choice-card account-choice-card--writer">
           <span class="account-choice-card__icon" aria-hidden="true"><i data-lucide="pen-line"></i></span>
           <p class="account-choice-card__label">Writer</p>
           <h2>Create a writer account.</h2>
           <p>Verify your email address, then wait for administrator approval before accessing available assignments.</p>
-          <a class="button button-secondary" href="{{ writer_register_url }}">Register as a writer <i data-lucide="arrow-right" aria-hidden="true"></i></a>
+          <a class="button button-secondary button--account" href="{{ writer_register_url }}">Register as a writer <i data-lucide="arrow-right" aria-hidden="true"></i></a>
         </article>
       {% endif %}
     </div>

@@ -6,17 +6,7 @@
 {% block nav_home %}active{% endblock %}
 {% block body_class %}home-page{% endblock %}
 
-{% block home_alert %}
-  <aside class="home-assignment-alert" aria-label="Alerts and banners">
-    <span class="home-assignment-alert__icon" aria-hidden="true"><i data-lucide="megaphone"></i></span>
-    <span class="home-assignment-alert__content">
-      <span class="home-assignment-alert__label">Alerts and banners</span>
-      <strong class="home-assignment-alert__message">Pass Your CIPD, CIPS &amp; CMI Assignments</strong>
-      <span class="home-assignment-alert__description">Focused support for your unit, brief and deadline.</span>
-    </span>
-    <a class="home-assignment-alert__cta" href="#support">Explore support <i data-lucide="arrow-down" aria-hidden="true"></i></a>
-  </aside>
-{% endblock %}
+{% block announcements %}{% endblock %}
 
 {% block extra_head %}
   <meta property="og:type" content="website">
@@ -66,37 +56,63 @@
 {% endblock %}
 
 {% block content %}
-<section class="home-hero" data-home-hero>
-  <div class="home-hero__media">
-    <picture>
-      <source type="image/webp" srcset="{% static 'images/home/learner-study-720.webp' %} 720w, {% static 'images/home/learner-study-1200.webp' %} 1200w" sizes="100vw">
-      <img src="{% static 'images/home/learner-study.jpg' %}" width="1600" height="1068" alt="Learner working at a laptop in a quiet study space" fetchpriority="high" decoding="async">
-    </picture>
-  </div>
-  <div class="home-hero__scrim" aria-hidden="true"></div>
-  <div class="container home-hero-content">
-    <p class="eyebrow">Independent academic support</p>
-    <h1>{{ hero_title|default:"CIPD, CMI and CIPS assignment support for professional learners." }}</h1>
-    <p class="hero-copy">{{ hero_copy|default:"Specialist writing support for CIPD, CMI and CIPS learners. Get a transparent quote, share your brief securely, and keep every stage of your order in view." }}</p>
-    <div class="hero-actions">
-      <a class="button button-primary" href="{% url 'place_order' %}">Place order now <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
-      <a class="button button-light" href="{% url 'register' %}">Create account <i data-lucide="user-plus" aria-hidden="true"></i></a>
+<section class="home-hero home-hero--split" data-home-hero>
+  <div class="home-hero__glow" aria-hidden="true"></div>
+  <div class="container home-hero__grid">
+    <div class="home-hero-content">
+      <aside class="home-assignment-alert" aria-label="Alerts and banners">
+        <span class="home-assignment-alert__icon" aria-hidden="true"><i data-lucide="megaphone"></i></span>
+        <span class="home-assignment-alert__content">
+          <span class="home-assignment-alert__label">Alerts and banners</span>
+          <strong class="home-assignment-alert__message">Pass Your CIPD, CIPS &amp; CMI Assignments</strong>
+          <span class="home-assignment-alert__description">Focused support for your unit, brief and deadline.</span>
+        </span>
+        <a class="home-assignment-alert__cta" href="#support">Explore support <i data-lucide="arrow-down" aria-hidden="true"></i></a>
+      </aside>
+      <p class="eyebrow">Independent academic support</p>
+      <h1>{{ hero_title|default:"CIPD, CMI and CIPS assignment support for professional learners." }}</h1>
+      <p class="hero-copy">{{ hero_copy|default:"Specialist writing support for CIPD, CMI and CIPS learners. Get a transparent quote, share your brief securely, and keep every stage of your order in view." }}</p>
+      <div class="hero-actions">
+        <a class="button button-primary button--order" href="{% url 'place_order' %}">Place order now <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+        <a class="button button-light button--account" href="{% url 'register' %}">Create account <i data-lucide="user-plus" aria-hidden="true"></i></a>
+      </div>
+      <p class="hero-writer-link"><i data-lucide="pen-line" aria-hidden="true"></i><span>Are you a writer? <a href="{% url 'register_writer' %}">Register as a writer</a></span></p>
+      <nav class="hero-course-links" aria-label="Course support routes">
+        <a class="hero-course-link hero-course-link--cipd" href="{% url 'cipd_assignment_support' %}"><span>CIPD</span><small>People practice</small></a>
+        <a class="hero-course-link hero-course-link--cmi" href="{% url 'cmi_assignment_support' %}"><span>CMI</span><small>Management</small></a>
+        <a class="hero-course-link hero-course-link--cips" href="{% url 'cips_assignment_support' %}"><span>CIPS</span><small>Procurement</small></a>
+      </nav>
+      <div class="hero-stat-row" aria-label="Service highlights">
+        <div class="hero-stat"><strong data-home-count data-count-to="24" data-count-suffix=" hrs">24 hrs</strong><span>Quote response target</span></div>
+        <div class="hero-stat"><strong data-home-count data-count-to="3" data-count-suffix=" paths">3 paths</strong><span>CIPD, CMI and CIPS</span></div>
+        <div class="hero-stat"><strong>UK focused</strong><span>International learner support</span></div>
+      </div>
+      <p class="independent-note">CIPD Help Forum is an independent support service and is not affiliated with or endorsed by CIPD, CMI or CIPS.</p>
     </div>
-    <p class="hero-writer-link"><i data-lucide="pen-line" aria-hidden="true"></i><span>Are you a writer? <a href="{% url 'register_writer' %}">Register as a writer</a></span></p>
-    <nav class="hero-course-links" aria-label="Course support routes">
-      <a class="hero-course-link hero-course-link--cipd" href="{% url 'cipd_assignment_support' %}"><span>CIPD</span><small>People practice</small></a>
-      <a class="hero-course-link hero-course-link--cmi" href="{% url 'cmi_assignment_support' %}"><span>CMI</span><small>Management</small></a>
-      <a class="hero-course-link hero-course-link--cips" href="{% url 'cips_assignment_support' %}"><span>CIPS</span><small>Procurement</small></a>
-    </nav>
-    <div class="hero-stat-row" aria-label="Service highlights">
-      <div class="hero-stat"><strong data-home-count data-count-to="24" data-count-suffix=" hrs">24 hrs</strong><span>Quote response target</span></div>
-      <div class="hero-stat"><strong data-home-count data-count-to="3" data-count-suffix=" paths">3 paths</strong><span>CIPD, CMI and CIPS</span></div>
-      <div class="hero-stat"><strong>UK focused</strong><span>International learner support</span></div>
+    <div class="home-hero__visual">
+      <div class="home-hero__media">
+        <picture>
+          <source type="image/webp" srcset="{% static 'images/home/learner-study-720.webp' %} 720w, {% static 'images/home/learner-study-1200.webp' %} 1200w" sizes="(max-width: 860px) calc(100vw - 32px), 520px">
+          <img src="{% static 'images/home/learner-study.jpg' %}" width="1600" height="1068" alt="Learner working at a laptop in a quiet study space" fetchpriority="high" decoding="async">
+        </picture>
+      </div>
+      <span class="hero-floating-chip" aria-hidden="true"><i data-lucide="lock-keyhole"></i>Secure order dashboard</span>
+      <a class="hero-turnitin-card" href="#turnitin" aria-label="Turnitin-checked: every CIPD, CMI and CIPS paper is checked before delivery. See how it works">
+        <span class="hero-turnitin-card__top">
+          {% include "partials/_turnitin_mark.html" %}
+          <span class="hero-turnitin-card__status"><i data-lucide="badge-check" aria-hidden="true"></i>Checked</span>
+        </span>
+        <strong>Every paper checked before delivery</strong>
+        <span class="hero-turnitin-card__text">Similarity and AI-writing checks on all CIPD, CMI and CIPS work.</span>
+        <span class="hero-turnitin-card__chips" aria-hidden="true"><span>CIPD</span><span>CMI</span><span>CIPS</span></span>
+        <span class="hero-turnitin-card__cta">See how it works <i data-lucide="arrow-right" aria-hidden="true"></i></span>
+      </a>
     </div>
-    <p class="independent-note">CIPD Help Forum is an independent support service and is not affiliated with or endorsed by CIPD, CMI or CIPS.</p>
   </div>
   <a class="hero-down" href="#support"><span>How we help</span><i data-lucide="arrow-down" aria-hidden="true"></i></a>
 </section>
+
+{% with announcements_modifier="home" %}{% include "partials/_announcements.html" %}{% endwith %}
 
 <section class="section account-paths" data-home-reveal aria-labelledby="account-paths-heading">
   <div class="container">
@@ -114,7 +130,7 @@
         <h3>Start with your assignment brief.</h3>
         <p>Enter your course, unit, deadline and requirements first. New learners create an account after saving the brief, while existing learners log in to continue.</p>
         <ol class="account-path__steps"><li><span>1</span>Enter order information</li><li><span>2</span>Create a learner account or log in</li><li><span>3</span>Continue securely from your dashboard</li></ol>
-        <div class="account-path__actions"><a class="button button-primary" href="{% url 'place_order' %}">Place order now <i data-lucide="arrow-right" aria-hidden="true"></i></a><a class="text-link" href="{% url 'accounts:register_client' %}">Create learner account <i data-lucide="user-plus" aria-hidden="true"></i></a></div>
+        <div class="account-path__actions"><a class="button button-primary button--order" href="{% url 'place_order' %}">Place order now <i data-lucide="arrow-right" aria-hidden="true"></i></a><a class="text-link" href="{% url 'accounts:register_client' %}">Create learner account <i data-lucide="user-plus" aria-hidden="true"></i></a></div>
       </article>
       <article class="account-path account-path--writer">
         <span class="account-path__icon" aria-hidden="true"><i data-lucide="pen-line"></i></span>
@@ -122,7 +138,7 @@
         <h3>Register to work on assignments.</h3>
         <p>Create a writer account with your own details, verify your email, and wait for administrator approval before taking available work.</p>
         <ol class="account-path__steps"><li><span>1</span>Create a writer account</li><li><span>2</span>Verify your email address</li><li><span>3</span>Await writer approval</li></ol>
-        <div class="account-path__actions"><a class="button button-secondary" href="{% url 'accounts:register_writer' %}">Register as a writer <i data-lucide="arrow-right" aria-hidden="true"></i></a></div>
+        <div class="account-path__actions"><a class="button button-secondary button--account" href="{% url 'accounts:register_writer' %}">Register as a writer <i data-lucide="arrow-right" aria-hidden="true"></i></a></div>
       </article>
     </div>
     <p class="account-paths__login">Already have an account? <a class="auth-link" href="{% url 'login' %}">Log in</a>.</p>
@@ -156,7 +172,40 @@
         <li><i data-lucide="check" aria-hidden="true"></i><span>Quote calculations based on your word count, with 275 words per page.</span></li>
         <li><i data-lucide="check" aria-hidden="true"></i><span>One secure account for messages, files, payments and order tracking.</span></li>
       </ul>
-      <a class="button button-secondary" href="{{ services_url|default:'/services/' }}">How our service works <i data-lucide="arrow-right" aria-hidden="true"></i></a>
+      <a class="button button-secondary button--explore" href="{{ services_url|default:'/services/' }}">How our service works <i data-lucide="arrow-right" aria-hidden="true"></i></a>
+    </div>
+  </div>
+</section>
+
+<section class="section turnitin-section" id="turnitin" data-home-reveal aria-labelledby="turnitin-heading">
+  <div class="container turnitin-layout">
+    <div class="turnitin-panel">
+      <div class="turnitin-panel__badge">
+        {% include "partials/_turnitin_mark.html" %}
+        <span class="turnitin-panel__status"><i data-lucide="badge-check" aria-hidden="true"></i>Originality checked</span>
+      </div>
+      <p class="turnitin-panel__title">Included with every paper</p>
+      <ul class="turnitin-panel__list">
+        <li><i data-lucide="scan-search" aria-hidden="true"></i><span><strong>Similarity check</strong>Each paper is run through Turnitin before it is delivered.</span></li>
+        <li><i data-lucide="bot" aria-hidden="true"></i><span><strong>AI-writing check</strong>AI-writing indicators are reviewed as part of the same check.</span></li>
+        <li><i data-lucide="folder-lock" aria-hidden="true"></i><span><strong>Secure delivery</strong>Checked work is delivered through your private dashboard.</span></li>
+      </ul>
+      <div class="turnitin-panel__chips" aria-label="Qualifications covered"><span>CIPD</span><span>CMI</span><span>CIPS</span></div>
+    </div>
+    <div class="turnitin-copy">
+      <p class="eyebrow">Originality assurance</p>
+      <h2 id="turnitin-heading">Every CIPD, CMI and CIPS paper is checked through Turnitin.</h2>
+      <p class="lead">Originality checks are part of the service, not an add-on. Before your work is delivered, it is checked through Turnitin for similarity and AI-writing indicators.</p>
+      <ol class="turnitin-steps">
+        <li><span class="turnitin-steps__number">1</span><span><strong>Written to your brief</strong>Your course, unit and learning outcomes shape the work.</span></li>
+        <li><span class="turnitin-steps__number">2</span><span><strong>Checked through Turnitin</strong>Similarity and AI-writing indicators are reviewed before delivery.</span></li>
+        <li><span class="turnitin-steps__number">3</span><span><strong>Delivered securely</strong>Download your checked paper from your dashboard.</span></li>
+      </ol>
+      <div class="hero-actions">
+        <a class="button button-primary button--order" href="{% url 'place_order' %}">Place order now <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+        <a class="button button-secondary button--quote" href="{{ quote_url|default:'/messages/quote/' }}">Request a quote <i data-lucide="message-square-text" aria-hidden="true"></i></a>
+      </div>
+      <p class="turnitin-legal">Turnitin&reg; is a registered trademark of Turnitin, LLC. CIPD Help Forum is an independent service and is not affiliated with or endorsed by Turnitin, CIPD, CMI or CIPS.</p>
     </div>
   </div>
 </section>
@@ -194,7 +243,7 @@
               <p class="course-carousel__hook">Bring your unit, evidence and deadline together in one clear support request.</p>
               <p>Support for Foundation, Associate and Advanced study across Level 3, 5 and 7 units.</p>
               <div class="course-carousel__levels"><span>Level 3</span><span>Level 5</span><span>Level 7</span></div>
-              <a class="button" href="{% url 'cipd_assignment_support' %}">Explore CIPD support <i data-lucide="arrow-right" aria-hidden="true"></i></a>
+              <a class="button button--explore" href="{% url 'cipd_assignment_support' %}">Explore CIPD support <i data-lucide="arrow-right" aria-hidden="true"></i></a>
             </div>
           </article>
 
@@ -212,7 +261,7 @@
               <p class="course-carousel__hook">Share the organisational setting, criteria and outcomes behind your assignment.</p>
               <p>Writing support shaped to CMI Level 2 through Level 8 units and applied management briefs.</p>
               <div class="course-carousel__levels"><span>Level 2-4</span><span>Level 5-6</span><span>Level 7-8</span></div>
-              <a class="button" href="{% url 'cmi_assignment_support' %}">Explore CMI support <i data-lucide="arrow-right" aria-hidden="true"></i></a>
+              <a class="button button--explore" href="{% url 'cmi_assignment_support' %}">Explore CMI support <i data-lucide="arrow-right" aria-hidden="true"></i></a>
             </div>
           </article>
 
@@ -230,7 +279,7 @@
               <p class="course-carousel__hook">Start with the unit, supply context and assessment requirements that shape your work.</p>
               <p>Support for CIPS learners progressing from Level 2 through Level 6 study units.</p>
               <div class="course-carousel__levels"><span>Level 2-3</span><span>Level 4-5</span><span>Level 6</span></div>
-              <a class="button" href="{% url 'cips_assignment_support' %}">Explore CIPS support <i data-lucide="arrow-right" aria-hidden="true"></i></a>
+              <a class="button button--explore" href="{% url 'cips_assignment_support' %}">Explore CIPS support <i data-lucide="arrow-right" aria-hidden="true"></i></a>
             </div>
           </article>
         </div>
@@ -248,7 +297,7 @@
   </div>
 </section>
 
-<section class="section" data-home-reveal>
+<section class="section process-section" data-home-reveal>
   <div class="container">
     <div class="section-heading">
       <div>
@@ -350,8 +399,8 @@
       <p>Send a short brief for a no-obligation quote or enter your order details when you are ready to continue.</p>
     </div>
     <div class="cta-actions">
-      <a class="button button-light" href="{{ quote_url|default:'/messages/quote/' }}">Request a quote <i data-lucide="message-square-text" aria-hidden="true"></i></a>
-      <a class="button button-secondary" href="{{ order_url|default:'/place-order/' }}">Place an order <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+      <a class="button button-light button--quote" href="{{ quote_url|default:'/messages/quote/' }}">Request a quote <i data-lucide="message-square-text" aria-hidden="true"></i></a>
+      <a class="button button-secondary button--order" href="{{ order_url|default:'/place-order/' }}">Place an order <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
     </div>
   </div>
 </section>

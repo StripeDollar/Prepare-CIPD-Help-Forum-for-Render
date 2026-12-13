@@ -1,6 +1,10 @@
 """Shared public-site contact and social-link context."""
 
+from functools import lru_cache
+
+from django.contrib.staticfiles import finders
 from django.core.cache import cache
+from django.templatetags.static import static
 
 from .models import SiteSettings
 
@@ -45,3 +49,28 @@ def public_site_settings(request):
     """Expose configured public-site details to templates extending base.html."""
 
     return site_context()
+
+
+# Approved third-party brand assets are optional: drop the file into
+# static/images/brand/ and every placement picks it up. Until then, templates
+# fall back to a plain-text mark, so a missing file can never break a page.
+TURNITIN_LOGO_CANDIDATES = (
+    "images/brand/turnitin-logo.svg",
+    "images/brand/turnitin-logo.png",
+    "images/brand/turnitin-logo.webp",
+)
+
+
+@lru_cache(maxsize=1)
+def _turnitin_logo_url():
+    for path in TURNITIN_LOGO_CANDIDATES:
+        if finders.find(path):
+            return static(path)
+    return ""
+
+
+def brand_assets(request):
+    """Expose optional, permission-dependent brand assets to templates."""
+
+    logo_url = _turnitin_logo_url()
+    return {"turnitin_logo_url": logo_url} if logo_url else {}

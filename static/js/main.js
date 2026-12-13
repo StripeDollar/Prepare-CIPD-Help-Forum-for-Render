@@ -88,6 +88,24 @@
     });
   }
 
+  // Announce the current page to assistive technology and highlight it visually.
+  if (primaryNav) {
+    const currentPath = window.location.pathname.replace(/\/+$/, "") || "/";
+    bySelector("a[href]", primaryNav).forEach((link) => {
+      let linkPath;
+      try {
+        const url = new URL(link.getAttribute("href"), window.location.origin);
+        if (url.origin !== window.location.origin || url.hash) return;
+        linkPath = url.pathname.replace(/\/+$/, "") || "/";
+      } catch (_error) {
+        return;
+      }
+      if (linkPath !== currentPath) return;
+      link.setAttribute("aria-current", "page");
+      link.closest(".nav-dropdown")?.querySelector("[data-dropdown-toggle]")?.classList.add("active");
+    });
+  }
+
   const closeDropdowns = () => {
     bySelector(".nav-dropdown.open").forEach((dropdown) => {
       dropdown.classList.remove("open");
@@ -340,6 +358,7 @@
           const paused = manuallyPaused;
           toggleButton.hidden = reducedMotion;
           toggleButton.setAttribute("aria-pressed", String(paused));
+          courseCarousel.classList.toggle("is-paused", paused);
           toggleButton.setAttribute("aria-label", paused ? "Resume automatic course slideshow" : "Pause automatic course slideshow");
           toggleButton.setAttribute("title", paused ? "Resume automatic course slideshow" : "Pause automatic course slideshow");
           replaceToggleIcon(paused ? "play" : "pause");
@@ -359,7 +378,13 @@
         };
 
         const goToSlide = (nextIndex, announceChange = false) => {
+          const previousSlide = slides.find((slide) => slide.classList.contains("is-active"));
           index = (nextIndex + slides.length) % slides.length;
+          if (previousSlide && previousSlide !== slides[index]) {
+            // Keep the outgoing photo's pan-and-zoom running while it slides away.
+            previousSlide.classList.add("is-leaving");
+            window.setTimeout(() => previousSlide.classList.remove("is-leaving"), 900);
+          }
           track.style.transform = `translate3d(-${index * 100}%, 0, 0)`;
           slides.forEach((slide, slideIndex) => {
             const active = slideIndex === index;
