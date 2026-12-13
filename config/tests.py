@@ -431,6 +431,8 @@ class PublicSeoPageTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, "learning_centres.html")
+        self.assertEqual(response["Cache-Control"], "public, max-age=0, s-maxage=3600")
+        self.assertNotIn("cookie", response.get("Vary", "").lower())
         self.assertContains(response, "Browse selected CIPD, CMI and CIPS course providers")
         self.assertContains(response, f'<link rel="canonical" href="http://testserver{url}">', html=True)
         self.assertContains(response, 'role="tablist" aria-label="Choose an awarding body"')
