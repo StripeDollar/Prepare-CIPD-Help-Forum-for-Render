@@ -55,7 +55,7 @@
       {% for body in bodies %}
         <a class="centres-tab centres-tab--{{ body.key }}" id="tab-{{ body.key }}" href="#{{ body.key }}" role="tab" aria-controls="{{ body.key }}" aria-selected="{% if forloop.first %}true{% else %}false{% endif %}" data-centre-tab="{{ body.key }}">
           {% include "partials/_body_mark.html" with body_key=body.key body_code=body.code body_logo_url=body.logo_url %}
-          <span class="centres-tab__text"><strong data-title-case>{{ body.field }}</strong><small data-title-case>{{ body.centre_count }} providers in {{ body.country_count }} countries</small></span>
+          <span class="centres-tab__text"><strong>{{ body.field }}</strong><small>{{ body.centre_count }} providers in {{ body.country_count }} countries</small></span>
         </a>
       {% endfor %}
     </div>
@@ -100,12 +100,12 @@
             </div>
             <ul class="centre-grid">
               {% for centre in group.centres %}
-                <li class="centre-card">
+                <li class="centre-card" data-keep-case>
                   <span class="centre-card__logo{% if centre.logo_url %} centre-card__logo--image{% endif %}" aria-hidden="true">{% if centre.logo_url %}<img src="{{ centre.logo_url }}" alt="" loading="lazy">{% else %}{{ centre.initials }}{% endif %}</span>
                   <div class="centre-card__body">
-                    <h4 data-keep-case>{{ centre.name }}</h4>
+                    <h4>{{ centre.name }}</h4>
                     <p class="centre-card__place"><i data-lucide="map-pin" aria-hidden="true"></i>{{ centre.city }}</p>
-                    <p class="centre-card__status" data-title-case>{{ centre.status }}</p>
+                    <p class="centre-card__status">{{ centre.status }}</p>
                     <p class="centre-card__source">Source: {{ centre.source }}</p>
                   </div>
                   <a class="centre-card__link" href="{{ centre.url }}" target="_blank" rel="noopener noreferrer" aria-label="View {{ centre.name }} listing (opens in a new tab)"><i data-lucide="arrow-up-right" aria-hidden="true"></i></a>

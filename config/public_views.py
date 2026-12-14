@@ -701,15 +701,15 @@ def learning_centres(request):
 
     page_url = reverse("learning_centres")
     page = {
-        "title": "Selected CIPD, CMI and CIPS Course Providers | CIPD Help Forum",
+        "title": "CIPD, CMI and CIPS Course Providers in the UK and Middle East | CIPD Help Forum",
         "meta_description": (
-            "Browse selected CIPD, CMI and CIPS provider listings in the UK, UAE, Saudi Arabia, Qatar, "
-            "Bahrain and Oman, with links to each awarding body's official finder."
+            "Find CIPD, CMI and CIPS course providers and study centres in the United Kingdom, UAE, "
+            "Saudi Arabia, Qatar, Bahrain and Oman, with links to each awarding body's official finder."
         ),
-        "heading": "Browse selected CIPD, CMI and CIPS course providers.",
+        "heading": "Find a CIPD, CMI or CIPS course provider.",
         "lead": (
-            "Each awarding body approves its own study centres. Browse selected providers in the UK and "
-            "the Middle East, then confirm each centre's current status on the official finder."
+            "Each awarding body approves its own study centres. Choose CIPD, CMI or CIPS to see providers "
+            "in the UK and the Middle East, then confirm the centre on the official finder."
         ),
     }
     context = _site_context()

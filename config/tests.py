@@ -433,7 +433,7 @@ class PublicSeoPageTests(TestCase):
         self.assertTemplateUsed(response, "learning_centres.html")
         self.assertEqual(response["Cache-Control"], "public, max-age=0, s-maxage=3600")
         self.assertNotIn("cookie", response.get("Vary", "").lower())
-        self.assertContains(response, "Browse selected CIPD, CMI and CIPS course providers")
+        self.assertContains(response, "Find a CIPD, CMI or CIPS course provider.")
         self.assertContains(response, f'<link rel="canonical" href="http://testserver{url}">', html=True)
         self.assertContains(response, 'role="tablist" aria-label="Choose an awarding body"')
         self.assertContains(response, 'data-centre-tab="cipd"')
@@ -446,9 +446,9 @@ class PublicSeoPageTests(TestCase):
         self.assertContains(response, 'images/flags/ae.svg')
         self.assertContains(response, "ICS Learn (Dubai)")
         self.assertContains(response, "Qatar Skills Training Centre")
-        self.assertContains(response, "CMI Bitesize Listing")
-        self.assertContains(response, "confirm each centre&#x27;s current status")
-        self.assertNotContains(response, "Management Training and Consultancy Ltd")
+        self.assertContains(response, "Listed CMI centre")
+        self.assertContains(response, "confirm the centre on the official finder")
+        self.assertContains(response, "Management Training and Consultancy Ltd")
 
         schema_match = re.search(
             r'<script type="application/ld\+json">\s*(?P<payload>.*?)\s*</script>',
@@ -460,13 +460,17 @@ class PublicSeoPageTests(TestCase):
         self.assertEqual(schema["@graph"][0]["url"], f"http://testserver{url}")
         self.assertEqual(schema["@graph"][1]["itemListElement"][1]["item"], f"http://testserver{url}")
 
-    def test_learning_centres_list_uses_official_cmi_categories_and_no_wrong_country_group(self):
+    def test_learning_centres_list_uses_neutral_cmi_labels_and_country_groups(self):
         cmi_entries = {centre["slug"]: centre for centre in CENTRES["cmi"]}
 
-        self.assertEqual(cmi_entries["university-of-dubai"]["status"], "Dual Accreditation")
-        self.assertEqual(cmi_entries["qatar-skills-training-centre"]["status"], "Recognised Programme Registration")
-        self.assertEqual(cmi_entries["saudi-water-academy"]["status"], "CMI Bitesize Listing")
-        self.assertNotIn("management-training-and-consultancy", cmi_entries)
+        for slug in (
+            "university-of-dubai",
+            "qatar-skills-training-centre",
+            "saudi-water-academy",
+            "management-training-and-consultancy",
+        ):
+            self.assertEqual(cmi_entries[slug]["status"], "Listed CMI centre")
+        self.assertEqual(cmi_entries["management-training-and-consultancy"]["country"], "qa")
 
         grouped = {body["key"]: body for body in provider_directory()}
         for body in ("cipd", "cmi", "cips"):
@@ -485,6 +489,17 @@ class PublicSeoPageTests(TestCase):
         for body in ("cipd", "cmi", "cips"):
             self.assertContains(home, f"{url}#{body}")
         self.assertContains(sitemap, f"http://testserver{url}")
+
+    def test_homepage_hero_includes_the_updated_image_and_video_slides(self):
+        response = self.client.get(reverse("home"))
+        html = response.content.decode()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(re.findall(r'data-hero-slide(?:\s|>)', html)), 7)
+        self.assertEqual(html.count('data-hero-label'), 7)
+        self.assertContains(response, 'aria-label="Show slide 7 of 7"')
+        self.assertContains(response, "graduation-moments")
+        self.assertContains(response, 'data-hero-video muted loop playsinline preload="none"')
 
     def test_homepage_and_sitemap_link_to_assignment_support_pages(self):
         home = self.client.get(reverse("home"))

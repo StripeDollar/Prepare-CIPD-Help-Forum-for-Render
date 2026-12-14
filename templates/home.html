@@ -82,6 +82,17 @@
         <img src="{% static 'images/home/cips-procurement.jpg' %}" width="1400" height="933" alt="" fetchpriority="low" decoding="async">
       </picture>
     </figure>
+    <figure class="hero-slide hero-slide--graduates" data-hero-slide>
+      <img src="{% static 'images/home/moments/graduates-outdoors.webp' %}" width="720" height="960" alt="" fetchpriority="low" decoding="async">
+    </figure>
+    <figure class="hero-slide hero-slide--cohort" data-hero-slide>
+      <img src="{% static 'images/home/moments/study-cohort.webp' %}" width="640" height="641" alt="" fetchpriority="low" decoding="async">
+    </figure>
+    <figure class="hero-slide hero-slide--video" data-hero-slide>
+      <video data-hero-video muted loop playsinline preload="none" poster="{% static 'images/home/moments/graduation-poster.webp' %}" width="848" height="480">
+        <source src="{% static 'video/graduation-moments.mp4' %}" type="video/mp4">
+      </video>
+    </figure>
   </div>
   <div class="hero-slider__scrim" aria-hidden="true"></div>
 
@@ -100,6 +111,9 @@
       <span class="hero-slider__label" data-hero-label hidden>CIPD &middot; People practice and HR</span>
       <span class="hero-slider__label" data-hero-label hidden>CMI &middot; Management and leadership</span>
       <span class="hero-slider__label" data-hero-label hidden>CIPS &middot; Procurement and supply</span>
+      <span class="hero-slider__label" data-hero-label hidden>Graduation &middot; Qualified and proud</span>
+      <span class="hero-slider__label" data-hero-label hidden>Study cohorts &middot; Learning together</span>
+      <span class="hero-slider__label" data-hero-label hidden>Graduation day &middot; Celebrating CIPS graduates</span>
     </p>
     <h1>{{ hero_title|default:"CIPD, CMI and CIPS assignment support for professional learners." }}</h1>
     <p class="hero-copy">{{ hero_copy|default:"Specialist writing support for CIPD, CMI and CIPS learners. Get a transparent quote, share your brief securely, and keep every stage of your order in view." }}</p>
@@ -111,15 +125,18 @@
   </div>
 
   <div class="hero-slider__controls" data-hero-controls hidden>
-    <button class="hero-slider__arrow hero-slider__arrow--prev" type="button" data-hero-prev aria-label="Previous photo"><i data-lucide="arrow-left" aria-hidden="true"></i></button>
+    <button class="hero-slider__arrow hero-slider__arrow--prev" type="button" data-hero-prev aria-label="Previous slide"><i data-lucide="arrow-left" aria-hidden="true"></i></button>
     <div class="hero-slider__dots">
-      <button class="hero-slider__dot" type="button" data-hero-dot aria-label="Show photo 1 of 4"></button>
-      <button class="hero-slider__dot" type="button" data-hero-dot aria-label="Show photo 2 of 4"></button>
-      <button class="hero-slider__dot" type="button" data-hero-dot aria-label="Show photo 3 of 4"></button>
-      <button class="hero-slider__dot" type="button" data-hero-dot aria-label="Show photo 4 of 4"></button>
+      <button class="hero-slider__dot" type="button" data-hero-dot aria-label="Show slide 1 of 7"></button>
+      <button class="hero-slider__dot" type="button" data-hero-dot aria-label="Show slide 2 of 7"></button>
+      <button class="hero-slider__dot" type="button" data-hero-dot aria-label="Show slide 3 of 7"></button>
+      <button class="hero-slider__dot" type="button" data-hero-dot aria-label="Show slide 4 of 7"></button>
+      <button class="hero-slider__dot" type="button" data-hero-dot aria-label="Show slide 5 of 7"></button>
+      <button class="hero-slider__dot" type="button" data-hero-dot aria-label="Show slide 6 of 7"></button>
+      <button class="hero-slider__dot" type="button" data-hero-dot aria-label="Show slide 7 of 7"></button>
     </div>
-    <button class="hero-slider__toggle" type="button" data-hero-toggle aria-label="Pause the photo slideshow" aria-pressed="false"><i data-lucide="pause" aria-hidden="true"></i></button>
-    <button class="hero-slider__arrow hero-slider__arrow--next" type="button" data-hero-next aria-label="Next photo"><i data-lucide="arrow-right" aria-hidden="true"></i></button>
+    <button class="hero-slider__toggle" type="button" data-hero-toggle aria-label="Pause the slideshow" aria-pressed="false"><i data-lucide="pause" aria-hidden="true"></i></button>
+    <button class="hero-slider__arrow hero-slider__arrow--next" type="button" data-hero-next aria-label="Next slide"><i data-lucide="arrow-right" aria-hidden="true"></i></button>
   </div>
 </section>
 
@@ -433,11 +450,11 @@
           <span class="provider-card__media"><img src="{% static 'images/home/marquee/'|add:body.teaser_image|add:'.webp' %}" width="480" height="360" alt="" decoding="async"></span>
           <span class="provider-card__body">
             {% include "partials/_body_mark.html" with body_key=body.key body_code=body.code body_logo_url=body.logo_url %}
-            <strong class="provider-card__title" data-title-case>{{ body.code }} course providers</strong>
+            <strong class="provider-card__title">{{ body.code }} course providers</strong>
             <span class="provider-card__field">{{ body.field }} &middot; {{ body.levels }}</span>
             <span class="provider-card__flags" aria-label="Countries: {% for group in body.country_groups %}{{ group.name }}{% if not forloop.last %}, {% endif %}{% endfor %}">{% for group in body.country_groups %}<img src="{% static 'images/flags/'|add:group.code|add:'.svg' %}" width="26" height="20" alt="" title="{{ group.name }}">{% endfor %}</span>
             <span class="provider-card__meta">{{ body.centre_count }} providers in {{ body.country_count }} countries</span>
-            <span class="provider-card__cta" data-title-case>View {{ body.code }} providers <i data-lucide="arrow-right" aria-hidden="true"></i></span>
+            <span class="provider-card__cta">View {{ body.code }} providers <i data-lucide="arrow-right" aria-hidden="true"></i></span>
           </span>
         </a>
       {% endfor %}

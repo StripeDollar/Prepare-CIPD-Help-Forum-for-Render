@@ -476,14 +476,30 @@
           label.classList.toggle("is-active", index === heroIndex);
         });
         dots.forEach((dot, index) => dot.setAttribute("aria-current", index === heroIndex ? "true" : "false"));
+        syncHeroVideos(!heroSlider.classList.contains("is-paused"));
       };
       const stopHeroTimer = () => {
         window.clearInterval(heroTimer);
         heroTimer = null;
       };
+      // A video slide plays only while it is the slide on show.
+      const syncHeroVideos = (shouldRun) => {
+        heroSlides.forEach((slide, index) => {
+          const video = slide.querySelector("[data-hero-video]");
+          if (!video) return;
+          if (index === heroIndex && shouldRun && !reducedMotion) {
+            if (video.preload === "none") video.preload = "auto";
+            const attempt = video.play();
+            if (attempt && attempt.catch) attempt.catch(() => {});
+          } else if (!video.paused) {
+            video.pause();
+          }
+        });
+      };
       const syncHeroTimer = () => {
         const shouldRun = !heroPausedByUser && !heroHeld && !document.hidden;
         heroSlider.classList.toggle("is-paused", !shouldRun);
+        syncHeroVideos(shouldRun);
         if (shouldRun && !heroTimer) heroTimer = window.setInterval(() => showHeroSlide(heroIndex + 1), heroDelay);
         if (!shouldRun) stopHeroTimer();
       };
@@ -494,7 +510,7 @@
       const updateHeroToggle = () => {
         if (!toggle) return;
         toggle.setAttribute("aria-pressed", heroPausedByUser ? "true" : "false");
-        toggle.setAttribute("aria-label", heroPausedByUser ? "Play the photo slideshow" : "Pause the photo slideshow");
+        toggle.setAttribute("aria-label", heroPausedByUser ? "Play the slideshow" : "Pause the slideshow");
         toggle.innerHTML = `<i data-lucide="${heroPausedByUser ? "play" : "pause"}" aria-hidden="true"></i>`;
         if (window.lucide) window.lucide.createIcons();
       };
@@ -527,12 +543,14 @@
           restartHeroTimer();
         }
       });
-      // Hovering or tabbing into the hero holds the current photo.
-      heroSlider.addEventListener("pointerenter", (event) => {
-        if (event.pointerType === "mouse") { heroHeld = true; syncHeroTimer(); }
+      // The hero fills the screen, so a resting mouse does not stop it; keyboard
+      // focus inside it (and the pause button) still holds the current photo.
+      heroSlider.addEventListener("focusin", (event) => {
+        // Only keyboard focus holds the slide; a mouse click on a dot or arrow does not.
+        let keyboardFocus = true;
+        try { keyboardFocus = event.target.matches(":focus-visible"); } catch (error) { keyboardFocus = true; }
+        if (keyboardFocus) { heroHeld = true; syncHeroTimer(); }
       });
-      heroSlider.addEventListener("pointerleave", () => { heroHeld = false; syncHeroTimer(); });
-      heroSlider.addEventListener("focusin", () => { heroHeld = true; syncHeroTimer(); });
       heroSlider.addEventListener("focusout", (event) => {
         if (!heroSlider.contains(event.relatedTarget)) { heroHeld = false; syncHeroTimer(); }
       });
