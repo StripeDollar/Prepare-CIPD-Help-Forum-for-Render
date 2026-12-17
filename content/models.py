@@ -165,13 +165,16 @@ class BlogPost(models.Model):
 class Review(models.Model):
     """A learner's star rating and feedback for one completed order.
 
-    A learner's review is published as soon as it is submitted and the learner
-    cannot change it afterwards. Administrators may still edit or remove it;
-    the order itself is never changed by a review.
+    A learner's review is published as soon as it is submitted; no administrator
+    approval is needed. The learner cannot change it afterwards. Administrators
+    may still edit, hide or remove it; the order itself is never changed by a
+    review.
     """
 
     class Status(models.TextChoices):
-        PENDING = "pending", "Pending approval"
+        # "pending" is kept as the stored value for older rows; it now only
+        # means an administrator chose to hide the review.
+        PENDING = "pending", "Hidden"
         APPROVED = "approved", "Published"
         REJECTED = "rejected", "Rejected"
 
@@ -192,7 +195,7 @@ class Review(models.Model):
     feedback_title = models.CharField(max_length=180, default="Learner feedback")
     body = models.TextField(max_length=3000)
     anonymise_client = models.BooleanField(default=False)
-    status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.APPROVED)
     featured = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

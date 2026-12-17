@@ -21,6 +21,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from accounts.models import UserRole
+from config.seo import public_absolute_url
 from orders.models import Order, OrderAttachment, OrderBid, format_currency
 
 from .models import AppNotification, Message, OrderLifecycleEmailDelivery, OrderPlacementEmailDelivery
@@ -971,22 +972,42 @@ def notify_client_review_submitted(review) -> dict[str, int]:
     order = review.order
     if order is None:
         return {"notifications_created": 0, "emails_sent": 0}
-    order_link = reverse("orders:detail", kwargs={"order_number": order.order_number}) + "#order-reviews"
+    rate_link = reverse("content:writer_feedback", kwargs={"order_number": order.order_number})
     event_key = f"review-{review.pk}"
     created_count = 0
-    if review.writer_id:
+    emails_sent = 0
+    writer = review.writer if review.writer_id else None
+    if writer is not None and writer.is_active:
         _, created = AppNotification.objects.get_or_create(
-            recipient_id=review.writer_id,
+            recipient=writer,
             order=order,
             kind=AppNotification.Kind.CLIENT_REVIEW,
             event_key=event_key,
             defaults={
-                "title": f"New {review.rating}-star review for order {order.order_number}",
-                "body": "The learner reviewed your work. You can now rate the learner and leave feedback.",
-                "link": order_link,
+                "title": f"Please rate the learner for order {order.order_number}",
+                "body": (
+                    f"The learner gave your work {review.rating} out of 5 stars. "
+                    "Now leave your own rating and feedback for the learner."
+                ),
+                "link": rate_link,
             },
         )
         created_count += int(created)
+        if created and writer.email and _wants_order_email(writer):
+            emails_sent += int(
+                _send_order_email(
+                    f"Please rate the learner for order {order.order_number}",
+                    (
+                        f"Hello {writer.full_name or writer.email},\n\n"
+                        f"The learner has reviewed order {order.order_number} (\"{order.assignment_title}\") "
+                        f"and gave your work {review.rating} out of 5 stars.\n\n"
+                        "Please leave your own rating and feedback for the learner. It takes a minute and "
+                        "cannot be changed afterwards:\n"
+                        f"{public_absolute_url(rate_link)}\n"
+                    ),
+                    writer.email,
+                )
+            )
     User = get_user_model()
     administrators = User.objects.filter(Q(role=UserRole.ADMIN) | Q(is_superuser=True), is_active=True).distinct()
     admin_link = reverse("content:admin_reviews")
@@ -998,12 +1019,12 @@ def notify_client_review_submitted(review) -> dict[str, int]:
             event_key=event_key,
             defaults={
                 "title": f"New {review.rating}-star review published for order {order.order_number}",
-                "body": "A learner review was published on the website. Check it against the review policy.",
+                "body": "A learner review is now live on the website. No approval is needed; you can edit, hide or remove it if it breaks the review policy.",
                 "link": admin_link,
             },
         )
         created_count += int(created)
-    return {"notifications_created": created_count, "emails_sent": 0}
+    return {"notifications_created": created_count, "emails_sent": emails_sent}
 
 
 def notify_writer_feedback_submitted(feedback) -> dict[str, int]:
@@ -1222,3 +1243,119 @@ def notify_payment_notice_rejected(claim) -> dict[str, int]:
             fail_silently=True,
         )
     return {"notifications_created": int(made)}
+
+
+def _notify_administrators(*, kind, event_key: str, title: str, body: str, link: str, order=None) -> int:
+    created = 0
+    for administrator in _active_administrators():
+        _, made = AppNotification.objects.get_or_create(
+            recipient=administrator,
+            order=order,
+            kind=kind,
+            event_key=event_key,
+            defaults={"title": title[:255], "body": body[:3000], "link": link},
+        )
+        created += int(made)
+    return created
+
+
+def notify_work_submitted(order: Order, submission) -> dict[str, int]:
+    """Ask administrators to check work a writer sent for review."""
+
+    is_revision = submission.kind == "revised"
+    created = _notify_administrators(
+        kind=AppNotification.Kind.WORK_SUBMITTED,
+        order=order,
+        event_key=f"submission-{submission.pk}",
+        title=(
+            f"Revised work ready for review: {order.order_number}"
+            if is_revision
+            else f"Work ready for review: {order.order_number}"
+        ),
+        body=(
+            f"{order.assigned_writer.full_name if order.assigned_writer_id else 'The writer'} submitted "
+            f"{'revised ' if is_revision else ''}work for \"{order.assignment_title}\". "
+            "Check it, then approve it for delivery or send it back."
+        ),
+        link=reverse("orders:detail", kwargs={"order_number": order.order_number}),
+    )
+    return {"notifications_created": created}
+
+
+def notify_revision_requested(revision) -> dict[str, int]:
+    """Tell administrators and the assigned writer that the client wants changes."""
+
+    order = revision.order
+    link = reverse("orders:detail", kwargs={"order_number": order.order_number})
+    summary = (revision.details or "").strip()
+    body = f"The client asked for changes to \"{order.assignment_title}\"."
+    if summary:
+        body = f"{body} {summary[:400]}"
+    created = _notify_administrators(
+        kind=AppNotification.Kind.REVISION_REQUESTED,
+        order=order,
+        event_key=f"revision-{revision.pk}",
+        title=f"Revision requested: {order.order_number}",
+        body=body,
+        link=link,
+    )
+    writer = order.assigned_writer if order.assigned_writer_id else None
+    if writer is not None and writer.is_active:
+        _, made = AppNotification.objects.get_or_create(
+            recipient=writer,
+            order=order,
+            kind=AppNotification.Kind.REVISION_REQUESTED,
+            event_key=f"revision-{revision.pk}",
+            defaults={"title": f"Revision requested: {order.order_number}", "body": body[:3000], "link": link},
+        )
+        created += int(made)
+    return {"notifications_created": created}
+
+
+def notify_complaint_submitted(complaint) -> dict[str, int]:
+    """Alert administrators to a new client complaint."""
+
+    order_part = f" about {complaint.order.order_number}" if complaint.order_id else ""
+    created = _notify_administrators(
+        kind=AppNotification.Kind.COMPLAINT_SUBMITTED,
+        order=complaint.order if complaint.order_id else None,
+        event_key=f"complaint-{complaint.pk}",
+        title=f"New complaint {complaint.complaint_number}{order_part}",
+        body=f"{complaint.client.full_name or complaint.client.email}: {complaint.subject}",
+        link=reverse("communications:complaint_manage", kwargs={"complaint_id": complaint.pk}),
+    )
+    return {"notifications_created": created}
+
+
+def notify_complaint_updated(complaint) -> dict[str, int]:
+    """Tell the client that their complaint was answered or its status changed."""
+
+    stamp = complaint.updated_at or timezone.now()
+    body = f"Status: {complaint.get_status_display()}."
+    if complaint.admin_response.strip():
+        body = f"{body} {complaint.admin_response.strip()[:600]}"
+    _, made = AppNotification.objects.get_or_create(
+        recipient=complaint.client,
+        order=complaint.order if complaint.order_id else None,
+        kind=AppNotification.Kind.COMPLAINT_UPDATED,
+        event_key=f"complaint-{complaint.pk}-{int(stamp.timestamp())}",
+        defaults={
+            "title": f"Update on your complaint {complaint.complaint_number}",
+            "body": body[:3000],
+            "link": reverse("communications:complaint_list"),
+        },
+    )
+    return {"notifications_created": int(made)}
+
+
+def notify_writer_application(writer) -> dict[str, int]:
+    """Tell administrators a new writer signed up and is waiting for approval."""
+
+    created = _notify_administrators(
+        kind=AppNotification.Kind.WRITER_APPLICATION,
+        event_key=f"writer-application-{writer.pk}",
+        title=f"New writer application: {writer.full_name or writer.email}",
+        body="A writer created an account. Check their profile, then approve them once their email is verified.",
+        link=reverse("accounts:user_detail", kwargs={"user_id": writer.pk}),
+    )
+    return {"notifications_created": created}

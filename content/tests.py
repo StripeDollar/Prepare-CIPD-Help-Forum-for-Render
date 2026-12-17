@@ -4,6 +4,7 @@ from tempfile import TemporaryDirectory
 
 import pymupdf
 from docx import Document
+from django.core import mail
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -14,6 +15,7 @@ from django.utils import timezone
 
 from accounts.models import Country, User, UserRole
 from catalog.models import CourseLevel, CourseUnit
+from communications.models import AppNotification
 from orders.models import Order
 
 from .context_processors import site_context
@@ -909,6 +911,38 @@ class TwoWayReviewWorkflowTests(TestCase):
         self.client.logout()
         public = self.client.get(reverse("reviews"))
         self.assertContains(public, "Clear, well referenced and on time.")
+
+    def test_review_goes_live_without_admin_approval_and_prompts_the_writer(self):
+        mail.outbox.clear()
+        self.submit_review(rating=4)
+        review = Review.objects.get(order=self.order)
+        self.assertEqual(review.status, Review.Status.APPROVED)
+        self.assertEqual(Review._meta.get_field("status").default, Review.Status.APPROVED)
+
+        rate_url = reverse("content:writer_feedback", args=[self.order.order_number])
+        notice = AppNotification.objects.get(recipient=self.writer, kind=AppNotification.Kind.CLIENT_REVIEW)
+        self.assertEqual(notice.link, rate_url)
+        self.assertIn("rate the learner", notice.title)
+        writer_mail = [m for m in mail.outbox if self.writer.email in m.to]
+        self.assertEqual(len(writer_mail), 1)
+        self.assertIn(rate_url, writer_mail[0].body)
+
+        # The admin sidebar no longer asks for approval.
+        self.client.force_login(self.admin)
+        admin_page = self.client.get(reverse("dashboard:admin"))
+        self.assertNotContains(admin_page, "awaiting approval")
+        self.assertNotContains(admin_page, "Reviews to approve")
+
+        # The writer sees a badge until they rate the learner; opening the page reads the notice.
+        self.client.force_login(self.writer)
+        dashboard = self.client.get(reverse("dashboard:writer"))
+        self.assertEqual(dashboard.context["writer_nav"]["counts"]["to_rate"], 1)
+        self.assertContains(dashboard, 'aria-label="Completed orders, 1 to rate the learner"')
+        self.client.get(rate_url)
+        notice.refresh_from_db()
+        self.assertIsNotNone(notice.read_at)
+        self.client.post(rate_url, {"rating": 5, "body": "Clear brief and quick replies."})
+        self.assertEqual(self.client.get(reverse("dashboard:writer")).context["writer_nav"]["counts"]["to_rate"], 0)
 
     def test_learner_cannot_change_a_submitted_review(self):
         self.submit_review(rating=5)

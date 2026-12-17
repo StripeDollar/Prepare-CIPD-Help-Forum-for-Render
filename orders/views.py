@@ -136,6 +136,37 @@ def _schedule_cancellation_notification(*, order, order_url, cancelled_by_client
     transaction.on_commit(notify_after_commit)
 
 
+def _schedule_review_alert(order_id, submission_id):
+    """Alert administrators after commit that work is waiting in the review queue."""
+
+    def send():
+        try:
+            from communications.services import notify_work_submitted
+
+            order = Order.objects.select_related("assigned_writer").get(pk=order_id)
+            notify_work_submitted(order, OrderSubmission.objects.get(pk=submission_id))
+        except Exception:
+            logger.exception("Unable to send review-queue alert", extra={"order_id": order_id})
+
+    transaction.on_commit(send)
+
+
+def _schedule_revision_alert(revision_id):
+    """Alert administrators and the writer after commit that the client wants changes."""
+
+    def send():
+        try:
+            from communications.services import notify_revision_requested
+
+            notify_revision_requested(
+                RevisionRequest.objects.select_related("order", "order__assigned_writer").get(pk=revision_id)
+            )
+        except Exception:
+            logger.exception("Unable to send revision alert", extra={"revision_id": revision_id})
+
+    transaction.on_commit(send)
+
+
 def _schedule_delivery_notification(*, order, order_url, submission_id):
     """Send a client delivery notice only after the delivery commits."""
 
@@ -1290,6 +1321,7 @@ def upload_submission(request, order_number):
             OrderAttachment.AttachmentKind.REVISION: OrderSubmission.SubmissionKind.REVISED,
         }[attachment_kind]
         delivery_submission_id = None
+        review_submission_id = None
         attachments = []
         try:
             with transaction.atomic():
@@ -1365,6 +1397,7 @@ def upload_submission(request, order_number):
                 else:
                     order.status = Order.Status.AWAITING_REVIEW
                     event_name = "order.submitted"
+                    review_submission_id = submission.pk
                     event_data = {
                         "submission_id": submission.pk,
                         "attachment_ids": [attachment.pk for attachment in attachments],
@@ -1435,6 +1468,8 @@ def upload_submission(request, order_number):
                     ),
                     submission_id=delivery_submission_id,
                 )
+            if review_submission_id is not None:
+                _schedule_review_alert(order.pk, review_submission_id)
             messages.success(request, success_message)
             return redirect("orders:detail", order_number=order.order_number)
     return render(
@@ -1529,6 +1564,7 @@ def request_revision(request, order_number):
                 order.save(update_fields=["status", "updated_at"])
         if revision is not None:
             log_event(request, "order.revision_requested", order, {"revision_id": revision.pk})
+            _schedule_revision_alert(revision.pk)
             messages.success(request, "Your revision request was sent.")
             return redirect("orders:detail", order_number=order.order_number)
     return render(request, "orders/revision_request.html", {"form": form, "order": order})

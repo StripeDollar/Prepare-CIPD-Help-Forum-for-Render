@@ -15,8 +15,10 @@
   <meta property="og:site_name" content="CIPD Help Forum">
   <title>{% block title %}CIPD Help Forum | Get Expert CIPD, CIPS, CMI Assignment Help &amp; Support{% endblock %}</title>
   {% block canonical %}{% if canonical_url %}<link rel="canonical" href="{{ canonical_url }}">{% endif %}{% endblock %}
+  <link rel="icon" href="{% static 'favicon.ico' %}" sizes="48x48">
+  <link rel="icon" type="image/png" sizes="32x32" href="{% static 'images/brand/favicon-32.png' %}">
   <link rel="icon" type="image/png" sizes="512x512" href="{% static 'images/brand/cipd-help-forum-favicon.png' %}">
-  <link rel="apple-touch-icon" href="{% static 'images/brand/cipd-help-forum-favicon.png' %}">
+  <link rel="apple-touch-icon" sizes="180x180" href="{% static 'images/brand/apple-touch-icon.png' %}">
   <link rel="manifest" href="{% static 'site.webmanifest' %}">
   <script>(function(){try{var t=localStorage.getItem("cipd-help-theme");if(t!=="dark"&&t!=="light"){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";}document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
   <link rel="preload" href="{% static 'fonts/dm-sans-latin.woff2' %}" as="font" type="font/woff2" crossorigin>

@@ -613,7 +613,11 @@
     var shell = document.querySelector('[data-live-alerts]');
     if (!shell || !shell.getAttribute('data-live-url') || !window.fetch) return;
 
-    var KINDS = ['messages', 'notifications', 'quotes', 'contacts'];
+    // Inbox kinds ring the bell and pop up a notice. Area kinds only update
+    // their sidebar badge, because each of those updates also arrives as a
+    // notification and would otherwise be announced twice.
+    var INBOX_KINDS = ['messages', 'notifications', 'quotes', 'contacts'];
+    var KINDS = INBOX_KINDS.concat(['complaints', 'payment_notices', 'payments', 'payouts']);
     var WORDS = {
       messages: ['new message', 'new messages'],
       notifications: ['new notification', 'new notifications'],
@@ -743,7 +747,8 @@
           updateBadge(link, counts[kind]);
         });
       });
-      var total = counts.messages + counts.notifications + counts.quotes + counts.contacts;
+      var total = 0;
+      INBOX_KINDS.forEach(function (kind) { total += counts[kind]; });
       document.title = total > 0 ? '(' + total + ') ' + baseTitle : baseTitle;
     }
 
@@ -866,7 +871,9 @@
         var arrivals = [];
         KINDS.forEach(function (kind) {
           var value = parseInt(data[kind], 10) || 0;
-          if (value > counts[kind]) arrivals.push({ kind: kind, text: describe(kind, value - counts[kind]) });
+          if (value > counts[kind] && INBOX_KINDS.indexOf(kind) !== -1) {
+            arrivals.push({ kind: kind, text: describe(kind, value - counts[kind]) });
+          }
           counts[kind] = value;
         });
         applyCounts();

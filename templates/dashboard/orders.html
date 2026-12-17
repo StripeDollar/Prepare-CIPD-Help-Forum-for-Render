@@ -34,10 +34,10 @@
         <label for="course-type">Course</label>
         <select id="course-type" name="course_type"><option value="">All courses</option><option value="CIPD"{% if request.GET.course_type == 'CIPD' %} selected{% endif %}>CIPD</option><option value="CMI"{% if request.GET.course_type == 'CMI' %} selected{% endif %}>CMI</option><option value="CIPS"{% if request.GET.course_type == 'CIPS' %} selected{% endif %}>CIPS</option></select>
       </div>
-      <div class="field">
+      {% if user.role != 'writer' %}<div class="field">
         <label for="order-payment">Payment</label>
         <select id="order-payment" name="payment"><option value="">Any payment state</option><option value="paid"{% if request.GET.payment == 'paid' %} selected{% endif %}>Paid</option><option value="pending"{% if request.GET.payment == 'pending' %} selected{% endif %}>Pending</option></select>
-      </div>
+      </div>{% endif %}
       <button class="btn btn--primary" type="submit"><i data-lucide="filter"></i>Apply</button>
     </form>
 
@@ -50,8 +50,8 @@
             {% if user.is_administrator or user.role == 'client' %}<th>Writer</th>{% endif %}
             <th>Deadline</th>
             <th>Status</th>
-            <th>Payment</th>
-            <th class="text-right">Total</th>
+            {% if user.role == 'writer' %}<th class="text-right">Your pay</th>{% else %}<th>Payment</th>
+            <th class="text-right">Total</th>{% endif %}
             <th><span class="visually-hidden">Actions</span></th>
           </tr>
         </thead>
@@ -65,12 +65,12 @@
               {% if user.is_administrator or user.role == 'client' %}<td data-label="Writer">{% if order.assigned_writer %}{{ order.assigned_writer.full_name|default:order.assigned_writer.email }}{% else %}<span class="text-muted">Unassigned</span>{% endif %}</td>{% endif %}
               <td data-label="Deadline"><time datetime="{{ order.deadline|date:'c' }}">{{ order.deadline|date:'d M Y, H:i T'|default:'Not set' }}</time>{% if order.status == 'in_progress' %}<small class="deadline-countdown" data-deadline-countdown="{{ order.deadline|date:'c' }}" role="timer" aria-live="off">Countdown loading</small>{% endif %}</td>
               <td data-label="Status">{% if user.role == 'client' %}{% include "dashboard/partials/_client_status.html" %}{% else %}<span class="status-badge status-badge--{{ order.status|default:'pending'|lower }}">{{ order.get_status_display|default:order.status|default:'Pending' }}</span>{% endif %}</td>
-              <td data-label="Payment"><span class="status-badge status-badge--{{ order.payment_status|default:'pending'|lower }}">{{ order.get_payment_status_display|default:order.payment_status|default:'Pending' }}</span></td>
-              <td class="text-right" data-label="Total">{{ order.display_total }}</td>
+              {% if user.role == 'writer' %}<td class="text-right" data-label="Your pay">{% if order.assigned_writer_id == user.pk and order.writer_total %}GBP {{ order.writer_total }}{% else %}<span class="text-muted" title="Shown once the order is assigned to you">--</span>{% endif %}</td>{% else %}<td data-label="Payment"><span class="status-badge status-badge--{{ order.payment_status|default:'pending'|lower }}">{{ order.get_payment_status_display|default:order.payment_status|default:'Pending' }}</span></td>
+              <td class="text-right" data-label="Total">{{ order.display_total }}</td>{% endif %}
               <td><div class="dashboard-table__actions">{% if user.role == 'client' and order.payment_status == 'pending' %}{% if order.status == 'draft' or order.status == 'payment_pending' %}{% url 'payments:checkout' order.order_number as checkout_url %}<a class="btn btn--sm btn--primary" href="{{ checkout_url|default:'#' }}">Pay now</a>{% endif %}{% endif %}{% if user.role == 'client' and order.status == 'completed' %}<a class="btn btn--sm" href="{{ review_url|default:'#' }}">Review</a>{% endif %}<a class="btn btn--sm" href="{{ order_url|default:'#' }}">Open</a></div></td>
             </tr>
           {% empty %}
-            <tr><td colspan="{% if user.is_administrator %}8{% elif user.role == 'client' %}7{% else %}6{% endif %}"><div class="empty-state"><div><span class="empty-state__icon"><i data-lucide="clipboard-list"></i></span><h3>No orders found</h3><p>Orders will appear here as they are created, assigned, or made available.</p>{% if user.role == 'client' %}<a class="btn btn--primary" href="{{ order_create_url|default:'#' }}">Create an order</a>{% endif %}</div></div></td></tr>
+            <tr><td colspan="{% if user.is_administrator %}8{% elif user.role == 'client' %}7{% else %}5{% endif %}"><div class="empty-state"><div><span class="empty-state__icon"><i data-lucide="clipboard-list"></i></span><h3>No orders found</h3><p>Orders will appear here as they are created, assigned, or made available.</p>{% if user.role == 'client' %}<a class="btn btn--primary" href="{{ order_create_url|default:'#' }}">Create an order</a>{% endif %}</div></div></td></tr>
           {% endfor %}
         </tbody>
       </table>

@@ -359,6 +359,17 @@ def admin_login_view(request):
     return render(request, "registration/admin_login.html", {"form": form})
 
 
+def _alert_writer_application(writer_id):
+    """Tell administrators a writer signed up; never fail the sign-up over it."""
+
+    try:
+        from communications.services import notify_writer_application
+
+        notify_writer_application(User.objects.get(pk=writer_id))
+    except Exception:
+        logger.exception("Unable to send writer-application alert", extra={"writer_id": writer_id})
+
+
 def _register(request, form_class, template_name):
     if request.user.is_authenticated:
         return redirect("dashboard")
@@ -369,6 +380,8 @@ def _register(request, form_class, template_name):
             with transaction.atomic():
                 user = form.save()
                 _send_verification_email(request, user)
+                if user.role == UserRole.WRITER:
+                    transaction.on_commit(lambda writer_id=user.pk: _alert_writer_application(writer_id))
         except VerificationEmailDeliveryError:
             logger.exception("Unable to deliver registration verification email")
             messages.error(
@@ -860,7 +873,9 @@ def admin_dashboard(request):
     cancelled_orders = Order.objects.filter(status=Order.Status.CANCELLED).count()
     client_count = User.objects.filter(role=UserRole.CLIENT, is_active=True).count()
     writer_count = User.objects.filter(role=UserRole.WRITER, is_active=True).count()
-    pending_reviews = Review.objects.filter(status=Review.Status.PENDING).count()
+    from communications.models import Complaint
+
+    open_complaints = Complaint.objects.filter(status__in=[Complaint.Status.OPEN, Complaint.Status.IN_REVIEW]).count()
     open_quotes = QuoteRequest.objects.exclude(status=QuoteRequest.Status.CLOSED).count()
     open_contacts = ContactRequest.objects.exclude(status=ContactRequest.Status.CLOSED).count()
     open_conversations = Conversation.objects.filter(is_closed=False).count()
@@ -873,7 +888,7 @@ def admin_dashboard(request):
         # Total of the "Needs attention" queue shown first on the overview.
         "attention_total": (
             draft_orders + available_orders + awaiting_review + revision_orders
-            + urgent_orders + open_quotes + pending_reviews
+            + urgent_orders + open_quotes + open_complaints
         ),
         "order_count": Order.objects.count(),
         "pending_orders": Order.objects.filter(
@@ -904,7 +919,7 @@ def admin_dashboard(request):
             "clients": client_count,
             "writers": writer_count,
             "reviews": Review.objects.count(),
-            "pending_reviews": pending_reviews,
+            "open_complaints": open_complaints,
             "quotes": open_quotes,
             "contacts": open_contacts,
             "messages": open_conversations,
@@ -914,7 +929,7 @@ def admin_dashboard(request):
             "awaiting_review": awaiting_review,
             "open_quotes": open_quotes,
             "open_contacts": open_contacts,
-            "pending_reviews": pending_reviews,
+            "open_complaints": open_complaints,
             "urgent_orders": Order.objects.filter(
                 deadline__gte=now,
                 deadline__lte=now + timedelta(days=1),

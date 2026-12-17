@@ -102,7 +102,6 @@
                   <span class="wd-offer__body">
                     <a class="wd-task__title" href="{{ order_url|default:'#' }}">{{ order.assignment_title|default:'Assignment brief' }}</a>
                     <span class="wd-task__meta"><span data-title-case>{{ order.course_level|default:'Course' }}</span> · {{ order.page_count|default:'-' }} pages · Due {{ order.deadline|date:'d M, H:i'|default:'not set' }}</span>
-                    {% if order.writer_rate_per_page %}<span class="wd-offer__rate">GBP {{ order.writer_rate_per_page }} per page</span>{% endif %}
                   </span>
                   <a class="btn btn--sm" href="{{ order_url|default:'#' }}">Review<span class="visually-hidden"> {{ order.assignment_title }}</span></a>
                 </li>

@@ -23,6 +23,7 @@ from .sitemaps import (
 urlpatterns = [
     path("healthz/", public_views.healthz, name="healthz"),
     path("robots.txt", public_views.robots, name="robots"),
+    path("favicon.ico", public_views.favicon, name="favicon"),
     path("llms.txt", public_views.llms_txt, name="llms_txt"),
     path(
         "sitemap.xml",

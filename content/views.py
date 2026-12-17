@@ -651,8 +651,8 @@ def review_approve(request, pk):
     if review.status != Review.Status.APPROVED:
         review.status = Review.Status.APPROVED
         review.save(update_fields=["status", "updated_at"])
-        log_event(request, "review.approved", review)
-        messages.success(request, "Review approved for public display.")
+        log_event(request, "review.published", review)
+        messages.success(request, "The review is shown on the website again.")
     return redirect("content:admin_reviews")
 
 
@@ -661,7 +661,7 @@ def review_approve(request, pk):
 def review_feature(request, pk):
     review = get_object_or_404(Review, pk=pk)
     if review.status != Review.Status.APPROVED:
-        messages.error(request, "Approve the review before featuring it.")
+        messages.error(request, "Publish the review before featuring it.")
     else:
         review.featured = not review.featured
         review.save(update_fields=["featured", "updated_at"])

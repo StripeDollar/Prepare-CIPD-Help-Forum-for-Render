@@ -212,7 +212,7 @@ class AdminReviewForm(forms.ModelForm):
     def clean(self):
         cleaned = super().clean()
         if cleaned.get("featured") and cleaned.get("status") != Review.Status.APPROVED:
-            self.add_error("featured", "Only approved reviews can be featured publicly.")
+            self.add_error("featured", "Only published reviews can be featured.")
         return cleaned
 
 

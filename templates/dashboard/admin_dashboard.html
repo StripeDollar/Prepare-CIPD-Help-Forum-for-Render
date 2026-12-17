@@ -54,10 +54,11 @@
         <span class="attention-tile__body"><strong class="attention-tile__count">{{ action_queue.open_quotes|default:0 }}</strong><span class="attention-tile__label">Open quote requests</span><small>New and contacted enquiries</small></span>
         <span class="attention-tile__state">{% if action_queue.open_quotes %}<i data-lucide="circle-alert" aria-hidden="true"></i>Needs action{% else %}<i data-lucide="circle-check" aria-hidden="true"></i>All clear{% endif %}</span>
       </a></li>
-      <li><a class="attention-tile {% if business_counts.pending_reviews %}is-due{% else %}is-clear{% endif %}" href="{{ reviews_url|default:'#' }}">
-        <span class="attention-tile__icon"><i data-lucide="star" aria-hidden="true"></i></span>
-        <span class="attention-tile__body"><strong class="attention-tile__count">{{ business_counts.pending_reviews|default:0 }}</strong><span class="attention-tile__label">Reviews to approve</span><small>Client reviews awaiting moderation</small></span>
-        <span class="attention-tile__state">{% if business_counts.pending_reviews %}<i data-lucide="circle-alert" aria-hidden="true"></i>Needs action{% else %}<i data-lucide="circle-check" aria-hidden="true"></i>All clear{% endif %}</span>
+      {% url 'communications:complaint_admin_list' as complaints_url %}
+      <li><a class="attention-tile {% if business_counts.open_complaints %}is-due{% else %}is-clear{% endif %}" href="{{ complaints_url|default:'#' }}">
+        <span class="attention-tile__icon"><i data-lucide="message-square-warning" aria-hidden="true"></i></span>
+        <span class="attention-tile__body"><strong class="attention-tile__count">{{ business_counts.open_complaints|default:0 }}</strong><span class="attention-tile__label">Open complaints</span><small>Waiting for a reply or decision</small></span>
+        <span class="attention-tile__state">{% if business_counts.open_complaints %}<i data-lucide="circle-alert" aria-hidden="true"></i>Needs action{% else %}<i data-lucide="circle-check" aria-hidden="true"></i>All clear{% endif %}</span>
       </a></li>
     </ul>
   </section>

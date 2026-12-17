@@ -1,8 +1,8 @@
 {% comment %}
   Shared administrator sidebar. Used by every administration page so the
   menu, its order and the current-page highlight never change between pages.
-  Badges only count work that needs a decision (amber, "need action") or
-  unread inbox items (blue, "unread"); totals are not badged.
+  Badges count work that needs a decision (amber, "need action"), unread
+  inbox items (blue, "unread") and, in People, account totals (grey).
 {% endcomment %}
 {% url 'dashboard:admin' as nav_overview_url %}
 {% url 'orders:list' as nav_orders_url %}
@@ -51,15 +51,16 @@
     {% include "dashboard/partials/_admin_nav_item.html" with key="notifications" live="notifications" href=nav_notifications_url icon="bell-ring" label="Notifications" count=unread_notifications_count tone="unread" %}
     {% include "dashboard/partials/_admin_nav_item.html" with key="quotes" live="quotes" href=nav_quotes_url icon="file-question" label="Quote requests" count=unread_quote_requests_count tone="unread" %}
     {% include "dashboard/partials/_admin_nav_item.html" with key="contacts" live="contacts" href=nav_contacts_url icon="mail" label="Contact enquiries" count=unread_contact_requests_count tone="unread" %}
-    {% include "dashboard/partials/_admin_nav_item.html" with key="complaints" href=nav_complaints_url icon="message-square-warning" label="Complaints" count=admin_nav.counts.complaints tone="attention" suffix="open" %}
+    {% include "dashboard/partials/_admin_nav_item.html" with key="complaints" live="complaints" href=nav_complaints_url icon="message-square-warning" label="Complaints" count=admin_nav.counts.complaints tone="attention" suffix="open" %}
   </div>
 </div>
 
 <div class="dashboard-nav__group{% if admin_nav.group == 'people' %} is-current{% endif %}" data-nav-group="people">
   <button class="dashboard-nav__label dashboard-nav__group-toggle" type="button" aria-expanded="true" aria-controls="dashboard-nav-people" data-nav-group-toggle><span>People</span><i data-lucide="chevron-down" aria-hidden="true"></i></button>
   <div class="dashboard-nav__items" id="dashboard-nav-people">
-    {% include "dashboard/partials/_admin_nav_item.html" with key="clients" href=nav_clients_url icon="users-round" label="Clients" %}
-    {% include "dashboard/partials/_admin_nav_item.html" with key="writers" href=nav_writers_url icon="pen-tool" label="Writers" %}
+    {% include "dashboard/partials/_admin_nav_item.html" with key="clients" href=nav_clients_url icon="users-round" label="Clients" count=admin_nav.counts.clients tone="total" suffix="in the system" %}
+    {% include "dashboard/partials/_admin_nav_item.html" with key="writers" href=nav_writers_url icon="pen-tool" label="Writers" count=admin_nav.counts.writers tone="total" suffix="in the system" %}
+    {% if admin_nav.counts.writers_pending %}{% with pending_writers_href=nav_writers_url|add:"?approval=pending" %}{% include "dashboard/partials/_admin_nav_item.html" with key="writers_pending" href=pending_writers_href icon="user-round-check" label="Writers to approve" count=admin_nav.counts.writers_pending tone="attention" suffix="waiting for approval" %}{% endwith %}{% endif %}
   </div>
 </div>
 
@@ -67,7 +68,7 @@
   <button class="dashboard-nav__label dashboard-nav__group-toggle" type="button" aria-expanded="true" aria-controls="dashboard-nav-finance" data-nav-group-toggle><span>Finance</span><i data-lucide="chevron-down" aria-hidden="true"></i></button>
   <div class="dashboard-nav__items" id="dashboard-nav-finance">
     {% include "dashboard/partials/_admin_nav_item.html" with key="payments" href=nav_payments_url icon="credit-card" label="Payments" %}
-    {% include "dashboard/partials/_admin_nav_item.html" with key="payment_notices" href=nav_payment_notices_url icon="landmark" label="Paid outside website" count=admin_nav.counts.payment_notices tone="attention" suffix="to verify" %}
+    {% include "dashboard/partials/_admin_nav_item.html" with key="payment_notices" live="payment_notices" href=nav_payment_notices_url icon="landmark" label="Paid outside website" count=admin_nav.counts.payment_notices tone="attention" suffix="to verify" %}
     {% include "dashboard/partials/_admin_nav_item.html" with key="invoices" href=nav_invoices_url icon="file-text" label="Invoices" %}
     {% include "dashboard/partials/_admin_nav_item.html" with key="payouts" href=nav_payouts_url icon="hand-coins" label="Writer payouts" %}
     {% include "dashboard/partials/_admin_nav_item.html" with key="reports" href=nav_reports_url icon="chart-no-axes-combined" label="Revenue reports" %}
@@ -78,7 +79,7 @@
   <button class="dashboard-nav__label dashboard-nav__group-toggle" type="button" aria-expanded="true" aria-controls="dashboard-nav-content" data-nav-group-toggle><span>Website content</span><i data-lucide="chevron-down" aria-hidden="true"></i></button>
   <div class="dashboard-nav__items" id="dashboard-nav-content">
     {% include "dashboard/partials/_admin_nav_item.html" with key="portfolio" href=nav_portfolio_url icon="folder-kanban" label="Portfolio" %}
-    {% include "dashboard/partials/_admin_nav_item.html" with key="reviews" href=nav_reviews_url icon="star" label="Reviews" count=admin_nav.counts.reviews tone="attention" suffix="awaiting approval" %}
+    {% include "dashboard/partials/_admin_nav_item.html" with key="reviews" href=nav_reviews_url icon="star" label="Reviews" %}
     {% include "dashboard/partials/_admin_nav_item.html" with key="blog" href=nav_blog_url icon="newspaper" label="Blogs" %}
     {% include "dashboard/partials/_admin_nav_item.html" with key="courses" href=nav_courses_url icon="graduation-cap" label="Courses and units" %}
     {% include "dashboard/partials/_admin_nav_item.html" with key="faqs" href=nav_faqs_url icon="circle-help" label="FAQ" %}

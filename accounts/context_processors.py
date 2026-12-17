@@ -68,7 +68,88 @@ def current_profile(request):
         "read_quote_requests_count": read_quote_requests_count,
         "unread_contact_requests_count": unread_contact_requests_count,
         "read_contact_requests_count": read_contact_requests_count,
+        "area_alerts": area_alert_counts(request),
     }
+
+
+# Notification kinds that also light up the sidebar item where the update lives.
+AREA_NOTIFICATION_KINDS = {
+    "client": {
+        "complaints": ("complaint_updated",),
+        "payments": ("payment_confirmed", "payment_notice"),
+    },
+    "writer": {
+        "payouts": ("payout_updated",),
+    },
+}
+
+
+def area_alert_counts(request):
+    """Badge counts for sidebar areas other than the inbox, cached per request.
+
+    Administrators see work waiting for them (open complaints, outside payments
+    to verify). Clients and writers see unread updates about their complaints,
+    payments and payouts; opening the update or the page clears the badge.
+    """
+    cached = getattr(request, "_area_alert_counts", None)
+    if cached is not None:
+        return cached
+    counts = {"complaints": 0, "payment_notices": 0, "payments": 0, "payouts": 0}
+    user = getattr(request, "user", None)
+    if user is not None and user.is_authenticated:
+        try:
+            if user.is_administrator:
+                from communications.models import Complaint
+                from payments.models import ExternalPaymentClaim
+
+                counts["complaints"] = Complaint.objects.filter(
+                    status__in=[Complaint.Status.OPEN, Complaint.Status.IN_REVIEW]
+                ).count()
+                counts["payment_notices"] = ExternalPaymentClaim.objects.filter(
+                    status=ExternalPaymentClaim.Status.SUBMITTED
+                ).count()
+            else:
+                areas = AREA_NOTIFICATION_KINDS.get(user.role, {})
+                if areas:
+                    unread = user.app_notifications.filter(read_at__isnull=True)
+                    aggregates = unread.aggregate(
+                        **{area: Count("id", filter=Q(kind__in=kinds)) for area, kinds in areas.items()}
+                    )
+                    counts.update({area: value or 0 for area, value in aggregates.items()})
+        except Exception:
+            # Navigation must still render during migrations or partial startup.
+            pass
+    try:
+        request._area_alert_counts = counts
+    except AttributeError:
+        pass
+    return counts
+
+
+# Updates that are fully shown on the area's list page, so opening it reads them.
+# A declined payment notice is kept unread until its own page is opened.
+AREA_CLEARED_ON_OPEN = {
+    "complaints": ("complaint_updated",),
+    "payments": ("payment_confirmed",),
+    "payouts": ("payout_updated",),
+}
+
+
+def mark_area_alerts_read(request, area):
+    """Opening a page marks the updates its sidebar badge counted as read."""
+
+    user = request.user
+    if area not in AREA_NOTIFICATION_KINDS.get(getattr(user, "role", ""), {}):
+        return 0
+    kinds = AREA_CLEARED_ON_OPEN.get(area)
+    if not kinds or user.is_administrator:
+        return 0
+    from django.utils import timezone
+
+    updated = user.app_notifications.filter(read_at__isnull=True, kind__in=kinds).update(read_at=timezone.now())
+    if updated and hasattr(request, "_area_alert_counts"):
+        del request._area_alert_counts
+    return updated
 
 
 # ---------------------------------------------------------------------------
@@ -153,7 +234,7 @@ _ORDER_STATUS_ITEMS = {
 _ADMIN_NAV_GROUPS = {
     "orders": "orders", "drafts": "orders", "available": "orders", "review": "orders", "revisions": "orders",
     "messages": "inbox", "notifications": "inbox", "quotes": "inbox", "contacts": "inbox", "complaints": "inbox",
-    "clients": "people", "writers": "people",
+    "clients": "people", "writers": "people", "writers_pending": "people",
     "payments": "finance", "payment_notices": "finance", "invoices": "finance", "payouts": "finance", "reports": "finance",
     "portfolio": "content", "reviews": "content", "blog": "content", "courses": "content", "faqs": "content",
     "website_settings": "settings", "pricing": "settings", "activity": "settings",
@@ -167,6 +248,8 @@ def _admin_nav_active(request):
     route = f"{match.namespace}:{match.url_name}" if match.namespace else (match.url_name or "")
     if route == "orders:list":
         return _ORDER_STATUS_ITEMS.get(request.GET.get("status", ""), "orders")
+    if route == "accounts:writer_list" and request.GET.get("approval") == "pending":
+        return "writers_pending"
     if route in _ADMIN_NAV_ROUTES:
         return _ADMIN_NAV_ROUTES[route]
     # Every other order page (detail, assign, cancel, status, delete...) belongs to Orders.
@@ -178,17 +261,18 @@ def _admin_nav_active(request):
 def admin_navigation(request):
     """Counts and current-page state for the shared administrator sidebar.
 
-    Only work that needs an administrator decision is counted, so sidebar
-    badges stay meaningful (no totals) and are identical on every admin page.
+    Work that needs an administrator decision gets an amber badge; the People
+    group shows grey totals of client and writer accounts.
     """
     user = getattr(request, "user", None)
     if not (user and user.is_authenticated and getattr(user, "is_administrator", False)):
         return {}
     active = _admin_nav_active(request)
-    counts = {"drafts": 0, "available": 0, "review": 0, "revisions": 0, "reviews": 0, "complaints": 0, "payment_notices": 0}
+    counts = {
+        "drafts": 0, "available": 0, "review": 0, "revisions": 0,
+        "complaints": 0, "payment_notices": 0, "clients": 0, "writers": 0, "writers_pending": 0,
+    }
     try:
-        from communications.models import Complaint
-        from content.models import Review
         from orders.models import Order
 
         order_counts = Order.objects.aggregate(
@@ -199,15 +283,17 @@ def admin_navigation(request):
         counts.update(order_counts)
         # Matches the writer marketplace and the overview metric exactly.
         counts["available"] = Order.objects.available_to_writers().count()
-        counts["reviews"] = Review.objects.filter(status=Review.Status.PENDING).count()
-        from payments.models import ExternalPaymentClaim
+        area = area_alert_counts(request)
+        counts["payment_notices"] = area["payment_notices"]
+        counts["complaints"] = area["complaints"]
+        from .models import User
 
-        counts["payment_notices"] = ExternalPaymentClaim.objects.filter(
-            status=ExternalPaymentClaim.Status.SUBMITTED
-        ).count()
-        counts["complaints"] = Complaint.objects.filter(
-            status__in=[Complaint.Status.OPEN, Complaint.Status.IN_REVIEW]
-        ).count()
+        people = User.objects.filter(role__in=[UserRole.CLIENT, UserRole.WRITER]).aggregate(
+            clients=Count("id", filter=Q(role=UserRole.CLIENT)),
+            writers=Count("id", filter=Q(role=UserRole.WRITER)),
+            writers_pending=Count("id", filter=Q(role=UserRole.WRITER, is_writer_approved=False, is_active=True)),
+        )
+        counts.update(people)
     except Exception:
         # Navigation must still render during migrations or partial startup.
         pass
@@ -275,9 +361,15 @@ def writer_navigation(request):
     if not (user and user.is_authenticated and getattr(user, "role", "") == UserRole.WRITER):
         return {}
     active = _writer_nav_active(request)
-    counts = {"available": 0, "assigned": 0, "in_progress": 0, "revisions": 0, "under_review": 0}
+    counts = {"available": 0, "assigned": 0, "in_progress": 0, "revisions": 0, "under_review": 0, "to_rate": 0}
     try:
+        from content.models import Review
         from orders.models import Order
+
+        # The learner reviewed the work; the writer has not rated the learner yet.
+        counts["to_rate"] = Review.objects.filter(
+            writer=user, order__isnull=False, order__writer_feedback__isnull=True
+        ).count()
 
         counts.update(
             Order.objects.for_writer(user).aggregate(

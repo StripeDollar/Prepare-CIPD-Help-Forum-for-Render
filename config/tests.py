@@ -523,6 +523,12 @@ class PublicSeoPageTests(TestCase):
             response,
             'rel="icon" type="image/png" sizes="512x512" href="/static/images/brand/cipd-help-forum-favicon.png"',
         )
+        self.assertContains(response, 'href="/static/favicon.ico"')
+        self.assertContains(response, 'rel="apple-touch-icon" sizes="180x180" href="/static/images/brand/apple-touch-icon.png"')
+        site_icon = self.client.get("/favicon.ico")
+        self.assertEqual(site_icon.status_code, 200)
+        self.assertEqual(site_icon["Content-Type"], "image/x-icon")
+        self.assertTrue(site_icon.content.startswith(b"\x00\x00\x01\x00"))
         self.assertContains(response, '<link rel="canonical" href="http://testserver/">', html=True)
         self.assertContains(
             response,

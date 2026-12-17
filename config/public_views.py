@@ -741,6 +741,21 @@ def healthz(request):
     return HttpResponse("ok", content_type="text/plain")
 
 
+_FAVICON_PATH = settings.BASE_DIR / "static" / "favicon.ico"
+
+
+def favicon(request):
+    """Serve the site icon at /favicon.ico for pages and files that do not link one."""
+
+    try:
+        data = _FAVICON_PATH.read_bytes()
+    except OSError:
+        raise Http404("No site icon.")
+    response = HttpResponse(data, content_type="image/x-icon")
+    response["Cache-Control"] = "public, max-age=86400"
+    return response
+
+
 def robots(request):
     """Expose a crawl-permissive robots file for the canonical public site."""
 

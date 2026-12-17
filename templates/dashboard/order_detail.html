@@ -103,15 +103,20 @@
         <ul class="detail-list">
           <li><span class="detail-list__label">Deadline</span><span class="detail-list__value"><time datetime="{{ order.deadline|date:'c' }}">{{ order.deadline|date:'d M Y, H:i T'|default:'Not set' }}</time>{% if order.status == 'in_progress' %}<small class="deadline-countdown" data-deadline-countdown="{{ order.deadline|date:'c' }}" role="timer" aria-live="off">Countdown loading</small>{% endif %}</span></li>
           {% if user.role == 'writer' %}
-            <li><span class="detail-list__label">Your rate per page</span><span class="detail-list__value">GBP {{ order.writer_rate_per_page|default:'Not set' }}</span></li>
-            <li><span class="detail-list__label">Your order value</span><span class="detail-list__value">GBP {{ order.writer_total|default:'Not set' }}</span></li>
+            {% comment %}Writers never see what the client paid. Their own pay shows only once the order is assigned to them.{% endcomment %}
+            {% if order.assigned_writer_id == user.pk %}
+              <li><span class="detail-list__label">Your rate per page</span><span class="detail-list__value">{% if order.writer_rate_per_page %}GBP {{ order.writer_rate_per_page }}{% else %}Not set{% endif %}</span></li>
+              <li><span class="detail-list__label">Your pay for this order</span><span class="detail-list__value">{% if order.writer_total %}GBP {{ order.writer_total }}{% else %}Not set{% endif %}</span></li>
+            {% else %}
+              <li><span class="detail-list__label">Your pay</span><span class="detail-list__value">Shown once the order is assigned to you</span></li>
+            {% endif %}
             <li><span class="detail-list__label">Client</span><span class="detail-list__value">Details are protected</span></li>
           {% else %}
             <li><span class="detail-list__label">Order total</span><span class="detail-list__value">{{ order.display_total }}</span></li>
             {% if user.role != 'client' %}<li><span class="detail-list__label">Client</span><span class="detail-list__value">{{ order.client.full_name|default:order.client.email|default:'Not available' }}</span></li>{% endif %}
           {% endif %}
           <li><span class="detail-list__label">Assigned writer</span><span class="detail-list__value">{% if order.assigned_writer %}{{ order.assigned_writer.full_name|default:order.assigned_writer.email }}{% else %}Unassigned{% endif %}</span></li>
-          <li><span class="detail-list__label">Receipt number</span><span class="detail-list__value">{{ order.receipt_number|default:'Pending payment' }}</span></li>
+          {% if user.role != 'writer' %}<li><span class="detail-list__label">Receipt number</span><span class="detail-list__value">{{ order.receipt_number|default:'Pending payment' }}</span></li>{% endif %}
           {% if user.role != 'client' %}<li><span class="detail-list__label">Delivery workflow</span><span class="detail-list__value">{{ order.get_delivery_workflow_display|default:'Admin review before delivery' }}</span></li>{% endif %}
         </ul>
         {% if user.is_administrator %}

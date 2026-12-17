@@ -88,6 +88,11 @@ class AppNotification(models.Model):
         PAYMENT_NEEDS_REVIEW = "payment_needs_review", "Payment needs review"
         PAYOUT_UPDATED = "payout_updated", "Writer payout updated"
         PAYMENT_NOTICE = "payment_notice", "Payment made outside the website"
+        WORK_SUBMITTED = "work_submitted", "Work submitted for review"
+        REVISION_REQUESTED = "revision_requested", "Revision requested"
+        COMPLAINT_SUBMITTED = "complaint_submitted", "Complaint submitted"
+        COMPLAINT_UPDATED = "complaint_updated", "Complaint updated"
+        WRITER_APPLICATION = "writer_application", "New writer application"
 
     recipient = models.ForeignKey(
         settings.AUTH_USER_MODEL,

@@ -20,6 +20,7 @@ from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
+from accounts.context_processors import mark_area_alerts_read
 from accounts.models import UserRole
 from accounts.permissions import role_required
 from audit.services import log_event
@@ -147,6 +148,7 @@ def _settle_verified_paystack_payment(payment, reference):
 
 @role_required(UserRole.ADMIN, UserRole.CLIENT)
 def payment_list(request):
+    mark_area_alerts_read(request, "payments")
     payments = _payment_queryset_for(request)
     payment_filter_form = None
     unpaid_orders = Order.objects.none()
@@ -477,6 +479,7 @@ def writer_payout_history(request):
     # management view instead.
     if request.user.role != UserRole.WRITER:
         raise PermissionDenied("Writer payout history is available only to writers.")
+    mark_area_alerts_read(request, "payouts")
     payouts = (
         WriterPayout.objects.for_writer(request.user)
         .select_related("order", "order__client", "recorded_by")

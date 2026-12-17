@@ -23,7 +23,7 @@
       {% include "dashboard/partials/_admin_nav_item.html" with key="in_progress" href=progress_href icon="pen-line" label="In progress" count=writer_nav.counts.in_progress tone="unread" suffix="in progress" %}
       {% include "dashboard/partials/_admin_nav_item.html" with key="revisions" href=revisions_href icon="rotate-ccw" label="Revisions" count=writer_nav.counts.revisions tone="attention" suffix="need action" %}
       {% include "dashboard/partials/_admin_nav_item.html" with key="under_review" href=review_href icon="hourglass" label="Awaiting admin review" %}
-      {% include "dashboard/partials/_admin_nav_item.html" with key="completed" href=completed_href icon="circle-check-big" label="Completed orders" %}
+      {% include "dashboard/partials/_admin_nav_item.html" with key="completed" href=completed_href icon="circle-check-big" label="Completed orders" count=writer_nav.counts.to_rate tone="attention" suffix="to rate the learner" %}
     {% endwith %}
   </div>
 </div>
@@ -39,6 +39,6 @@
 <div class="dashboard-nav__group{% if writer_nav.group == 'earnings' %} is-current{% endif %}" data-nav-group="earnings">
   <button class="dashboard-nav__label dashboard-nav__group-toggle" type="button" aria-expanded="true" aria-controls="dashboard-nav-earnings" data-nav-group-toggle><span>Earnings</span><i data-lucide="chevron-down" aria-hidden="true"></i></button>
   <div class="dashboard-nav__items" id="dashboard-nav-earnings">
-    {% include "dashboard/partials/_admin_nav_item.html" with key="earnings" href=nav_earnings_url icon="wallet-cards" label="Funds and payouts" %}
+    {% include "dashboard/partials/_admin_nav_item.html" with key="earnings" live="payouts" href=nav_earnings_url icon="wallet-cards" label="Funds and payouts" count=area_alerts.payouts tone="unread" suffix="new updates" %}
   </div>
 </div>

@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 from datetime import timedelta
+import logging
 
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.mail import send_mail
+from django.db import transaction
 from django.db.models import Count, Exists, IntegerField, OuterRef, Q, Subquery
 from django.db.models.functions import Coalesce
 from django.http import FileResponse, JsonResponse
@@ -16,6 +18,7 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
+from accounts.context_processors import mark_area_alerts_read
 from accounts.models import UserRole
 from accounts.permissions import role_required
 from accounts.rate_limit import rate_limit
@@ -32,7 +35,9 @@ from .forms import (
     QuoteRequestManagementForm,
 )
 from .models import AppNotification, Complaint, ContactRequest, Conversation, Message, MessageReadReceipt, QuoteRequest, TypingIndicator
-from .services import notify_message_recipients
+from .services import notify_complaint_submitted, notify_complaint_updated, notify_message_recipients
+
+logger = logging.getLogger(__name__)
 
 
 def _get_conversation(request, conversation_id):
@@ -159,6 +164,9 @@ def unread_counts(request):
         "contacts": counts["unread_contact_requests_count"],
     }
     data["total"] = sum(data.values())
+    # Sidebar areas outside the inbox; they are not added to the total because
+    # each of these updates also arrives as a notification.
+    data.update(counts["area_alerts"])
     latest = (
         request.user.app_notifications.filter(read_at__isnull=True)
         .order_by("-created_at", "-pk")
@@ -429,8 +437,21 @@ def complaint_list(request):
 
     if request.user.role != UserRole.CLIENT:
         raise PermissionDenied("Complaint history is available only to client accounts.")
+    mark_area_alerts_read(request, "complaints")
     complaints = Complaint.objects.filter(client=request.user).select_related("order", "responded_by")
     return render(request, "communications/complaint_list.html", {"complaints": complaints})
+
+
+def _schedule_complaint_alert(notifier, complaint_id):
+    """Send a complaint alert once the complaint is saved, without failing the request."""
+
+    def send():
+        try:
+            notifier(Complaint.objects.select_related("client", "order").get(pk=complaint_id))
+        except Exception:
+            logger.exception("Unable to send complaint alert", extra={"complaint_id": complaint_id})
+
+    transaction.on_commit(send)
 
 
 @role_required(UserRole.CLIENT)
@@ -457,6 +478,7 @@ def complaint_create(request, order_number=None):
         complaint.full_clean()
         complaint.save()
         log_event(request, "complaint.created", complaint, {"order_number": complaint.order.order_number if complaint.order_id else ""})
+        _schedule_complaint_alert(notify_complaint_submitted, complaint.pk)
         messages.success(request, "Your complaint has been recorded. You can follow its status and response in your complaint history.")
         return redirect("communications:complaint_list")
     return render(request, "communications/complaint_form.html", {"form": form, "order": fixed_order})
@@ -480,6 +502,7 @@ def complaint_manage(request, complaint_id):
     complaint = get_object_or_404(Complaint.objects.select_related("client", "order", "responded_by"), pk=complaint_id)
     form = ComplaintManagementForm(request.POST or None, instance=complaint)
     if request.method == "POST" and form.is_valid():
+        client_sees_change = form.has_changed()
         complaint = form.save(commit=False)
         if complaint.admin_response.strip():
             complaint.responded_by = request.user
@@ -487,6 +510,8 @@ def complaint_manage(request, complaint_id):
         complaint.full_clean()
         complaint.save()
         log_event(request, "complaint.updated", complaint, {"status": complaint.status})
+        if client_sees_change:
+            _schedule_complaint_alert(notify_complaint_updated, complaint.pk)
         messages.success(request, "Complaint response and status updated.")
         return redirect("communications:complaint_manage", complaint_id=complaint.pk)
     return render(request, "communications/complaint_manage.html", {"complaint": complaint, "form": form})

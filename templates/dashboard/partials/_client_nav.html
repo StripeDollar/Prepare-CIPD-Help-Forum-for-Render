@@ -38,7 +38,7 @@
 <div class="dashboard-nav__group{% if client_nav.group == 'billing' %} is-current{% endif %}" data-nav-group="billing">
   <button class="dashboard-nav__label dashboard-nav__group-toggle" type="button" aria-expanded="true" aria-controls="dashboard-nav-billing" data-nav-group-toggle><span>Payments and support</span><i data-lucide="chevron-down" aria-hidden="true"></i></button>
   <div class="dashboard-nav__items" id="dashboard-nav-billing">
-    {% include "dashboard/partials/_admin_nav_item.html" with key="payments" href=nav_payments_url icon="receipt-text" label="Payments and receipts" %}
-    {% include "dashboard/partials/_admin_nav_item.html" with key="complaints" href=nav_complaints_url icon="message-square-warning" label="Complaints" %}
+    {% include "dashboard/partials/_admin_nav_item.html" with key="payments" live="payments" href=nav_payments_url icon="receipt-text" label="Payments and receipts" count=area_alerts.payments tone="unread" suffix="new updates" %}
+    {% include "dashboard/partials/_admin_nav_item.html" with key="complaints" live="complaints" href=nav_complaints_url icon="message-square-warning" label="Complaints" count=area_alerts.complaints tone="unread" suffix="new replies" %}
   </div>
 </div>

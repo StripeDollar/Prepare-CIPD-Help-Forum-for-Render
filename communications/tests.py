@@ -776,6 +776,10 @@ class LiveUnreadCountsTests(TestCase):
                 "quotes": 1,
                 "contacts": 0,
                 "total": 3,
+                "complaints": 0,
+                "payment_notices": 0,
+                "payments": 0,
+                "payouts": 0,
                 "latest_notification": "New order paid",
             },
         )
