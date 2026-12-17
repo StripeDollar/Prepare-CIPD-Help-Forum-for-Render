@@ -81,6 +81,7 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "config.seo.PrivateRouteNoIndexMiddleware",
+    "config.seo.SocialMetaFallbackMiddleware",
     "audit.middleware.AuditMiddleware",
 ]
 
@@ -97,8 +98,12 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "accounts.context_processors.current_profile",
+                "accounts.context_processors.admin_navigation",
+                "accounts.context_processors.writer_navigation",
+                "accounts.context_processors.client_navigation",
                 "content.context_processors.public_site_settings",
                 "content.context_processors.brand_assets",
+                "config.seo.seo_context",
             ],
         },
     },

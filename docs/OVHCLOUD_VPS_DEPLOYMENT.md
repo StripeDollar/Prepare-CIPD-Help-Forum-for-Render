@@ -384,7 +384,7 @@ Never run `docker compose down -v` on this server: `-v` removes the named Postgr
    ```
 
    Check delivery in the receiving mailbox and in the Resend dashboard's Emails view. If the message is rejected, check that the domain is verified, the sender address belongs to it, and the API key is valid.
-4. In Stripe, confirm the webhook endpoint is `https://cipdhelpforum.com/payments/webhooks/stripe/` and store its endpoint signing secret in `STRIPE_WEBHOOK_SECRET`. In Paystack, confirm `https://cipdhelpforum.com/payments/webhooks/paystack/` and store its API secret in `PAYSTACK_SECRET_KEY`. The URLs stay the same because the public domain is unchanged, but verify delivery from each provider after DNS cutover.
+4. In Stripe, confirm the webhook endpoint is `https://cipdhelpforum.com/payments/webhooks/stripe/` and store its endpoint signing secret in `STRIPE_WEBHOOK_SECRET`. Select the events `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed` and `checkout.session.expired`. In Paystack, confirm `https://cipdhelpforum.com/payments/webhooks/paystack/` and store its API secret in `PAYSTACK_SECRET_KEY`. The URLs stay the same because the public domain is unchanged, but verify delivery from each provider after DNS cutover.
 5. Use payment test mode first. Confirm checkout, successful webhook fulfilment, and failed/cancelled payment behaviour before relying on live charges.
 
 Do not manually mark an order paid to simulate provider success. Confirm the signed webhook is received and the app records the provider-verified result.

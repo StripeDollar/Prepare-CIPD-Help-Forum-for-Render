@@ -1,0 +1,15 @@
+{% comment %}
+  Phone-only bottom bar for clients: the destinations used most, always in
+  reach of the thumb. The full menu stays one tap away under "Menu".
+{% endcomment %}
+{% url 'dashboard:client' as tab_home_url %}
+{% url 'orders:list' as tab_orders_url %}
+{% url 'orders:create' as tab_new_url %}
+{% url 'communications:list' as tab_messages_url %}
+<nav class="writer-tabbar client-tabbar" aria-label="Quick links">
+  <a class="writer-tabbar__item{% if nav_active == 'overview' %} is-active{% endif %}" href="{{ tab_home_url }}"{% if nav_active == 'overview' %} aria-current="page"{% endif %}><i data-lucide="house" aria-hidden="true"></i><span>Home</span></a>
+  <a class="writer-tabbar__item{% if client_nav.group == 'orders' and nav_active != 'new_order' %} is-active{% endif %}" href="{{ tab_orders_url }}"{% if nav_active == 'orders' %} aria-current="page"{% endif %}{% if client_nav.counts.awaiting_payment %} aria-label="My orders, {{ client_nav.counts.awaiting_payment }} to pay"{% endif %}><i data-lucide="clipboard-list" aria-hidden="true"></i><span>My orders</span>{% if client_nav.counts.awaiting_payment %}<span class="writer-tabbar__badge writer-tabbar__badge--attention" aria-hidden="true">{{ client_nav.counts.awaiting_payment }}</span>{% endif %}</a>
+  <a class="writer-tabbar__item client-tabbar__new{% if nav_active == 'new_order' %} is-active{% endif %}" href="{{ tab_new_url }}"{% if nav_active == 'new_order' %} aria-current="page"{% endif %}><span class="client-tabbar__plus" aria-hidden="true"><i data-lucide="plus"></i></span><span>New order</span></a>
+  <a class="writer-tabbar__item{% if nav_active == 'messages' %} is-active{% endif %}" href="{{ tab_messages_url }}"{% if nav_active == 'messages' %} aria-current="page"{% endif %} data-live-count="messages" data-live-label="Messages"{% if unread_messages_count %} aria-label="Messages, {{ unread_messages_count }} unread"{% endif %}><i data-lucide="messages-square" aria-hidden="true"></i><span>Messages</span>{% if unread_messages_count %}<span class="dashboard-nav__badge writer-tabbar__badge" aria-hidden="true">{{ unread_messages_count }}</span>{% endif %}</a>
+  <button class="writer-tabbar__item" type="button" data-dashboard-menu aria-controls="dashboard-sidebar" aria-expanded="false"><i data-lucide="menu" aria-hidden="true"></i><span>Menu</span></button>
+</nav>

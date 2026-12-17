@@ -1,0 +1,44 @@
+{% comment %}
+  Shared writer sidebar. Every writer page uses this one menu, so items, their
+  order and the current-page highlight never change between pages.
+  Badges: blue = new or unread, amber square = needs your action.
+{% endcomment %}
+{% url 'dashboard:writer' as nav_overview_url %}
+{% url 'orders:list' as nav_orders_url %}
+{% url 'communications:list' as nav_messages_url %}
+{% url 'communications:notifications' as nav_notifications_url %}
+{% url 'payments:writer_payout_history' as nav_earnings_url %}
+
+<div class="dashboard-nav__group dashboard-nav__group--top">
+  {% include "dashboard/partials/_admin_nav_item.html" with key="overview" href=nav_overview_url icon="layout-dashboard" label="Overview" %}
+</div>
+
+<div class="dashboard-nav__group{% if writer_nav.group == 'work' %} is-current{% endif %}" data-nav-group="work">
+  <button class="dashboard-nav__label dashboard-nav__group-toggle" type="button" aria-expanded="true" aria-controls="dashboard-nav-work" data-nav-group-toggle><span>My work</span><i data-lucide="chevron-down" aria-hidden="true"></i></button>
+  <div class="dashboard-nav__items" id="dashboard-nav-work">
+    {% with available_href=nav_orders_url|add:"?status=available" assigned_href=nav_orders_url|add:"?status=assigned" progress_href=nav_orders_url|add:"?status=in_progress" revisions_href=nav_orders_url|add:"?status=revision" review_href=nav_orders_url|add:"?status=awaiting_review" completed_href=nav_orders_url|add:"?status=completed" %}
+      {% include "dashboard/partials/_admin_nav_item.html" with key="orders" href=nav_orders_url icon="clipboard-list" label="All orders" %}
+      {% include "dashboard/partials/_admin_nav_item.html" with key="available" href=available_href icon="inbox" label="Available orders" count=writer_nav.counts.available tone="unread" suffix="open to take" %}
+      {% include "dashboard/partials/_admin_nav_item.html" with key="assigned" href=assigned_href icon="clipboard-check" label="Assigned orders" count=writer_nav.counts.assigned tone="attention" suffix="to accept" %}
+      {% include "dashboard/partials/_admin_nav_item.html" with key="in_progress" href=progress_href icon="pen-line" label="In progress" count=writer_nav.counts.in_progress tone="unread" suffix="in progress" %}
+      {% include "dashboard/partials/_admin_nav_item.html" with key="revisions" href=revisions_href icon="rotate-ccw" label="Revisions" count=writer_nav.counts.revisions tone="attention" suffix="need action" %}
+      {% include "dashboard/partials/_admin_nav_item.html" with key="under_review" href=review_href icon="hourglass" label="Awaiting admin review" %}
+      {% include "dashboard/partials/_admin_nav_item.html" with key="completed" href=completed_href icon="circle-check-big" label="Completed orders" %}
+    {% endwith %}
+  </div>
+</div>
+
+<div class="dashboard-nav__group{% if writer_nav.group == 'inbox' %} is-current{% endif %}" data-nav-group="inbox">
+  <button class="dashboard-nav__label dashboard-nav__group-toggle" type="button" aria-expanded="true" aria-controls="dashboard-nav-inbox" data-nav-group-toggle><span>Inbox</span><i data-lucide="chevron-down" aria-hidden="true"></i></button>
+  <div class="dashboard-nav__items" id="dashboard-nav-inbox">
+    {% include "dashboard/partials/_admin_nav_item.html" with key="messages" live="messages" href=nav_messages_url icon="messages-square" label="Messages" count=unread_messages_count tone="unread" %}
+    {% include "dashboard/partials/_admin_nav_item.html" with key="notifications" live="notifications" href=nav_notifications_url icon="bell-ring" label="Notifications" count=unread_notifications_count tone="unread" %}
+  </div>
+</div>
+
+<div class="dashboard-nav__group{% if writer_nav.group == 'earnings' %} is-current{% endif %}" data-nav-group="earnings">
+  <button class="dashboard-nav__label dashboard-nav__group-toggle" type="button" aria-expanded="true" aria-controls="dashboard-nav-earnings" data-nav-group-toggle><span>Earnings</span><i data-lucide="chevron-down" aria-hidden="true"></i></button>
+  <div class="dashboard-nav__items" id="dashboard-nav-earnings">
+    {% include "dashboard/partials/_admin_nav_item.html" with key="earnings" href=nav_earnings_url icon="wallet-cards" label="Funds and payouts" %}
+  </div>
+</div>

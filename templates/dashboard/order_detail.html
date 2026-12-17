@@ -1,6 +1,6 @@
 {% extends "dashboard/base_dashboard.html" %}
 
-{% block dashboard_title %}Order #{{ order.order_number|default:order.pk|default:'--' }}{% endblock %}
+{% block dashboard_title %}Order {{ order.order_number|default:order.pk|default:'--' }}{% endblock %}
 {% block dashboard_heading %}Order details{% endblock %}
 {% block dashboard_subheading %}Review the brief, deadlines, files, activity, and delivery status.{% endblock %}
 
@@ -37,15 +37,18 @@
 
   <section class="order-hero">
     <div>
-      <div class="order-hero__eyebrow"><span>Order #{{ order.order_number|default:order.pk|default:'000000' }}</span><span class="status-badge status-badge--{{ order.status|default:'pending'|lower }}">{{ order.get_status_display|default:order.status|default:'Pending' }}</span><span class="status-badge status-badge--{{ order.payment_status|default:'pending'|lower }}">{{ order.get_payment_status_display|default:order.payment_status|default:'Payment pending' }}</span></div>
+      <div class="order-hero__eyebrow"><span>Order {{ order.order_number|default:order.pk|default:'000000' }}</span>{% if user.role == 'client' %}{% include "dashboard/partials/_client_status.html" %}{% else %}<span class="status-badge status-badge--{{ order.status|default:'pending'|lower }}">{{ order.get_status_display|default:order.status|default:'Pending' }}</span>{% endif %}<span class="status-badge status-badge--{{ order.payment_status|default:'pending'|lower }}">{{ order.get_payment_status_display|default:order.payment_status|default:'Payment pending' }}</span></div>
       <h2>{{ order.assignment_title|default:'Assignment title will appear here' }}</h2>
-      <p>{{ order.course_level.provider|default:'Course' }} <span data-title-case>{{ order.course_level|default:'' }}</span>{% if order.unit_code %} | {{ order.unit_code }}{% endif %}{% if order.unit_name %} | <span data-title-case>{{ order.unit_name }}</span>{% endif %}</p>
+      <p><span data-title-case>{{ order.course_level|default:'Course' }}</span>{% if order.unit_code %} | {{ order.unit_code }}{% endif %}{% if order.unit_name %} | <span data-title-case>{{ order.unit_name }}</span>{% endif %}</p>
     </div>
     <div class="order-hero__actions">
+      {% if user.role == 'writer' and writer_can_submit_work %}<a class="btn{% if writer_has_prior_submission %} btn--warning{% else %} btn--primary{% endif %}" href="{{ upload_work_url|default:'#' }}"><i data-lucide="{% if writer_has_prior_submission %}refresh-cw{% else %}upload{% endif %}" aria-hidden="true"></i>{% if writer_has_prior_submission %}Submit again{% else %}Submit work{% endif %}</a>{% endif %}
       <a class="btn" href="{{ messages_url|default:'#' }}?order={{ order.pk|default:'' }}"><i data-lucide="message-square"></i>Message support</a>
-      {% if user.role == 'client' and not has_processing_payment %}{% if order.payment_status == 'pending' and order.status == 'draft' or order.payment_status == 'pending' and order.status == 'payment_pending' %}<a class="btn btn--primary" href="{{ checkout_url|default:'#' }}"><i data-lucide="credit-card"></i>Pay now</a>{% endif %}{% endif %}
+      {% if user.role == 'client' and not has_processing_payment and not payment_notice %}{% if order.payment_status == 'pending' and order.status == 'draft' or order.payment_status == 'pending' and order.status == 'payment_pending' %}<a class="btn btn--primary" href="{{ checkout_url|default:'#' }}"><i data-lucide="credit-card"></i>Pay now</a>{% endif %}{% endif %}
+      {% if client_can_report_outside_payment %}{% url 'payments:payment_notice_create' order.order_number as payment_notice_create_url %}<a class="btn" href="{{ payment_notice_create_url }}"><i data-lucide="landmark" aria-hidden="true"></i>Paid another way?</a>{% endif %}
       {% if client_can_edit_order %}<a class="btn" href="{{ client_edit_url|default:'#' }}"><i data-lucide="file-pen-line"></i>Edit order</a>{% endif %}
-      {% if user.role == 'client' and order.status == 'completed' %}<a class="btn" href="{{ review_url|default:'#' }}"><i data-lucide="star"></i>Leave review</a>{% endif %}
+      {% if user.role == 'client' and order.status == 'completed' %}<a class="btn{% if order_review %} btn--primary{% endif %}" href="{{ revision_url|default:'#' }}"><i data-lucide="rotate-ccw"></i>Request revision</a>{% if not order_review %}<a class="btn btn--primary" href="{{ review_url|default:'#' }}"><i data-lucide="star"></i>Leave review</a>{% endif %}{% endif %}
+      {% if user.role == 'writer' and is_review_writer and order_review and not order_writer_feedback %}{% url 'content:writer_feedback' order.order_number as rate_learner_url %}<a class="btn btn--primary" href="{{ rate_learner_url }}"><i data-lucide="star"></i>Rate the learner</a>{% endif %}
       {% if user.role == 'client' %}<a class="btn btn--warning" href="{{ complaint_url|default:'#' }}"><i data-lucide="message-square-warning"></i>Raise complaint</a>{% endif %}
       {% if user.role == 'writer' and order.status == 'available' %}
         {% if writer_bid and writer_bid.status == 'pending' %}
@@ -61,10 +64,17 @@
         <a class="btn" href="{{ edit_order_url|default:'#' }}"><i data-lucide="file-pen-line"></i>Edit order</a>
         <a class="btn btn--danger" href="{{ admin_delete_url|default:'#' }}"><i data-lucide="trash-2"></i>Delete Order</a>
         {% if can_confirm_external_payment %}<a class="btn btn--warning" href="#external-payment-confirmation"><i data-lucide="receipt-text"></i>Confirm external payment</a>{% endif %}
+        {% if payment_notice %}{% url 'payments:payment_notice_detail' payment_notice.pk as payment_notice_url %}<a class="btn btn--warning" href="{{ payment_notice_url }}"><i data-lucide="landmark"></i>Verify outside payment</a>{% endif %}
         {% if order.status != 'cancelled' and order.status != 'completed' and order.payment_status == 'paid' %}<a class="btn btn--primary" href="{{ assign_order_url|default:'#' }}"><i data-lucide="user-plus"></i>{% if order.assigned_writer %}Reassign writer{% else %}Assign writer{% endif %}</a>{% endif %}
       {% endif %}
     </div>
   </section>
+
+  {% if user.role == 'client' and order.status != 'cancelled' %}
+    <section class="dashboard-panel cd-detail-steps" aria-label="Order progress">{% include "dashboard/partials/_client_steps.html" %}</section>
+  {% endif %}
+
+  {% if show_reviews %}{% include "dashboard/partials/_order_reviews.html" %}{% endif %}
 
   <section class="dashboard-grid dashboard-grid--two">
     <article class="dashboard-panel">
@@ -98,7 +108,7 @@
             <li><span class="detail-list__label">Client</span><span class="detail-list__value">Details are protected</span></li>
           {% else %}
             <li><span class="detail-list__label">Order total</span><span class="detail-list__value">{{ order.display_total }}</span></li>
-            <li><span class="detail-list__label">Client</span><span class="detail-list__value">{{ order.client.full_name|default:order.client.email|default:'Not available' }}</span></li>
+            {% if user.role != 'client' %}<li><span class="detail-list__label">Client</span><span class="detail-list__value">{{ order.client.full_name|default:order.client.email|default:'Not available' }}</span></li>{% endif %}
           {% endif %}
           <li><span class="detail-list__label">Assigned writer</span><span class="detail-list__value">{% if order.assigned_writer %}{{ order.assigned_writer.full_name|default:order.assigned_writer.email }}{% else %}Unassigned{% endif %}</span></li>
           <li><span class="detail-list__label">Receipt number</span><span class="detail-list__value">{{ order.receipt_number|default:'Pending payment' }}</span></li>
@@ -167,7 +177,7 @@
               {% for error in external_payment_confirmation_form.confirmation_note.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
             </div>
             <div class="field field--span-all">
-              <label class="checkbox-row">{{ external_payment_confirmation_form.confirmation }}<span>{{ external_payment_confirmation_form.confirmation.label }}</span></label>
+              <label class="checkbox-row">{{ external_payment_confirmation_form.confirmation }}<span data-keep-case>{{ external_payment_confirmation_form.confirmation.label }}</span></label>
               {% for error in external_payment_confirmation_form.confirmation.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
             </div>
           </div>
@@ -201,12 +211,7 @@
       <header class="dashboard-panel__header">
         <div><h3>Files</h3><p>Order attachments and submission history.</p></div>
         <div class="dashboard-panel__header-actions">
-          {% if user.role == 'writer' and writer_can_submit_work %}
-            <a class="btn btn--sm{% if writer_has_prior_submission %} btn--warning{% else %} btn--primary{% endif %}" href="{{ upload_work_url|default:'#' }}">
-              <i data-lucide="{% if writer_has_prior_submission %}refresh-cw{% else %}files{% endif %}" aria-hidden="true"></i>
-              {% if writer_has_prior_submission %}Submit again{% else %}Submit work{% endif %}
-            </a>
-          {% elif user.role == 'client' %}
+          {% if user.role == 'client' %}
             <a class="btn btn--sm" href="{{ upload_attachment_url|default:'#' }}"><i data-lucide="paperclip"></i>Add file</a>
           {% endif %}
         </div>
@@ -245,12 +250,6 @@
     </article>
   </section>
 
-  {% if user.role == 'client' and order.status == 'completed' %}
-    <section class="dashboard-panel" style="margin-top: 18px;">
-      <header class="dashboard-panel__header"><div><h3>Delivery feedback</h3><p>Request changes, leave a review, or raise an issue while keeping the order history intact.</p></div></header>
-      <div class="dashboard-panel__body"><p class="text-muted" style="margin-top: 0; line-height: 1.5;">Use the correct option so the support team can follow the delivery, revision, and complaint records accurately.</p><div class="order-action-row"><a class="btn btn--primary" href="{{ revision_url|default:'#' }}"><i data-lucide="rotate-ccw"></i>Request revision</a><a class="btn" href="{{ review_url|default:'#' }}"><i data-lucide="star"></i>Leave review</a><a class="btn btn--warning" href="{{ complaint_url|default:'#' }}"><i data-lucide="message-square-warning"></i>Raise complaint</a></div></div>
-    </section>
-  {% endif %}
 
   {% if user.is_administrator and order.status == 'awaiting_review' %}
     <section class="dashboard-panel admin-action-panel" style="margin-top: 18px;">
@@ -273,9 +272,15 @@
     </section>
   {% endif %}
 
+  {% if payment_notice %}{% url 'payments:payment_notice_detail' payment_notice.pk as payment_notice_url %}
+    <section class="dashboard-panel" style="margin-top: 18px;">
+      <div class="dashboard-panel__body"><div class="payment-alert payment-alert--waiting" style="margin:0;" role="status"><i data-lucide="landmark" aria-hidden="true"></i><div>{% if user.is_administrator %}<strong>The learner reports paying {{ payment_notice.display_amount }} outside the website.</strong><p>Find the payment in the account, then confirm or decline the notice. The order moves to Available Orders only after you confirm it.</p><div class="payment-alert__actions"><a class="btn btn--primary btn--sm" href="{{ payment_notice_url }}"><i data-lucide="search-check" aria-hidden="true"></i>Verify payment</a></div>{% else %}<strong>We are checking the {{ payment_notice.display_amount }} payment you reported.</strong><p>Your order is confirmed as soon as we find it in our account, usually within one working day. You do not need to pay again.</p><div class="payment-alert__actions"><a class="btn btn--sm" href="{{ payment_notice_url }}"><i data-lucide="eye" aria-hidden="true"></i>View payment notice</a></div>{% endif %}</div></div></div>
+    </section>
+  {% endif %}
+
   {% if has_processing_payment and user.role == 'client' %}
     <section class="dashboard-panel" style="margin-top: 18px;">
-      <div class="dashboard-panel__body"><div class="alert alert--warning" style="margin:0;"><i data-lucide="clock-3"></i><span>A payment checkout is being processed. Order changes and cancellation are unavailable until the payment provider reports its final status.</span></div></div>
+      <div class="dashboard-panel__body"><div class="payment-alert payment-alert--waiting" style="margin:0;" role="status"><i data-lucide="clock-3" aria-hidden="true"></i><div><strong>A payment checkout is open for this order.</strong><p>If you have paid, it will be confirmed shortly. If you left the payment page, continue it or cancel it to change the order or pay another way.</p>{% if processing_payment %}{% url 'payments:detail' processing_payment.pk as processing_payment_url %}<div class="payment-alert__actions"><a class="btn btn--primary btn--sm" href="{{ processing_payment_url }}"><i data-lucide="credit-card" aria-hidden="true"></i>View payment status</a></div>{% endif %}</div></div></div>
     </section>
   {% endif %}
 

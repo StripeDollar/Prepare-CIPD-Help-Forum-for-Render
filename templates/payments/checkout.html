@@ -14,9 +14,30 @@
     </div>
   </div>
 
+  {% if open_checkout %}
+    {% url 'payments:detail' open_checkout.pk as open_checkout_url %}
+    <div class="payment-alert payment-alert--waiting" role="status">
+      <i data-lucide="hourglass" aria-hidden="true"></i>
+      <div>
+        <strong>You have an unfinished {{ open_checkout.provider_label }} checkout for {{ open_checkout.display_amount }}.</strong>
+        <p>Choosing the same method and currency takes you back to it. Choosing a different one closes it first; we check with the provider so you are never charged twice.</p>
+        <div class="payment-alert__actions"><a class="btn btn--sm" href="{{ open_checkout_url }}">View payment status</a></div>
+      </div>
+    </div>
+  {% endif %}
   <div class="form-layout">
     <section class="dashboard-panel">
       <div class="dashboard-panel__body">
+        {% if not available_providers %}
+          <div class="payment-alert" role="status">
+            <i data-lucide="info" aria-hidden="true"></i>
+            <div>
+              <strong>Online payment is not available right now.</strong>
+              <p>Your order is saved. Message our support team and we will send you payment details; your order starts as soon as payment is confirmed.</p>
+              <div class="payment-alert__actions">{% url 'communications:start' as inbox_url %}{% url 'payments:payment_notice_create' order.order_number as payment_notice_create_url %}<a class="btn btn--primary btn--sm" href="{{ inbox_url|default:'/contact/' }}"><i data-lucide="message-circle" aria-hidden="true"></i>Message support</a><a class="btn btn--sm" href="{{ payment_notice_create_url }}"><i data-lucide="landmark" aria-hidden="true"></i>I have already paid</a></div>
+            </div>
+          </div>
+        {% else %}
         <form method="post">
           {% csrf_token %}
           {% if form.non_field_errors %}<div class="alert alert--error">{{ form.non_field_errors }}</div>{% endif %}
@@ -26,7 +47,7 @@
               <div class="field">
                 {{ form.provider.label_tag }}
                 {{ form.provider }}
-                <span class="field__help">Stripe (stripe.com) supports GBP, EUR, and USD. Paystack (paystack.com) supports USD only.</span>
+                <span class="field__help">{% if 'stripe' in available_providers %}Stripe: card, Apple Pay and Google Pay in GBP, EUR or USD. {% endif %}{% if 'paystack' in available_providers %}Paystack: USD only.{% endif %}</span>
                 {% for error in form.provider.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
               </div>
               <div class="field">
@@ -36,14 +57,17 @@
                 {% for error in form.currency.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
               </div>
             </div>
-            <noscript><p class="field__help">Stripe accepts GBP, EUR, and USD. Paystack accepts USD only.</p></noscript>
+            <noscript><p class="field__help">{% if 'stripe' in available_providers %}Stripe accepts GBP, EUR, and USD. {% endif %}{% if 'paystack' in available_providers %}Paystack accepts USD only.{% endif %}</p></noscript>
           </div>
-          <div class="alert" style="margin-top:18px;"><i data-lucide="lock-keyhole"></i><span>You will be redirected to the selected provider's secure checkout page.</span></div>
-          <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:20px;">
-            <a class="btn" href="{{ order_url }}">Cancel</a>
-            <button class="btn btn--primary" type="submit"><i data-lucide="credit-card"></i>Continue to payment</button>
+          <div class="alert" style="margin-top:18px;"><i data-lucide="lock-keyhole"></i><span>You will be redirected to the provider's secure checkout page. We never see or store your card details.</span></div>
+          <div class="checkout-actions">
+            <a class="btn" href="{{ order_url }}">Not now</a>
+            <button class="btn btn--primary" type="submit" data-checkout-submit><i data-lucide="credit-card"></i>Continue to secure payment</button>
           </div>
         </form>
+        {% url 'payments:payment_notice_create' order.order_number as payment_notice_create_url %}
+        <p class="checkout-alternative"><i data-lucide="landmark" aria-hidden="true"></i><span>Already paid by bank transfer or another method arranged with support? <a href="{{ payment_notice_create_url }}">Send us your payment details</a>.</span></p>
+        {% endif %}
       </div>
     </section>
 
@@ -63,6 +87,15 @@
   {{ form.provider_currency_options|json_script:"checkout-provider-currencies" }}
   {{ currency_rates|json_script:"checkout-currency-rates" }}
   <script>
+    (() => {
+      // Stop a double click from opening two checkout requests.
+      const submit = document.querySelector("[data-checkout-submit]");
+      if (submit && submit.form) {
+        submit.form.addEventListener("submit", () => {
+          window.setTimeout(() => { submit.disabled = true; submit.setAttribute("aria-busy", "true"); submit.lastChild.textContent = "Opening secure checkout..."; }, 0);
+        });
+      }
+    })();
     (() => {
       const providerSelect = document.querySelector("[data-checkout-provider]");
       const currencySelect = document.querySelector("[data-checkout-currency]");

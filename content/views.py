@@ -2,7 +2,8 @@ from mimetypes import guess_type
 
 from django.conf import settings
 from django.contrib import messages
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import IntegrityError, transaction
 from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -12,12 +13,22 @@ from django.views.decorators.http import require_http_methods, require_POST
 from accounts.models import UserRole
 from accounts.permissions import role_required
 from audit.services import log_event
+from communications.services import notify_client_review_submitted, notify_writer_feedback_submitted
 from config.seo import THIN_PAGE_NOINDEX_VALUE, public_absolute_url
 from orders.models import Order
 
 from .document_previews import DocumentPreviewError, preview_page_count, preview_page_image
-from .forms import AdminReviewForm, BlogPostForm, FAQForm, PortfolioItemForm, ReviewForm, SiteSettingsForm
-from .models import BlogPost, FAQ, PortfolioItem, PublicationStatus, Review, SiteSettings
+from .forms import (
+    AdminReviewForm,
+    AdminWriterFeedbackForm,
+    BlogPostForm,
+    FAQForm,
+    PortfolioItemForm,
+    ReviewForm,
+    SiteSettingsForm,
+    WriterFeedbackForm,
+)
+from .models import BlogPost, FAQ, PortfolioItem, PublicationStatus, Review, SiteSettings, WriterFeedback
 from .public_context import approved_review_context
 
 
@@ -238,33 +249,194 @@ def review_list(request):
     return response
 
 
+REVIEW_LOCKED_MESSAGE = "Reviews cannot be changed after they are submitted."
+
+
 @role_required(UserRole.CLIENT)
 @require_http_methods(["GET", "POST"])
 def submit_review(request, order_number):
-    order = get_object_or_404(Order, order_number=order_number, client=request.user, status=Order.Status.COMPLETED)
+    """A learner rates a completed order once. The review publishes at once.
+
+    After submission the learner can read the review but never change it,
+    including when they later ask for a revision. Administrators can still
+    edit or remove it from Review management.
+    """
+
+    order = get_object_or_404(Order.objects.select_related("assigned_writer"), order_number=order_number, client=request.user)
     review = Review.objects.filter(order=order).first()
-    if review is None:
-        review = Review(order=order, client=request.user, country=request.user.country)
-    form = ReviewForm(request.POST or None, instance=review)
+    if review is not None:
+        if request.method == "POST":
+            messages.info(request, REVIEW_LOCKED_MESSAGE)
+            return redirect("content:submit_review", order_number=order.order_number)
+        feedback = WriterFeedback.objects.filter(order=order).first()
+        return render(request, "content/review_detail.html", {"order": order, "review": review, "writer_feedback": feedback})
+    if order.status != Order.Status.COMPLETED:
+        raise Http404("Reviews open once the order is completed.")
+    form = ReviewForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         review = form.save(commit=False)
         review.client = request.user
         review.order = order
-        review.status = Review.Status.PENDING
-        review.full_clean()
-        review.save()
-        log_event(request, "review.submitted", review, {"order_number": order.order_number})
-        messages.success(request, "Your review is awaiting approval.")
+        review.writer = order.assigned_writer
+        review.country = request.user.country
+        review.status = Review.Status.APPROVED
+        try:
+            with transaction.atomic():
+                review.full_clean()
+                review.save()
+        except IntegrityError:
+            # A second tab or double click lost the race; the first review stands.
+            messages.info(request, REVIEW_LOCKED_MESSAGE)
+            return redirect("content:submit_review", order_number=order.order_number)
+        except ValidationError as error:
+            if "country" in getattr(error, "message_dict", {}):
+                form.add_error(None, "Add your country in Profile settings before publishing a review.")
+            else:
+                form.add_error(None, " ".join(error.messages))
+            return render(request, "content/review_form.html", {"form": form, "order": order})
+        log_event(request, "review.submitted", review, {"order_number": order.order_number, "rating": review.rating})
+        notify_client_review_submitted(review)
+        messages.success(request, "Thank you. Your review is now published.")
         return redirect("orders:detail", order_number=order.order_number)
     return render(request, "content/review_form.html", {"form": form, "order": order})
 
 
+@role_required(UserRole.WRITER)
+@require_http_methods(["GET", "POST"])
+def writer_feedback(request, order_number):
+    """The writer rates the learner, only after the learner reviewed the order.
+
+    One rating per order, never editable by the writer once submitted.
+    """
+
+    order = get_object_or_404(Order.objects.select_related("client"), order_number=order_number)
+    review = Review.objects.filter(order=order).first()
+    writer_id = (review.writer_id if review and review.writer_id else order.assigned_writer_id)
+    if writer_id != request.user.pk:
+        raise Http404("Only the writer who delivered this order can rate the learner.")
+    feedback = WriterFeedback.objects.filter(order=order).first()
+    if feedback is not None:
+        if request.method == "POST":
+            messages.info(request, REVIEW_LOCKED_MESSAGE)
+            return redirect("content:writer_feedback", order_number=order.order_number)
+        return render(request, "content/writer_feedback_detail.html", {"order": order, "review": review, "feedback": feedback})
+    if review is None:
+        messages.info(request, "You can rate the learner after they have reviewed this order.")
+        return redirect("orders:detail", order_number=order.order_number)
+    form = WriterFeedbackForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        feedback = form.save(commit=False)
+        feedback.order = order
+        feedback.writer = request.user
+        feedback.client = order.client
+        try:
+            with transaction.atomic():
+                feedback.full_clean()
+                feedback.save()
+        except IntegrityError:
+            messages.info(request, REVIEW_LOCKED_MESSAGE)
+            return redirect("content:writer_feedback", order_number=order.order_number)
+        except ValidationError as error:
+            form.add_error(None, " ".join(error.messages))
+            return render(request, "content/writer_feedback_form.html", {"form": form, "order": order, "review": review})
+        log_event(request, "writer_feedback.submitted", feedback, {"order_number": order.order_number, "rating": feedback.rating})
+        notify_writer_feedback_submitted(feedback)
+        messages.success(request, "Thank you. Your feedback for the learner has been saved.")
+        return redirect("orders:detail", order_number=order.order_number)
+    return render(request, "content/writer_feedback_form.html", {"form": form, "order": order, "review": review})
+
+
+def default_faqs():
+    """Answers shown, and marked up as FAQPage, until admins publish their own FAQs.
+
+    Prices come from the live pricing configuration so the answer never drifts
+    from what the quote calculator and checkout charge.
+    """
+
+    from orders.models import PricingConfiguration
+
+    pricing = PricingConfiguration.current()
+    return [
+        {
+            "question": "Which courses do you support?",
+            "answer": (
+                "We support requests for CIPD Level 3, 5 and 7; CMI Level 2 to 8; and CIPS Level 2 to 6. "
+                "Include your exact unit code and title when you request a quote or place an order."
+            ),
+        },
+        {
+            "question": "How is the price calculated?",
+            "answer": (
+                f"One page is {pricing.words_per_page} words. The rate is \u00a3{pricing.gbp_price_per_page} per page in GBP, "
+                f"\u20ac{pricing.eur_price_per_page} in EUR and ${pricing.usd_price_per_page} in USD. Partial pages are "
+                "rounded to one decimal place, and the price is fixed on the order when you place it."
+            ),
+        },
+        {
+            "question": "Can I get a quote before opening an account?",
+            "answer": (
+                "Yes. Use the quote calculator or the quote request form to share your assignment details. "
+                "You create or log in to an account when you are ready to place the order."
+            ),
+        },
+        {
+            "question": "How does the order process work?",
+            "answer": (
+                "Place the order with your brief and files, then pay securely. Once payment is confirmed a subject "
+                "writer takes on the order, and the work is checked by our team before it is delivered to your order "
+                "page. You can follow progress and send messages from your dashboard, and ask for a revision if the "
+                "work does not meet the brief."
+            ),
+        },
+        {
+            "question": "How do I pay, and is payment secure?",
+            "answer": (
+                "You pay on a secure hosted checkout page provided by Stripe or Paystack. Card details are entered "
+                "with the payment provider and never reach CIPD Help Forum. Your order is confirmed only after the "
+                "provider verifies the payment, and a receipt is then available in your dashboard."
+            ),
+        },
+        {
+            "question": "What happens if I close the checkout before paying?",
+            "answer": (
+                "No payment is taken. Your order stays saved, and you can return to it to continue the same "
+                "checkout, choose another payment method or cancel the checkout."
+            ),
+        },
+        {
+            "question": "Can I pay another way, such as a bank transfer?",
+            "answer": (
+                "Yes, if our support team has given you payment details. Place your order first, pay using those "
+                "details, then open the order and choose \"Paid another way?\". Enter the amount, date, the name on "
+                "the paying account and the transaction reference, and upload the receipt. We confirm the order once "
+                "we find the payment in our account, usually within one working day."
+            ),
+        },
+        {
+            "question": "Can I get a refund?",
+            "answer": (
+                "Contact support with your order number and payment reference. Requests are reviewed against the "
+                "order status and the work already completed, and approved refunds go back to the original payment "
+                "method. The refund policy explains the details."
+            ),
+        },
+        {
+            "question": "Are you affiliated with CIPD, CMI or CIPS?",
+            "answer": (
+                "No. CIPD Help Forum is an independent writing support service and is not affiliated with, "
+                "approved by or endorsed by CIPD, CMI or CIPS."
+            ),
+        },
+    ]
+
+
 def faq_list(request):
+    published = list(FAQ.objects.filter(is_published=True))
     return render(
         request,
         "content/faq_list.html",
         {
-            "faqs": FAQ.objects.filter(is_published=True),
+            "faqs": published or default_faqs(),
             "site_settings": SiteSettings.current(),
             "canonical_url": public_absolute_url("/faq/"),
         },
@@ -439,11 +611,24 @@ def blog_delete(request, slug):
 
 @role_required(UserRole.ADMIN)
 def admin_reviews(request):
-    reviews = Review.objects.select_related("client", "order")
+    view = "writer" if request.GET.get("view") == "writer" else "client"
+    reviews = Review.objects.select_related("client", "order", "writer")
     status = request.GET.get("status")
     if status in Review.Status.values:
         reviews = reviews.filter(status=status)
-    return render(request, "content/admin_reviews.html", {"reviews": reviews, "selected_status": status, "review_statuses": Review.Status.choices})
+    return render(
+        request,
+        "content/admin_reviews.html",
+        {
+            "reviews": reviews,
+            "selected_status": status,
+            "review_statuses": Review.Status.choices,
+            "view": view,
+            "writer_feedback_list": WriterFeedback.objects.select_related("order", "writer", "client") if view == "writer" else [],
+            "writer_feedback_count": WriterFeedback.objects.count(),
+            "client_review_count": Review.objects.count(),
+        },
+    )
 
 
 @role_required(UserRole.ADMIN)
@@ -490,10 +675,35 @@ def review_feature(request, pk):
 def review_delete(request, pk):
     review = get_object_or_404(Review, pk=pk)
     label = review.display_name
+    order_number = review.order.order_number if review.order else ""
     review.delete()
-    log_event(request, "review.deleted", None, {"reviewer": label})
-    messages.success(request, "Review deleted.")
+    log_event(request, "review.deleted", None, {"reviewer": label, "order_number": order_number})
+    messages.success(request, "Review removed from the website. The order is unchanged.")
     return redirect("content:admin_reviews")
+
+
+@role_required(UserRole.ADMIN)
+@require_http_methods(["GET", "POST"])
+def writer_feedback_edit(request, pk):
+    feedback = get_object_or_404(WriterFeedback.objects.select_related("order", "writer", "client"), pk=pk)
+    form = AdminWriterFeedbackForm(request.POST or None, instance=feedback)
+    if request.method == "POST" and form.is_valid():
+        feedback = form.save()
+        log_event(request, "writer_feedback.updated", feedback)
+        messages.success(request, "Writer feedback updated.")
+        return redirect(reverse("content:admin_reviews") + "?view=writer")
+    return render(request, "content/admin_writer_feedback_form.html", {"form": form, "feedback": feedback})
+
+
+@role_required(UserRole.ADMIN)
+@require_POST
+def writer_feedback_delete(request, pk):
+    feedback = get_object_or_404(WriterFeedback, pk=pk)
+    order_number = feedback.order.order_number if feedback.order else ""
+    feedback.delete()
+    log_event(request, "writer_feedback.deleted", None, {"order_number": order_number})
+    messages.success(request, "Writer feedback removed. The order is unchanged.")
+    return redirect(reverse("content:admin_reviews") + "?view=writer")
 
 
 @role_required(UserRole.ADMIN)

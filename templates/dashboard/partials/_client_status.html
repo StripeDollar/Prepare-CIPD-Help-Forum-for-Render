@@ -1,0 +1,5 @@
+{% comment %}
+  Order status in the words a client uses. Only the wording differs from the
+  staff label; the colour class and the stored status are unchanged.
+  Expects: order.
+{% endcomment %}<span class="status-badge status-badge--{{ order.status|default:'pending'|lower }}">{% if order.status == 'draft' and order.payment_status == 'pending' or order.status == 'payment_pending' %}Awaiting payment{% elif order.status == 'available' %}Finding a writer{% elif order.status == 'assigned' %}Writer assigned{% elif order.status == 'awaiting_review' %}Quality check{% elif order.status == 'revision' %}Revision in progress{% else %}{{ order.get_status_display|default:order.status|default:'Pending' }}{% endif %}</span>

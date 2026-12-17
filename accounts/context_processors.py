@@ -1,4 +1,6 @@
-from .models import Country
+from django.db.models import Count, Q
+
+from .models import Country, UserRole
 
 
 def current_profile(request):
@@ -66,4 +68,328 @@ def current_profile(request):
         "read_quote_requests_count": read_quote_requests_count,
         "unread_contact_requests_count": unread_contact_requests_count,
         "read_contact_requests_count": read_contact_requests_count,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Administrator navigation
+# ---------------------------------------------------------------------------
+# Maps a resolved URL (namespace:url_name) to the admin sidebar item that
+# should be marked as the current page. Keeping this in one place means every
+# administration page highlights the same, single navigation entry.
+_ADMIN_NAV_ROUTES = {
+    "dashboard:admin": "overview",
+    "orders:admin_create": "orders",
+    "orders:detail": "orders",
+    "orders:edit": "orders",
+    "communications:list": "messages",
+    "communications:detail": "messages",
+    "communications:start": "messages",
+    "communications:notifications": "notifications",
+    "communications:quote_request_list": "quotes",
+    "communications:quote_request_manage": "quotes",
+    "communications:contact_request_list": "contacts",
+    "communications:contact_request_manage": "contacts",
+    "communications:complaint_admin_list": "complaints",
+    "communications:complaint_manage": "complaints",
+    "accounts:client_list": "clients",
+    "accounts:writer_list": "writers",
+    "accounts:writer_create": "writers",
+    "accounts:writer_delete": "writers",
+    "accounts:request_email_change": "profile",
+    "accounts:confirm_email_change": "profile",
+    "accounts:request_phone_change": "profile",
+    "accounts:confirm_phone_change": "profile",
+    "accounts:close_account": "profile",
+    "accounts:user_management": "clients",
+    "accounts:user_detail": "clients",
+    "accounts:user_edit": "clients",
+    "accounts:activity": "activity",
+    "accounts:profile": "profile",
+    "accounts:change_password": "security",
+    "payments:list": "payments",
+    "payments:detail": "payments",
+    "payments:refund": "payments",
+    "payments:receipt": "payments",
+    "payments:invoice": "payments",
+    "payments:report": "reports",
+    "payments:writer_payout_admin_list": "payouts",
+    "payments:writer_payout_manage": "payouts",
+    "payments:invoice_list": "invoices",
+    "payments:invoice_create": "invoices",
+    "payments:invoice_detail": "invoices",
+    "payments:payment_notice_list": "payment_notices",
+    "payments:payment_notice_detail": "payment_notices",
+    "payments:invoice_edit": "invoices",
+    "payments:invoice_business_profile": "invoices",
+    "orders:pricing_settings": "pricing",
+    "content:site_settings": "website_settings",
+    "content:admin_portfolio_list": "portfolio",
+    "content:admin_portfolio_edit": "portfolio",
+    "content:portfolio_create": "portfolio",
+    "content:admin_blog_list": "blog",
+    "content:admin_blog_edit": "blog",
+    "content:blog_create": "blog",
+    "content:admin_reviews": "reviews",
+    "content:admin_review_edit": "reviews",
+    "content:admin_faqs": "faqs",
+    "content:admin_faq_edit": "faqs",
+    "catalog:admin_levels": "courses",
+    "catalog:admin_level_edit": "courses",
+    "catalog:admin_units": "courses",
+    "catalog:admin_unit_edit": "courses",
+}
+
+# Order list shortcuts share one URL and differ only by the status filter.
+_ORDER_STATUS_ITEMS = {
+    "draft": "drafts",
+    "available": "available",
+    "awaiting_review": "review",
+    "revision": "revisions",
+}
+
+# Which collapsible sidebar group each item lives in, so the group holding
+# the current page is always rendered open.
+_ADMIN_NAV_GROUPS = {
+    "orders": "orders", "drafts": "orders", "available": "orders", "review": "orders", "revisions": "orders",
+    "messages": "inbox", "notifications": "inbox", "quotes": "inbox", "contacts": "inbox", "complaints": "inbox",
+    "clients": "people", "writers": "people",
+    "payments": "finance", "payment_notices": "finance", "invoices": "finance", "payouts": "finance", "reports": "finance",
+    "portfolio": "content", "reviews": "content", "blog": "content", "courses": "content", "faqs": "content",
+    "website_settings": "settings", "pricing": "settings", "activity": "settings",
+}
+
+
+def _admin_nav_active(request):
+    match = getattr(request, "resolver_match", None)
+    if match is None:
+        return ""
+    route = f"{match.namespace}:{match.url_name}" if match.namespace else (match.url_name or "")
+    if route == "orders:list":
+        return _ORDER_STATUS_ITEMS.get(request.GET.get("status", ""), "orders")
+    if route in _ADMIN_NAV_ROUTES:
+        return _ADMIN_NAV_ROUTES[route]
+    # Every other order page (detail, assign, cancel, status, delete...) belongs to Orders.
+    if match.namespace == "orders":
+        return "orders"
+    return ""
+
+
+def admin_navigation(request):
+    """Counts and current-page state for the shared administrator sidebar.
+
+    Only work that needs an administrator decision is counted, so sidebar
+    badges stay meaningful (no totals) and are identical on every admin page.
+    """
+    user = getattr(request, "user", None)
+    if not (user and user.is_authenticated and getattr(user, "is_administrator", False)):
+        return {}
+    active = _admin_nav_active(request)
+    counts = {"drafts": 0, "available": 0, "review": 0, "revisions": 0, "reviews": 0, "complaints": 0, "payment_notices": 0}
+    try:
+        from communications.models import Complaint
+        from content.models import Review
+        from orders.models import Order
+
+        order_counts = Order.objects.aggregate(
+            drafts=Count("id", filter=Q(status=Order.Status.DRAFT, payment_status=Order.PaymentStatus.PENDING)),
+            review=Count("id", filter=Q(status=Order.Status.AWAITING_REVIEW)),
+            revisions=Count("id", filter=Q(status=Order.Status.REVISION)),
+        )
+        counts.update(order_counts)
+        # Matches the writer marketplace and the overview metric exactly.
+        counts["available"] = Order.objects.available_to_writers().count()
+        counts["reviews"] = Review.objects.filter(status=Review.Status.PENDING).count()
+        from payments.models import ExternalPaymentClaim
+
+        counts["payment_notices"] = ExternalPaymentClaim.objects.filter(
+            status=ExternalPaymentClaim.Status.SUBMITTED
+        ).count()
+        counts["complaints"] = Complaint.objects.filter(
+            status__in=[Complaint.Status.OPEN, Complaint.Status.IN_REVIEW]
+        ).count()
+    except Exception:
+        # Navigation must still render during migrations or partial startup.
+        pass
+    return {
+        "nav_active": active,
+        "admin_nav": {
+            "active": active,
+            "group": _ADMIN_NAV_GROUPS.get(active, ""),
+            "counts": counts,
+        },
+    }
+
+
+# Writer sidebar: one menu for every writer page.
+_WRITER_ORDER_STATUS_ITEMS = {
+    "available": "available",
+    "assigned": "assigned",
+    "in_progress": "in_progress",
+    "revision": "revisions",
+    "awaiting_review": "under_review",
+    "completed": "completed",
+}
+_WRITER_NAV_ROUTES = {
+    "dashboard:writer": "overview",
+    "communications:list": "messages",
+    "communications:detail": "messages",
+    "communications:start": "messages",
+    "communications:notifications": "notifications",
+    "payments:writer_payout_history": "earnings",
+    "accounts:profile": "profile",
+    "accounts:request_email_change": "profile",
+    "accounts:confirm_email_change": "profile",
+    "accounts:request_phone_change": "profile",
+    "accounts:confirm_phone_change": "profile",
+    "accounts:close_account": "profile",
+    "accounts:change_password": "security",
+    "accounts:writer_security": "security",
+}
+_WRITER_NAV_GROUPS = {
+    "orders": "work", "available": "work", "assigned": "work", "in_progress": "work",
+    "revisions": "work", "under_review": "work", "completed": "work",
+    "messages": "inbox", "notifications": "inbox",
+    "earnings": "earnings",
+}
+
+
+def _writer_nav_active(request):
+    match = getattr(request, "resolver_match", None)
+    if match is None:
+        return ""
+    route = f"{match.namespace}:{match.url_name}" if match.namespace else (match.url_name or "")
+    if route == "orders:list":
+        return _WRITER_ORDER_STATUS_ITEMS.get(request.GET.get("status", ""), "orders")
+    if route in _WRITER_NAV_ROUTES:
+        return _WRITER_NAV_ROUTES[route]
+    if match.namespace == "orders":
+        return "orders"
+    return ""
+
+
+def writer_navigation(request):
+    """Current-page state and work counts for the shared writer sidebar."""
+
+    user = getattr(request, "user", None)
+    if not (user and user.is_authenticated and getattr(user, "role", "") == UserRole.WRITER):
+        return {}
+    active = _writer_nav_active(request)
+    counts = {"available": 0, "assigned": 0, "in_progress": 0, "revisions": 0, "under_review": 0}
+    try:
+        from orders.models import Order
+
+        counts.update(
+            Order.objects.for_writer(user).aggregate(
+                assigned=Count("id", filter=Q(status=Order.Status.ASSIGNED)),
+                in_progress=Count("id", filter=Q(status=Order.Status.IN_PROGRESS)),
+                revisions=Count("id", filter=Q(status=Order.Status.REVISION)),
+                under_review=Count("id", filter=Q(status=Order.Status.AWAITING_REVIEW)),
+            )
+        )
+        if getattr(user, "is_writer_approved", False):
+            counts["available"] = Order.objects.available_to_writers().count()
+    except Exception:
+        pass
+    return {
+        "nav_active": active,
+        "writer_nav": {
+            "active": active,
+            "group": _WRITER_NAV_GROUPS.get(active, ""),
+            "counts": counts,
+        },
+    }
+
+
+# Client sidebar: one menu for every client page.
+_CLIENT_NAV_ROUTES = {
+    "dashboard:client": "overview",
+    "orders:create": "new_order",
+    "content:submit_review": "completed",
+    "communications:list": "messages",
+    "communications:detail": "messages",
+    "communications:start": "messages",
+    "communications:notifications": "notifications",
+    "communications:complaint_list": "complaints",
+    "communications:complaint_create": "complaints",
+    "communications:complaint_create_for_order": "complaints",
+    "accounts:profile": "profile",
+    "accounts:request_email_change": "profile",
+    "accounts:confirm_email_change": "profile",
+    "accounts:request_phone_change": "profile",
+    "accounts:confirm_phone_change": "profile",
+    "accounts:close_account": "profile",
+    "accounts:change_password": "security",
+}
+_CLIENT_NAV_GROUPS = {
+    "new_order": "orders", "orders": "orders", "awaiting_payment": "orders", "completed": "orders",
+    "messages": "inbox", "notifications": "inbox",
+    "payments": "billing", "complaints": "billing",
+}
+
+
+def _client_nav_active(request):
+    match = getattr(request, "resolver_match", None)
+    if match is None:
+        return ""
+    route = f"{match.namespace}:{match.url_name}" if match.namespace else (match.url_name or "")
+    if route == "orders:list":
+        if request.GET.get("payment") == "pending":
+            return "awaiting_payment"
+        if request.GET.get("status") == "completed":
+            return "completed"
+        return "orders"
+    if route in _CLIENT_NAV_ROUTES:
+        return _CLIENT_NAV_ROUTES[route]
+    if match.namespace == "payments":
+        return "payments"
+    if match.namespace == "orders":
+        return "orders"
+    return ""
+
+
+def client_navigation(request):
+    """Current-page state and to-do counts for the shared client sidebar."""
+
+    user = getattr(request, "user", None)
+    if not (user and user.is_authenticated and getattr(user, "role", "") == UserRole.CLIENT):
+        return {}
+    active = _client_nav_active(request)
+    counts = {"awaiting_payment": 0, "active": 0, "to_review": 0}
+    try:
+        from orders.models import Order
+
+        counts.update(
+            Order.objects.for_client(user).aggregate(
+                awaiting_payment=Count(
+                    "id",
+                    filter=Q(
+                        payment_status=Order.PaymentStatus.PENDING,
+                        status__in=[Order.Status.DRAFT, Order.Status.PAYMENT_PENDING],
+                    ),
+                ),
+                active=Count(
+                    "id",
+                    filter=Q(
+                        status__in=[
+                            Order.Status.AVAILABLE,
+                            Order.Status.ASSIGNED,
+                            Order.Status.IN_PROGRESS,
+                            Order.Status.AWAITING_REVIEW,
+                            Order.Status.REVISION,
+                        ]
+                    ),
+                ),
+                to_review=Count("id", filter=Q(status=Order.Status.COMPLETED, review__isnull=True)),
+            )
+        )
+    except Exception:
+        pass
+    return {
+        "nav_active": active,
+        "client_nav": {
+            "active": active,
+            "group": _CLIENT_NAV_GROUPS.get(active, ""),
+            "counts": counts,
+        },
     }

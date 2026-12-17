@@ -29,7 +29,7 @@
     <section class="dashboard-panel client-unpaid-panel" id="unpaid-orders">
       <header class="dashboard-panel__header"><div><h3>Unpaid orders</h3><p>Complete payment for these orders before a writer can begin work.</p></div><span class="status-badge status-badge--pending">{{ unpaid_orders|length }} awaiting payment</span></header>
       <div class="table-wrap">
-        <table class="dashboard-table">
+        <table class="dashboard-table dashboard-table--stack">
           <thead><tr><th>Order</th><th>Deadline</th><th>Status</th><th class="text-right">Amount due</th><th><span class="visually-hidden">Payment action</span></th></tr></thead>
           <tbody>
             {% for order in unpaid_orders %}
@@ -37,9 +37,9 @@
               {% url 'payments:checkout' order.order_number as checkout_url %}
               <tr>
                 <td><a class="dashboard-table__title" href="{{ order_url|default:'#' }}">{{ order.order_number }}</a><span class="dashboard-table__meta">{{ order.assignment_title|default:'Assignment' }}</span></td>
-                <td><time datetime="{{ order.deadline|date:'c' }}">{{ order.deadline|date:'d M Y, H:i'|default:'Not set' }}</time></td>
-                <td><span class="status-badge status-badge--{{ order.status|default:'pending'|lower }}">{{ order.get_status_display|default:'Payment pending' }}</span></td>
-                <td class="text-right">{{ order.display_total }}</td>
+                <td data-label="Deadline"><time datetime="{{ order.deadline|date:'c' }}">{{ order.deadline|date:'d M Y, H:i'|default:'Not set' }}</time></td>
+                <td data-label="Status">{% include "dashboard/partials/_client_status.html" %}</td>
+                <td class="text-right" data-label="Amount due"><strong>{{ order.display_total }}</strong></td>
                 <td><div class="dashboard-table__actions"><a class="btn btn--sm btn--primary" href="{{ checkout_url|default:'#' }}"><i data-lucide="credit-card"></i>Pay now</a><a class="btn btn--sm" href="{{ order_url|default:'#' }}">Open</a></div></td>
               </tr>
             {% endfor %}
@@ -51,8 +51,10 @@
 
   <section class="dashboard-panel{% if user.role == 'client' and unpaid_orders %} client-section-gap{% endif %}" id="payment-history">
     {% if payment_filter_form %}
+      {% with filters_active=request.GET|length %}
+      {% include "dashboard/partials/_filters_toggle.html" with target="payment-filters" active=filters_active %}
       <div class="dashboard-panel__body" style="border-bottom: 1px solid var(--dash-line);">
-        <form class="filters" method="get">
+        <form class="filters" id="payment-filters" method="get" data-collapsible-filters{% if filters_active %} data-filters-active{% endif %}>
           <div class="field">{{ payment_filter_form.order_number.label_tag }}{{ payment_filter_form.order_number }}</div>
           <div class="field">{{ payment_filter_form.client_email.label_tag }}{{ payment_filter_form.client_email }}</div>
           <div class="field">{{ payment_filter_form.provider.label_tag }}{{ payment_filter_form.provider }}</div>
@@ -64,11 +66,23 @@
           <a class="btn" href="{% url 'payments:list' %}">Clear</a>
         </form>
         {% if payment_filter_form.errors %}<div class="alert alert--error" style="margin: 14px 0 0;">{{ payment_filter_form.errors }}</div>{% endif %}
-        <p class="text-muted" style="margin: 12px 0 0; font-size: 12px;">Date filters use the payment record creation date.</p>
+        <p class="text-muted payment-filter-note">Date filters use the payment record creation date.</p>
+      </div>
+      {% endwith %}
+    {% endif %}
+    {% if payment_setup %}
+      <div class="payment-setup" aria-label="Payment setup">
+        {% for check in payment_setup %}
+          <div class="payment-setup__item{% if check.ok %} is-ok{% elif check.optional %} is-optional{% else %} is-missing{% endif %}">
+            <i data-lucide="{% if check.ok %}circle-check{% elif check.optional %}circle-dashed{% else %}circle-alert{% endif %}" aria-hidden="true"></i>
+            <span><strong>{{ check.label }}</strong><small>{{ check.detail }}</small></span>
+          </div>
+        {% endfor %}
+        {% if attention_count %}<a class="payment-setup__item is-missing payment-setup__link" href="?attention=1"><i data-lucide="triangle-alert" aria-hidden="true"></i><span><strong>{{ attention_count }} payment{{ attention_count|pluralize }} need review</strong><small>Duplicate, late or mismatched payments</small></span></a>{% endif %}
       </div>
     {% endif %}
     <div class="table-wrap">
-      <table class="dashboard-table">
+      <table class="dashboard-table dashboard-table--stack">
         <thead>
           <tr>
             <th>Payment</th>
@@ -91,13 +105,13 @@
                 <a class="dashboard-table__title" href="{{ payment_url }}">{{ payment.receipt_number|default:payment.invoice_number|default:'Payment' }}</a>
                 {% if payment.provider_reference %}<span class="dashboard-table__meta">Reference: {{ payment.provider_reference }}</span>{% endif %}
               </td>
-              <td><a class="dashboard-table__title" href="{{ order_url }}">{{ payment.order.order_number }}</a></td>
-              {% if user.is_administrator %}<td>{{ payment.client.full_name|default:payment.client.email }}</td>{% endif %}
-              <td>{{ payment.provider_label }}</td>
-              <td><span class="status-badge status-badge--{% if payment.status == 'succeeded' %}paid{% elif payment.status == 'failed' or payment.status == 'refunded' %}cancelled{% else %}pending{% endif %}">{{ payment.get_status_display }}</span></td>
-              <td>{{ payment.created_at|date:'d M Y, H:i' }}</td>
-              <td class="text-right">{{ payment.display_amount }}</td>
-              {% if user.is_administrator %}<td class="text-right">{% if payment.refunded_amount %}{{ payment.display_refunded_amount }}{% else %}<span class="text-muted">-</span>{% endif %}</td>{% endif %}
+              <td data-label="Order"><a class="dashboard-table__title" href="{{ order_url }}">{{ payment.order.order_number }}</a></td>
+              {% if user.is_administrator %}<td data-label="Client">{{ payment.client.full_name|default:payment.client.email }}</td>{% endif %}
+              <td data-label="Provider">{{ payment.provider_label }}</td>
+              <td data-label="Status">{% include "payments/_status_badge.html" %}{% if payment.attention_reason and user.is_administrator %}<span class="dashboard-table__meta payment-flag"><i data-lucide="triangle-alert" aria-hidden="true"></i>Needs review</span>{% endif %}</td>
+              <td data-label="Created">{{ payment.created_at|date:'d M Y, H:i' }}</td>
+              <td class="text-right" data-label="Amount">{{ payment.display_amount }}</td>
+              {% if user.is_administrator %}<td class="text-right" data-label="Refunded">{% if payment.refunded_amount %}{{ payment.display_refunded_amount }}{% else %}<span class="text-muted">-</span>{% endif %}</td>{% endif %}
               <td>
                 <div class="dashboard-table__actions">
                   <a class="btn btn--sm" href="{{ payment_url }}">View</a>

@@ -1,0 +1,43 @@
+{% comment %}
+  Two-way reviews on the order page. The learner reviews first (published on
+  the website, permanent for the learner); then the writer who delivered the
+  order may rate the learner (private, permanent for the writer).
+{% endcomment %}
+{% url 'content:submit_review' order.order_number as review_url %}
+{% url 'content:writer_feedback' order.order_number as rate_learner_url %}
+{% url 'content:admin_reviews' as manage_reviews_url %}
+<section class="dashboard-panel order-reviews" id="order-reviews" aria-labelledby="order-reviews-heading">
+  <header class="dashboard-panel__header"><div><h3 id="order-reviews-heading">Reviews</h3><p>{% if user.is_administrator %}Learner reviews publish immediately. Edit or remove them from Review management.{% else %}Reviews are permanent once submitted.{% endif %}</p></div>{% if user.is_administrator %}<a class="btn btn--text" href="{{ manage_reviews_url }}">Review management<i data-lucide="arrow-right" aria-hidden="true"></i></a>{% endif %}</header>
+  <div class="dashboard-panel__body order-reviews__grid">
+    <div class="order-reviews__item">
+      <h4 class="order-reviews__label"><i data-lucide="star" aria-hidden="true"></i>{% if user.role == 'client' %}Your review of the work{% else %}Learner's review of the work{% endif %}</h4>
+      {% if order_review %}
+        {% include "content/_review_card.html" with item=order_review heading=order_review.feedback_title meta="Submitted" %}
+        {% if order_review.status == 'approved' %}<p class="review-locked"><i data-lucide="globe" aria-hidden="true"></i>Published on the website.</p>{% endif %}
+      {% elif user.role == 'client' and order.status == 'completed' %}
+        <div class="order-reviews__cta">
+          <p>How was the work? Rate it from 1 to 5 stars and tell other learners about it. Your writer can then rate the order experience too.</p>
+          <a class="btn btn--primary" href="{{ review_url }}"><i data-lucide="star" aria-hidden="true"></i>Leave review</a>
+        </div>
+      {% else %}
+        <p class="wd-empty"><i data-lucide="hourglass" aria-hidden="true"></i>The learner has not reviewed this order yet.</p>
+      {% endif %}
+    </div>
+    <div class="order-reviews__item">
+      <h4 class="order-reviews__label"><i data-lucide="user-round-check" aria-hidden="true"></i>{% if user.role == 'client' %}Your writer's rating of you{% elif is_review_writer %}Your rating of the learner{% else %}Writer's rating of the learner{% endif %}</h4>
+      {% if order_writer_feedback %}
+        {% include "content/_review_card.html" with item=order_writer_feedback heading="" meta="Submitted" %}
+        <p class="review-locked"><i data-lucide="eye-off" aria-hidden="true"></i>Private: not shown on the website.</p>
+      {% elif is_review_writer and order_review %}
+        <div class="order-reviews__cta">
+          <p>The learner has reviewed your work. Rate the learner from 1 to 5 stars and add a short note.</p>
+          <a class="btn btn--primary" href="{{ rate_learner_url }}"><i data-lucide="star" aria-hidden="true"></i>Rate the learner</a>
+        </div>
+      {% elif is_review_writer %}
+        <p class="wd-empty"><i data-lucide="lock" aria-hidden="true"></i>You can rate the learner after they have reviewed this order.</p>
+      {% else %}
+        <p class="wd-empty"><i data-lucide="hourglass" aria-hidden="true"></i>{% if order_review %}The writer has not rated {% if user.role == 'client' %}you{% else %}the learner{% endif %} yet.{% else %}Opens after the learner's review.{% endif %}</p>
+      {% endif %}
+    </div>
+  </div>
+</section>

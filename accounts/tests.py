@@ -1333,3 +1333,166 @@ class ClientDashboardPaymentMetricTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["client_metrics"]["pending_payment"], payable_order.total_price)
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class WriterWorkspaceNavigationTests(TestCase):
+    """Writers see one menu on every page, with the current page marked."""
+
+    def setUp(self):
+        self.writer = User.objects.create_user(
+            email="nav-writer@example.test",
+            password="Strong!Pass123",
+            first_name="Nav",
+            last_name="Writer",
+            phone_number="+447700880001",
+            country=Country.UNITED_KINGDOM,
+            role=UserRole.WRITER,
+            is_email_verified=True,
+            is_writer_approved=True,
+        )
+        self.client_user = User.objects.create_user(
+            email="nav-client@example.test",
+            password="Strong!Pass123",
+            first_name="Nav",
+            last_name="Client",
+            phone_number="+447700880002",
+            country=Country.UNITED_KINGDOM,
+            role=UserRole.CLIENT,
+            is_email_verified=True,
+        )
+        level = CourseLevel.objects.create(provider="CIPD", level=5)
+        self.order = Order.objects.create(
+            client=self.client_user,
+            course_level=level,
+            assignment_title="Queue item due soon",
+            assignment_description="A detailed assignment brief.",
+            word_count=500,
+            referencing_style="Harvard",
+            deadline=timezone.now() + timedelta(hours=6),
+            payment_status=Order.PaymentStatus.PAID,
+            status=Order.Status.AVAILABLE,
+        )
+        self.order.assign_to(self.writer)
+        Order.objects.filter(pk=self.order.pk).update(status=Order.Status.REVISION)
+        self.client.force_login(self.writer)
+
+    def test_same_writer_menu_on_dashboard_and_order_list(self):
+        dashboard = self.client.get(reverse("dashboard:writer"))
+        orders = self.client.get(reverse("orders:list"), {"status": "revision"})
+        for response in (dashboard, orders):
+            self.assertContains(response, 'data-nav-group="work"')
+            self.assertContains(response, 'data-nav-label="Available orders"')
+            self.assertContains(response, 'data-nav-label="Funds and payouts"')
+            self.assertContains(response, 'class="writer-tabbar"')
+        self.assertEqual(dashboard.context["nav_active"], "overview")
+        self.assertEqual(orders.context["nav_active"], "revisions")
+        self.assertContains(orders, 'aria-label="Revisions, 1 need action"')
+
+    def test_order_detail_marks_orders_and_offers_submit_at_the_top(self):
+        Order.objects.filter(pk=self.order.pk).update(status=Order.Status.IN_PROGRESS)
+        response = self.client.get(reverse("orders:detail", args=[self.order.order_number]))
+        self.assertEqual(response.context["nav_active"], "orders")
+        self.assertContains(response, f"Order {self.order.order_number}")
+        self.assertNotContains(response, f"Order #{self.order.order_number}")
+
+    def test_work_queue_lists_unfinished_work_and_flags_due_soon(self):
+        response = self.client.get(reverse("dashboard:writer"))
+        queue = response.context["active_orders"]
+        self.assertEqual([order.pk for order in queue], [self.order.pk])
+        self.assertTrue(queue[0].is_due_soon)
+        self.assertContains(response, "Due within 24 hours")
+        self.assertContains(response, "Start revision")
+
+    def test_client_does_not_get_writer_menu(self):
+        self.client.force_login(self.client_user)
+        response = self.client.get(reverse("dashboard:client"))
+        self.assertNotIn("writer_nav", response.context)
+        self.assertNotContains(response, 'class="writer-tabbar"')
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class ClientWorkspaceNavigationTests(TestCase):
+    """Learners see one menu on every page, a to-do list and an order tracker."""
+
+    def setUp(self):
+        self.client_user = User.objects.create_user(
+            email="nav-learner@example.test",
+            password="Strong!Pass123",
+            first_name="Nav",
+            last_name="Learner",
+            phone_number="+447700880003",
+            country=Country.UNITED_KINGDOM,
+            role=UserRole.CLIENT,
+            is_email_verified=True,
+        )
+        level = CourseLevel.objects.create(provider="CIPD", level=3)
+        common = {
+            "client": self.client_user,
+            "course_level": level,
+            "assignment_description": "A detailed assignment brief.",
+            "word_count": 500,
+            "referencing_style": "Harvard",
+            "deadline": timezone.now() + timedelta(days=3),
+        }
+        self.unpaid = Order.objects.create(
+            assignment_title="Unpaid brief",
+            payment_status=Order.PaymentStatus.PENDING,
+            status=Order.Status.PAYMENT_PENDING,
+            **common,
+        )
+        self.finding = Order.objects.create(
+            assignment_title="Paid brief",
+            payment_status=Order.PaymentStatus.PAID,
+            status=Order.Status.AVAILABLE,
+            **common,
+        )
+        self.client.force_login(self.client_user)
+
+    def test_same_menu_and_highlight_on_every_client_page(self):
+        pages = {
+            reverse("dashboard:client"): "overview",
+            reverse("orders:list"): "orders",
+            reverse("orders:list") + "?payment=pending": "awaiting_payment",
+            reverse("orders:detail", args=[self.unpaid.order_number]): "orders",
+            reverse("payments:list"): "payments",
+            reverse("communications:list"): "messages",
+        }
+        for url, key in pages.items():
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.context["nav_active"], key)
+                self.assertContains(response, 'data-nav-label="Awaiting payment"')
+                self.assertContains(response, 'aria-label="Awaiting payment, 1 to pay"')
+                self.assertContains(response, 'class="writer-tabbar client-tabbar"')
+
+    def test_dashboard_lists_payment_to_do_and_tracks_orders(self):
+        response = self.client.get(reverse("dashboard:client"))
+        checkout_url = reverse("payments:checkout", args=[self.unpaid.order_number])
+        self.assertContains(response, f"Pay for order {self.unpaid.order_number}")
+        self.assertContains(response, checkout_url)
+        tracked = [order.pk for order in response.context["tracked_orders"]]
+        self.assertEqual(sorted(tracked), sorted([self.unpaid.pk, self.finding.pk]))
+        # A paid order waiting for a writer is described in the learner's words.
+        self.assertContains(response, "Finding a writer")
+        self.assertContains(response, 'aria-current="step"')
+
+    def test_order_list_offers_payment_in_the_row(self):
+        response = self.client.get(reverse("orders:list"))
+        self.assertContains(response, reverse("payments:checkout", args=[self.unpaid.order_number]))
+        self.assertContains(response, "Awaiting payment")
+
+    def test_writer_does_not_get_client_menu(self):
+        writer = User.objects.create_user(
+            email="nav-writer-2@example.test",
+            password="Strong!Pass123",
+            phone_number="+447700880004",
+            country=Country.UNITED_KINGDOM,
+            role=UserRole.WRITER,
+            is_email_verified=True,
+        )
+        self.client.force_login(writer)
+        response = self.client.get(reverse("dashboard:writer"))
+        self.assertNotIn("client_nav", response.context)
+        self.assertNotContains(response, "client-tabbar")

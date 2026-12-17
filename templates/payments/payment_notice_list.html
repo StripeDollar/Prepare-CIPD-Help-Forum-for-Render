@@ -1,0 +1,48 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Payment Notices{% endblock %}
+{% block dashboard_heading %}Payment Notices{% endblock %}
+{% block dashboard_subheading %}Payments learners made outside the website. Verify each one in the account before confirming.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'payments:payment_notice_list' as list_url %}
+  <div class="dashboard-page-heading">
+    <div>
+      <h2>Payment Notices</h2>
+      <p>An order moves to Available Orders only after you find the money and confirm its notice.</p>
+    </div>
+  </div>
+
+  <nav class="notice-tabs" aria-label="Filter payment notices">
+    {% for tab in status_tabs %}
+      <a class="notice-tabs__item{% if status == tab.value %} is-active{% endif %}" href="{{ list_url }}?status={{ tab.value }}"{% if status == tab.value %} aria-current="page"{% endif %}>{{ tab.label }}<span class="notice-tabs__count">{{ tab.count }}</span></a>
+    {% endfor %}
+    <a class="notice-tabs__item{% if status == 'all' %} is-active{% endif %}" href="{{ list_url }}?status=all"{% if status == 'all' %} aria-current="page"{% endif %}>All</a>
+  </nav>
+
+  <section class="dashboard-panel">
+    <div class="table-wrap">
+      <table class="dashboard-table dashboard-table--stack">
+        <thead><tr><th>Order</th><th>Learner</th><th>Method</th><th>Paid on</th><th>Reference</th><th>Status</th><th class="text-right">Amount</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+        <tbody>
+          {% for claim in claims %}
+            {% url 'payments:payment_notice_detail' claim.pk as claim_url %}
+            {% url 'orders:detail' claim.order.order_number as order_url %}
+            <tr>
+              <td><a class="dashboard-table__title" href="{{ claim_url }}">{{ claim.order.order_number }}</a><span class="dashboard-table__meta">Sent {{ claim.created_at|date:'d M Y, H:i' }}</span></td>
+              <td data-label="Learner">{{ claim.client.full_name|default:claim.client.email }}</td>
+              <td data-label="Method">{{ claim.get_method_display }}</td>
+              <td data-label="Paid on">{{ claim.paid_on|date:'d M Y' }}</td>
+              <td data-label="Reference"><code>{{ claim.transaction_reference }}</code></td>
+              <td data-label="Status">{% include "payments/_notice_status.html" %}{% if claim.status == 'submitted' and not claim.amount_matches %} <span class="payment-match payment-match--off">Amount differs</span>{% endif %}</td>
+              <td class="text-right" data-label="Amount">{{ claim.display_amount }}</td>
+              <td><div class="dashboard-table__actions"><a class="btn btn--sm{% if claim.status == 'submitted' %} btn--primary{% endif %}" href="{{ claim_url }}">{% if claim.status == 'submitted' %}Verify{% else %}View{% endif %}</a></div></td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="8"><div class="empty-state"><div><span class="empty-state__icon"><i data-lucide="landmark"></i></span><h3>No payment notices here</h3><p>When a learner reports paying outside the website, it appears here for you to verify.</p></div></div></td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+{% endblock %}

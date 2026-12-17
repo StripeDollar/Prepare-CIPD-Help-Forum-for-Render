@@ -26,7 +26,7 @@ from .services import (
 )
 
 
-@override_settings(SECURE_SSL_REDIRECT=False)
+@override_settings(SECURE_SSL_REDIRECT=False, STRIPE_SECRET_KEY="sk_test_example", PAYSTACK_SECRET_KEY="sk_test_paystack")
 class PaymentWorkflowTests(TestCase):
     def setUp(self):
         self.client_user = User.objects.create_user(
@@ -119,7 +119,7 @@ class PaymentWorkflowTests(TestCase):
                 self.assertEqual(kwargs["line_items"][0]["price_data"]["unit_amount"], expected_minor_units)
 
     @override_settings(STRIPE_WEBHOOK_SECRET="whsec_test")
-    @patch("payments.views.send_payment_confirmation_once")
+    @patch("payments.notifications.send_payment_confirmation_once")
     @patch("stripe.Webhook.construct_event")
     def test_stripe_webhook_verifies_total_before_fulfillment(self, construct_event, notify):
         self.payment.checkout_reference = "cs_test_123"

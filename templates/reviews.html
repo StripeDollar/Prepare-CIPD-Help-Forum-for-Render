@@ -3,6 +3,9 @@
 {% block title %}Learner Reviews | CIPD Help Forum{% endblock %}
 {% block meta_description %}Read approved learner feedback about CIPD Help Forum, including service ratings and course-support experiences.{% endblock %}
 
+{% block extra_head %}
+  {% include "partials/_page_schema.html" with schema_type="CollectionPage" page_name="Learner Reviews" page_description="Approved learner feedback about CIPD Help Forum, including service ratings and course-support experiences." crumb="Reviews" %}
+{% endblock %}
 {% block content %}
 <section class="page-hero">
   <div class="container">

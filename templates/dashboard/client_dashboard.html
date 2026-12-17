@@ -4,35 +4,7 @@
 {% block dashboard_title %}Client dashboard{% endblock %}
 {% block dashboard_role_label %}Learner workspace{% endblock %}
 {% block dashboard_heading %}Learner workspace{% endblock %}
-{% block dashboard_subheading %}Place orders, follow delivery, manage payments, and contact support from one focused workspace.{% endblock %}
-
-{% block dashboard_nav %}
-  {% url 'dashboard:client' as client_url %}
-  {% url 'orders:list' as orders_url %}
-  {% url 'orders:create' as order_create_url %}
-  {% url 'communications:list' as messages_url %}
-  {% url 'communications:complaint_list' as complaints_url %}
-  {% url 'payments:list' as payments_url %}
-  {% url 'accounts:profile' as profile_url %}
-  <div class="dashboard-nav__group">
-    <span class="dashboard-nav__label">Workspace</span>
-    <a class="dashboard-nav__link is-active" href="{{ client_url|default:'#' }}"><i data-lucide="layout-dashboard"></i>Overview</a>
-    <a class="dashboard-nav__link" href="{{ order_create_url|default:'#' }}"><i data-lucide="circle-plus"></i>New order</a>
-    <a class="dashboard-nav__link" href="{{ orders_url|default:'#' }}"><i data-lucide="clipboard-list"></i>My orders{% if client_metrics.active_orders %}<span class="dashboard-nav__badge">{{ client_metrics.active_orders }}</span>{% endif %}</a>
-  </div>
-  <div class="dashboard-nav__group">
-    <span class="dashboard-nav__label">Support and payments</span>
-    <a class="dashboard-nav__link" href="{{ messages_url|default:'#' }}" aria-label="Messages{% if unread_messages_count %}, {{ unread_messages_count }} unread{% endif %}"><i data-lucide="messages-square"></i>Messages{% if unread_messages_count %}<span class="dashboard-nav__badge" aria-hidden="true">{{ unread_messages_count }}</span>{% endif %}</a>
-    <a class="dashboard-nav__link" href="{{ notifications_url|default:'#' }}" aria-label="Notifications{% if unread_notifications_count %}, {{ unread_notifications_count }} unread{% endif %}"><i data-lucide="bell-ring"></i>Notifications{% if unread_notifications_count %}<span class="dashboard-nav__badge dashboard-nav__badge--notification" aria-hidden="true">{{ unread_notifications_count }}</span>{% endif %}</a>
-    <a class="dashboard-nav__link" href="{{ payments_url|default:'#' }}"><i data-lucide="credit-card"></i>Payments</a>
-    <a class="dashboard-nav__link" href="{{ orders_url|default:'#' }}?status=completed"><i data-lucide="star"></i>Ratings and reviews</a>
-    <a class="dashboard-nav__link" href="{{ complaints_url|default:'#' }}"><i data-lucide="message-square-warning"></i>Complaints</a>
-  </div>
-  <div class="dashboard-nav__group">
-    <span class="dashboard-nav__label">Account</span>
-    <a class="dashboard-nav__link" href="{{ profile_url|default:'#' }}"><i data-lucide="user-round"></i>Profile settings</a>
-  </div>
-{% endblock %}
+{% block dashboard_subheading %}Place orders, follow progress, pay and get help from one place.{% endblock %}
 
 {% block dashboard_content %}
   {% url 'orders:list' as orders_url %}
@@ -41,105 +13,145 @@
   {% url 'communications:complaint_create' as complaint_create_url %}
   {% url 'payments:list' as payments_url %}
   {% url 'accounts:profile' as profile_url %}
+  {% url 'accounts:verification_pending' as verification_url %}
 
-  <section class="client-overview" aria-label="Learner account overview">
+  {# 1. Greeting, account status and the two most-used actions. #}
+  <section class="client-overview cd-hero" aria-labelledby="cd-greeting">
     <div class="client-overview__copy">
-      <span class="client-overview__eyebrow"><i data-lucide="graduation-cap"></i>Learner workspace</span>
-      <h2>Welcome back, {{ user.first_name|default:'there' }}</h2>
-      <p>Keep your assignment brief, payment record, delivery files, and support conversations in one place.</p>
+      <h2 id="cd-greeting">Welcome back, {{ user.first_name|default:'there' }}</h2>
+      <p class="cd-hero__summary">
+        {% if client_metrics.active_orders %}You have {{ client_metrics.active_orders }} order{{ client_metrics.active_orders|pluralize }} in progress{% else %}You have no orders in progress right now{% endif %}{% if client_nav.counts.awaiting_payment %} and {{ client_nav.counts.awaiting_payment }} waiting for payment{% endif %}.
+      </p>
     </div>
     <div class="client-overview__meta">
-      <span class="client-overview__id"><i data-lucide="badge-check"></i><span>Client ID</span><strong>{{ user.account_code|default:'Pending' }}</strong></span>
-      <span class="client-overview__status {% if user.is_email_verified %}client-overview__status--ready{% endif %}"><i data-lucide="{% if user.is_email_verified %}mail-check{% else %}mail-warning{% endif %}"></i>{% if user.is_email_verified %}Email verified{% else %}Email verification required{% endif %}</span>
+      <div class="cd-hero__badges">
+        <span class="client-overview__id"><i data-lucide="badge-check" aria-hidden="true"></i><span>Client ID</span><strong>{{ user.account_code|default:'Pending' }}</strong></span>
+        <span class="client-overview__status {% if user.is_email_verified %}client-overview__status--ready{% endif %}"><i data-lucide="{% if user.is_email_verified %}mail-check{% else %}mail-warning{% endif %}" aria-hidden="true"></i>{% if user.is_email_verified %}Email verified{% else %}Email verification required{% endif %}</span>
+      </div>
       <div class="client-overview__actions">
-        <a class="btn btn--light" href="{{ payments_url|default:'#' }}"><i data-lucide="receipt-text"></i>View payments</a>
-        <a class="btn client-overview__primary-action" href="{{ order_create_url|default:'#' }}"><i data-lucide="plus"></i>New order</a>
+        <a class="btn btn--light" href="{{ orders_url|default:'#' }}"><i data-lucide="clipboard-list" aria-hidden="true"></i>Track my orders</a>
+        <a class="btn client-overview__primary-action" href="{{ order_create_url|default:'#' }}"><i data-lucide="plus" aria-hidden="true"></i>Place a new order</a>
       </div>
     </div>
   </section>
 
-  <section class="dashboard-grid dashboard-grid--stats client-stat-grid" aria-label="Order and support metrics">
-    <article class="stat-card client-stat-card client-stat-card--active"><span class="stat-card__icon"><i data-lucide="clipboard-list"></i></span><span><span class="stat-card__label">Active orders</span><strong class="stat-card__value">{{ client_metrics.active_orders|default:0 }}</strong><span class="stat-card__trend stat-card__trend--neutral">In progress or awaiting review</span></span></article>
-    <article class="stat-card client-stat-card client-stat-card--completed"><span class="stat-card__icon stat-card__icon--green"><i data-lucide="file-check-2"></i></span><span><span class="stat-card__label">Delivered orders</span><strong class="stat-card__value">{{ client_metrics.completed_orders|default:0 }}</strong><span class="stat-card__trend stat-card__trend--neutral">Files ready to download and review</span></span></article>
-    <article class="stat-card client-stat-card client-stat-card--payment"><span class="stat-card__icon stat-card__icon--amber"><i data-lucide="credit-card"></i></span><span><span class="stat-card__label">Payment due</span><strong class="stat-card__value">{% for total in client_metrics.pending_payment_by_currency %}{{ total.display }}{% if not forloop.last %} | {% endif %}{% empty %}--{% endfor %}</strong><span class="stat-card__trend stat-card__trend--neutral">Complete payment before work begins</span></span></article>
-    <article class="stat-card client-stat-card client-stat-card--messages"><span class="stat-card__icon stat-card__icon--violet"><i data-lucide="messages-square"></i></span><span><span class="stat-card__label">Unread messages</span><strong class="stat-card__value">{{ unread_messages_count|default:0 }}</strong><span class="stat-card__trend stat-card__trend--neutral">Support and order conversations</span></span></article>
+  {% if not user.is_email_verified %}
+    <div class="wd-notice" role="note">
+      <i data-lucide="mail-warning" aria-hidden="true"></i>
+      <p><strong>Please verify your email address.</strong> Order updates and delivered-work notices are sent to {{ user.email }}. <a href="{{ verification_url|default:'#' }}">Verify or resend the link</a>.</p>
+    </div>
+  {% endif %}
+
+  {# 2. To do: only the things that need the learner, each with one button. #}
+  <section class="dashboard-panel cd-todo" aria-labelledby="cd-todo-heading">
+    <header class="dashboard-panel__header"><div><h3 id="cd-todo-heading">To do</h3><p>Things that need you to keep your orders moving.</p></div></header>
+    {% if unpaid_order_list or review_orders or unread_messages_count %}
+      <ul class="cd-todo__list">
+        {% for order in unpaid_order_list %}
+          {% url 'payments:checkout' order.order_number as checkout_url %}
+          {% url 'orders:detail' order.order_number as order_url %}
+          <li class="cd-todo__item cd-todo__item--pay">
+            <span class="cd-todo__icon"><i data-lucide="credit-card" aria-hidden="true"></i></span>
+            <span class="cd-todo__text"><strong>Pay for order {{ order.order_number }}</strong><small>{{ order.assignment_title|default:'Assignment' }} · {{ order.display_total }} · Work starts once payment is confirmed</small></span>
+            <span class="cd-todo__actions"><a class="btn btn--sm btn--primary" href="{{ checkout_url|default:'#' }}"><i data-lucide="credit-card" aria-hidden="true"></i>Pay now</a><a class="btn btn--sm" href="{{ order_url|default:'#' }}">View</a></span>
+          </li>
+        {% endfor %}
+        {% for order in review_orders %}
+          {% url 'content:submit_review' order.order_number as review_url %}
+          {% url 'orders:detail' order.order_number as order_url %}
+          <li class="cd-todo__item cd-todo__item--review">
+            <span class="cd-todo__icon"><i data-lucide="star" aria-hidden="true"></i></span>
+            <span class="cd-todo__text"><strong>Your work for order {{ order.order_number }} is ready</strong><small>Download your files, then rate the work or request a revision from the order page.</small></span>
+            <span class="cd-todo__actions"><a class="btn btn--sm btn--primary" href="{{ order_url|default:'#' }}"><i data-lucide="download" aria-hidden="true"></i>Get files</a><a class="btn btn--sm" href="{{ review_url|default:'#' }}">Leave review</a></span>
+          </li>
+        {% endfor %}
+        {% if unread_messages_count %}
+          <li class="cd-todo__item cd-todo__item--message">
+            <span class="cd-todo__icon"><i data-lucide="message-circle" aria-hidden="true"></i></span>
+            <span class="cd-todo__text"><strong>{{ unread_messages_count }} unread message{{ unread_messages_count|pluralize }}</strong><small>Replies from support about your orders.</small></span>
+            <span class="cd-todo__actions"><a class="btn btn--sm btn--primary" href="{{ messages_url|default:'#' }}">Open messages</a></span>
+          </li>
+        {% endif %}
+      </ul>
+    {% else %}
+      <div class="dashboard-panel__body"><p class="wd-empty"><i data-lucide="circle-check-big" aria-hidden="true"></i>You're all caught up. Nothing needs your attention right now.</p></div>
+    {% endif %}
   </section>
 
-  <section class="client-action-grid" aria-label="Learner actions">
-    <a class="client-action client-action--order" href="{{ order_create_url|default:'#' }}"><span class="client-action__icon"><i data-lucide="file-plus-2"></i></span><span><strong>Place a new order</strong><small>Submit a brief and receive an estimate.</small></span><i class="client-action__arrow" data-lucide="arrow-up-right"></i></a>
-    <a class="client-action client-action--payment" href="{{ payments_url|default:'#' }}"><span class="client-action__icon"><i data-lucide="credit-card"></i></span><span><strong>Pay an order</strong><small>Open unpaid orders and continue checkout.</small></span><i class="client-action__arrow" data-lucide="arrow-up-right"></i></a>
-    <a class="client-action client-action--message" href="{{ messages_url|default:'#' }}"><span class="client-action__icon"><i data-lucide="messages-square"></i></span><span><strong>Message support</strong><small>Ask about an order or delivery.</small></span><i class="client-action__arrow" data-lucide="arrow-up-right"></i></a>
-    <a class="client-action client-action--review" href="{{ orders_url|default:'#' }}?status=completed"><span class="client-action__icon"><i data-lucide="star"></i></span><span><strong>Rate delivered work</strong><small>Open completed orders to leave a review.</small></span><i class="client-action__arrow" data-lucide="arrow-up-right"></i></a>
-    <a class="client-action client-action--complaint" href="{{ complaint_create_url|default:'#' }}"><span class="client-action__icon"><i data-lucide="message-square-warning"></i></span><span><strong>Raise a complaint</strong><small>Send an issue securely to the support team.</small></span><i class="client-action__arrow" data-lucide="arrow-up-right"></i></a>
+  {# 3. Headline numbers. Each one opens the matching order list. #}
+  <section class="wd-stats cd-stats" aria-label="Order summary">
+    <a class="wd-stat cd-stat--active" href="{{ orders_url|default:'#' }}">
+      <span class="wd-stat__icon"><i data-lucide="pen-line" aria-hidden="true"></i></span>
+      <span class="wd-stat__body"><strong>{{ client_metrics.active_orders|default:0 }}</strong><span>Orders in progress</span></span>
+    </a>
+    <a class="wd-stat cd-stat--payment{% if client_metrics.pending_payment_by_currency %} is-due{% endif %}" href="{{ orders_url|default:'#' }}?payment=pending">
+      <span class="wd-stat__icon"><i data-lucide="credit-card" aria-hidden="true"></i></span>
+      <span class="wd-stat__body"><strong>{% for total in client_metrics.pending_payment_by_currency %}{{ total.display }}{% if not forloop.last %} | {% endif %}{% empty %}--{% endfor %}</strong><span>Payment due</span></span>
+    </a>
+    <a class="wd-stat cd-stat--complete" href="{{ orders_url|default:'#' }}?status=completed">
+      <span class="wd-stat__icon"><i data-lucide="file-check-2" aria-hidden="true"></i></span>
+      <span class="wd-stat__body"><strong>{{ client_metrics.completed_orders|default:0 }}</strong><span>Completed orders</span></span>
+    </a>
+    <a class="wd-stat cd-stat--messages" href="{{ messages_url|default:'#' }}">
+      <span class="wd-stat__icon"><i data-lucide="messages-square" aria-hidden="true"></i></span>
+      <span class="wd-stat__body"><strong>{{ unread_messages_count|default:0 }}</strong><span>Unread messages</span></span>
+    </a>
   </section>
 
-  <section class="dashboard-grid dashboard-grid--two client-section-gap">
-    <article class="dashboard-panel">
-      <header class="dashboard-panel__header"><div><h3>Recent orders</h3><p>Open an order to follow progress, upload files, pay, or download delivered work.</p></div><a class="btn btn--text" href="{{ orders_url|default:'#' }}">View all<i data-lucide="arrow-right"></i></a></header>
-      <div class="table-wrap">
-        <table class="dashboard-table">
-          <thead><tr><th>Order</th><th>Deadline</th><th>Status</th><th>Payment</th><th><span class="visually-hidden">Order actions</span></th></tr></thead>
-          <tbody>
-            {% for order in orders %}
-              {% url 'orders:detail' order.order_number as order_url %}
-              <tr>
-                <td><a class="dashboard-table__title" href="{{ order_url|default:'#' }}">{{ order.order_number|default:order.pk }}</a><span class="dashboard-table__meta">{{ order.course_level.provider|default:'Course' }} <span data-title-case>{{ order.course_level|default:'' }}</span>{% if order.unit_code %} | {{ order.unit_code }}{% endif %}</span></td>
-                <td><time datetime="{{ order.deadline|date:'c' }}">{{ order.deadline|date:'d M Y, H:i T'|default:'Not set' }}</time>{% if order.status == 'in_progress' %}<small class="deadline-countdown" data-deadline-countdown="{{ order.deadline|date:'c' }}" role="timer" aria-live="off">Countdown loading</small>{% endif %}</td>
-                <td><span class="status-badge status-badge--{{ order.status|default:'pending'|lower }}">{{ order.get_status_display|default:order.status|default:'Pending' }}</span></td>
-                <td><span class="status-badge status-badge--{{ order.payment_status|default:'pending'|lower }}">{{ order.get_payment_status_display|default:order.payment_status|default:'Pending' }}</span></td>
-                <td><div class="dashboard-table__actions"><a class="btn btn--sm" href="{{ order_url|default:'#' }}">Open</a></div></td>
-              </tr>
-            {% empty %}
-              <tr><td colspan="5"><div class="empty-state"><div><span class="empty-state__icon"><i data-lucide="clipboard-list"></i></span><h3>No orders yet</h3><p>Create an order when you are ready to submit your brief.</p><a class="btn btn--primary" href="{{ order_create_url|default:'#' }}">Start an order</a></div></div></td></tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    </article>
-    <article class="dashboard-panel">
-      <header class="dashboard-panel__header"><div><h3>What needs your attention</h3><p>Use these checkpoints to keep an order progressing.</p></div></header>
-      <div class="dashboard-panel__body">
-        <ul class="activity-list client-attention-list">
-          {% if client_metrics.pending_payment_by_currency %}
-            <li><span class="activity-list__icon"><i data-lucide="credit-card"></i></span><span><p>Payment is pending on one or more orders. Work starts after a payment is confirmed.</p><a class="activity-list__link" href="{{ payments_url|default:'#' }}">Review unpaid orders<i data-lucide="arrow-right"></i></a></span></li>
-          {% endif %}
-          {% if unread_messages_count %}
-            <li><span class="activity-list__icon"><i data-lucide="message-circle"></i></span><span><p>You have {{ unread_messages_count }} unread support or order message{{ unread_messages_count|pluralize }}.</p><a class="activity-list__link" href="{{ messages_url|default:'#' }}">Open messages<i data-lucide="arrow-right"></i></a></span></li>
-          {% endif %}
-          {% if client_metrics.completed_orders %}
-            <li><span class="activity-list__icon"><i data-lucide="file-check-2"></i></span><span><p>Delivered work is ready to download. You can request a revision or leave a review from the order.</p><a class="activity-list__link" href="{{ orders_url|default:'#' }}?status=completed">View delivered orders<i data-lucide="arrow-right"></i></a></span></li>
-          {% endif %}
-          {% if not client_metrics.pending_payment_by_currency and not unread_messages_count and not client_metrics.completed_orders %}
-            <li><span class="activity-list__icon"><i data-lucide="circle-plus"></i></span><span><p>Create an order to receive a price, payment link, and delivery updates in this workspace.</p><a class="activity-list__link" href="{{ order_create_url|default:'#' }}">Start an order<i data-lucide="arrow-right"></i></a></span></li>
-          {% endif %}
+  <div class="wd-layout">
+    {# 4. Order tracker: one list replaces the old "Recent orders" table. #}
+    <section class="dashboard-panel cd-tracker" aria-labelledby="cd-tracker-heading">
+      <header class="dashboard-panel__header"><div><h3 id="cd-tracker-heading">Order tracker</h3><p>Where each open order is, nearest deadline first.</p></div><a class="btn btn--text" href="{{ orders_url|default:'#' }}">All orders<i data-lucide="arrow-right" aria-hidden="true"></i></a></header>
+      {% if tracked_orders %}
+        <ul class="cd-tracker__list">
+          {% for order in tracked_orders %}
+            {% url 'orders:detail' order.order_number as order_url %}
+            {% url 'payments:checkout' order.order_number as checkout_url %}
+            <li class="cd-order">
+              <div class="cd-order__head">
+                <span class="cd-order__body">
+                  <a class="wd-task__title" href="{{ order_url|default:'#' }}">{{ order.assignment_title|default:'Assignment' }}</a>
+                  <span class="wd-task__meta">{{ order.order_number }} · <span data-title-case>{{ order.course_level|default:'Course' }}</span>{% if order.unit_code %} · {{ order.unit_code }}{% endif %}</span>
+                  <span class="wd-task__due"><span><i data-lucide="calendar-clock" aria-hidden="true"></i> Due <time datetime="{{ order.deadline|date:'c' }}">{{ order.deadline|date:'d M Y, H:i T'|default:'Not set' }}</time></span>{% if order.status == 'in_progress' %}<small class="deadline-countdown" data-deadline-countdown="{{ order.deadline|date:'c' }}" role="timer" aria-live="off">Countdown loading</small>{% endif %}</span>
+                </span>
+                <span class="cd-order__side">
+                  {% include "dashboard/partials/_client_status.html" %}
+                  {% if order.is_unpaid %}<a class="btn btn--sm btn--primary" href="{{ checkout_url|default:'#' }}"><i data-lucide="credit-card" aria-hidden="true"></i>Pay now</a>{% else %}<a class="btn btn--sm" href="{{ order_url|default:'#' }}">View order</a>{% endif %}
+                </span>
+              </div>
+              {% include "dashboard/partials/_client_steps.html" %}
+            </li>
+          {% endfor %}
         </ul>
-      </div>
-    </article>
-  </section>
+      {% else %}
+        <div class="empty-state"><div><span class="empty-state__icon"><i data-lucide="clipboard-list" aria-hidden="true"></i></span><h3>No open orders</h3><p>Place an order when you are ready to share your brief. Completed orders stay under My orders.</p><a class="btn btn--primary" href="{{ order_create_url|default:'#' }}">Place a new order</a></div></div>
+      {% endif %}
+    </section>
 
-  <section class="dashboard-grid dashboard-grid--two client-section-gap">
-    <article class="dashboard-panel">
-      <header class="dashboard-panel__header"><div><h3>Payments and receipts</h3><p>Review recorded payments, download invoices or receipts, and continue any unpaid order.</p></div><a class="btn btn--text" href="{{ payments_url|default:'#' }}">Open payments<i data-lucide="arrow-right"></i></a></header>
-      <div class="dashboard-panel__body">
-        <div class="client-finance-summary">
-          <div><span>Outstanding total</span><strong>{% for total in client_metrics.pending_payment_by_currency %}{{ total.display }}{% if not forloop.last %} | {% endif %}{% empty %}--{% endfor %}</strong></div>
-          <div><span>Completed orders</span><strong>{{ client_metrics.completed_orders|default:0 }}</strong></div>
+    <div class="wd-side">
+      {# 5. Payments summary: one panel replaces the old stat, panel and attention-list repeats. #}
+      <section class="dashboard-panel" aria-labelledby="cd-pay-heading">
+        <header class="dashboard-panel__header"><div><h3 id="cd-pay-heading">Payments and receipts</h3><p>Invoices, receipts and anything still to pay.</p></div></header>
+        <div class="dashboard-panel__body">
+          <dl class="wd-figures wd-figures--two">
+            <div class="wd-figure wd-figure--hold"><dt>Outstanding total</dt><dd>{% for total in client_metrics.pending_payment_by_currency %}{{ total.display }}{% if not forloop.last %} | {% endif %}{% empty %}--{% endfor %}</dd></div>
+            <div class="wd-figure wd-figure--paid"><dt>Completed orders</dt><dd>{{ client_metrics.completed_orders|default:0 }}</dd></div>
+          </dl>
+          <div class="client-panel-actions">{% if client_metrics.pending_payment_by_currency %}<a class="btn btn--primary" href="{{ payments_url|default:'#' }}#unpaid-orders"><i data-lucide="credit-card" aria-hidden="true"></i>Pay unpaid orders</a>{% endif %}<a class="btn" href="{{ payments_url|default:'#' }}#payment-history"><i data-lucide="receipt" aria-hidden="true"></i>Payment history</a></div>
         </div>
-        <p class="client-panel-note"><i data-lucide="receipt-text"></i>Payments shows provider records, invoices, receipts, and every order that still requires payment.</p>
-        <div class="client-panel-actions"><a class="btn btn--primary" href="{{ payments_url|default:'#' }}#unpaid-orders"><i data-lucide="credit-card"></i>View unpaid orders</a><a class="btn" href="{{ payments_url|default:'#' }}#payment-history"><i data-lucide="receipt"></i>Payment history</a></div>
-      </div>
-    </article>
-    <article class="dashboard-panel">
-      <header class="dashboard-panel__header"><div><h3>Profile and delivery contact</h3><p>Keep your contact details current for order updates and completed-work notices.</p></div><a class="btn btn--text" href="{{ profile_url|default:'#' }}">Profile settings<i data-lucide="arrow-right"></i></a></header>
-      <div class="dashboard-panel__body">
-        <ul class="detail-list client-account-details">
-          <li><span class="detail-list__label">Client ID</span><span class="detail-list__value">{{ user.account_code|default:'Pending' }}</span></li>
-          <li><span class="detail-list__label">Email</span><span class="detail-list__value">{{ user.email|default:'Not provided' }}</span></li>
-          <li><span class="detail-list__label">Country</span><span class="detail-list__value">{{ user.get_country_display|default:user.country|default:'Not provided' }}</span></li>
-          <li><span class="detail-list__label">Phone</span><span class="detail-list__value">{{ user.phone_number|default:'Not provided' }}</span></li>
-        </ul>
-        <div class="client-panel-actions"><a class="btn" href="{{ profile_url|default:'#' }}#security-settings"><i data-lucide="contact-round"></i>Change email or phone</a><a class="btn" href="{{ profile_url|default:'#' }}#notification-preferences"><i data-lucide="bell"></i>Notification settings</a></div>
-      </div>
-    </article>
-  </section>
+      </section>
+
+      {# 6. Help: every support route in one place. #}
+      <section class="dashboard-panel" aria-labelledby="cd-help-heading">
+        <header class="dashboard-panel__header"><div><h3 id="cd-help-heading">Need help?</h3><p>Our support team replies in your inbox.</p></div></header>
+        <div class="dashboard-panel__body">
+          <ul class="cd-help">
+            <li><a href="{{ messages_url|default:'#' }}"><span class="cd-help__icon"><i data-lucide="messages-square" aria-hidden="true"></i></span><span><strong>Message support</strong><small>Ask about an order, payment or delivery.</small></span><i data-lucide="chevron-right" aria-hidden="true"></i></a></li>
+            <li><a href="{{ complaint_create_url|default:'#' }}"><span class="cd-help__icon cd-help__icon--warn"><i data-lucide="message-square-warning" aria-hidden="true"></i></span><span><strong>Raise a complaint</strong><small>Send an issue securely to the support team.</small></span><i data-lucide="chevron-right" aria-hidden="true"></i></a></li>
+            <li><a href="{{ profile_url|default:'#' }}#notification-preferences"><span class="cd-help__icon"><i data-lucide="bell" aria-hidden="true"></i></span><span><strong>Notification settings</strong><small>{% if user.phone_number %}Choose how we keep you updated.{% else %}Add a phone number for delivery updates.{% endif %}</small></span><i data-lucide="chevron-right" aria-hidden="true"></i></a></li>
+          </ul>
+        </div>
+      </section>
+    </div>
+  </div>
 {% endblock %}

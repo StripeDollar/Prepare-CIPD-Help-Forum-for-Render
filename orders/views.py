@@ -398,14 +398,28 @@ def _has_processing_payment(order):
     return order.payments.filter(status="processing").exists()
 
 
+def _has_open_payment_notice(order):
+    """The learner reported paying outside the website and it is being checked."""
+
+    return order.payment_claims.filter(status="submitted").exists()
+
+
 def _can_confirm_external_payment(order):
-    """Whether an administrator may safely reconcile this unpaid brief."""
+    """Whether an administrator may safely reconcile this unpaid brief.
+
+    Abandoned or cancelled online checkouts do not block it; an open checkout
+    is closed with the provider first. When the learner sent a payment notice,
+    the administrator confirms that notice instead, so its details are kept.
+    """
+
+    from payments.models import Payment
 
     return bool(
-        order.status == Order.Status.DRAFT
+        order.status in {Order.Status.DRAFT, Order.Status.PAYMENT_PENDING}
         and order.payment_status == Order.PaymentStatus.PENDING
         and not order.assigned_writer_id
-        and not order.payments.exists()
+        and not order.payments.filter(status__in=Payment.SETTLED_STATUSES).exists()
+        and not _has_open_payment_notice(order)
     )
 
 
@@ -416,6 +430,8 @@ def _client_can_edit_order(order, *, has_processing_payment=None):
         order.status in {Order.Status.DRAFT, Order.Status.PAYMENT_PENDING}
         and order.payment_status == Order.PaymentStatus.PENDING
         and not has_processing_payment
+        # The price must not change while support checks a reported payment.
+        and not _has_open_payment_notice(order)
     )
 
 
@@ -426,6 +442,7 @@ def _client_can_cancel_order(order, *, has_processing_payment=None):
         order.status in {Order.Status.DRAFT, Order.Status.PAYMENT_PENDING, Order.Status.AVAILABLE}
         and order.assigned_writer_id is None
         and not has_processing_payment
+        and not _has_open_payment_notice(order)
     )
 
 
@@ -616,7 +633,7 @@ def client_order_edit(request, order_number):
         with transaction.atomic():
             order = get_object_or_404(Order.objects.select_for_update().for_client(request.user), pk=order.pk)
             if not _client_can_edit_order(order):
-                raise PermissionDenied("Only unpaid orders without an active checkout can be edited.")
+                raise PermissionDenied("Only unpaid orders without an active checkout or payment being checked can be edited.")
             form = ClientOrderEditForm(request.POST, request.FILES, instance=order, client=request.user)
             if form.is_valid():
                 order = form.save()
@@ -627,7 +644,7 @@ def client_order_edit(request, order_number):
             return redirect("orders:detail", order_number=order.order_number)
     else:
         if not _client_can_edit_order(order):
-            raise PermissionDenied("Only unpaid orders without an active checkout can be edited.")
+            raise PermissionDenied("Only unpaid orders without an active checkout or payment being checked can be edited.")
         form = ClientOrderEditForm(instance=order, client=request.user)
     return render(request, "orders/client_order_form.html", {"form": form, "order": order})
 
@@ -637,7 +654,7 @@ def _render_order_detail(request, order, *, external_payment_confirmation_form=N
 
     attachments = list(order.attachments.all())
     has_processing_payment = _has_processing_payment(order)
-    has_payment_record = bool(order.payments.all())
+    has_payment_record = bool(order.payments.all()) or order.payment_claims.exists()
     is_order_client = request.user.role == UserRole.CLIENT and order.client_id == request.user.pk
     writer_can_submit_work = _writer_can_submit_work(request.user, order)
     writer_has_prior_submission = bool(
@@ -690,11 +707,23 @@ def _render_order_detail(request, order, *, external_payment_confirmation_form=N
             "is_current": order.status in {Order.Status.IN_PROGRESS, Order.Status.AWAITING_REVIEW, Order.Status.REVISION},
         },
     ]
+    # Two-way reviews: the learner rates the work first; only then can the
+    # writer who delivered it rate the learner. Both are read-only once saved.
+    from content.models import Review, WriterFeedback
+
+    order_review = Review.objects.filter(order=order).select_related("writer").first()
+    order_writer_feedback = WriterFeedback.objects.filter(order=order).first()
+    review_writer_id = (order_review.writer_id if order_review and order_review.writer_id else order.assigned_writer_id)
+    is_review_writer = bool(review_writer_id and review_writer_id == request.user.pk)
     return render(
         request,
         "dashboard/order_detail.html",
         {
             "order": order,
+            "order_review": order_review,
+            "order_writer_feedback": order_writer_feedback,
+            "is_review_writer": is_review_writer,
+            "show_reviews": bool(order_review or order_writer_feedback or (is_order_client and order.status == Order.Status.COMPLETED)),
             "order_events": order_events,
             "visible_attachments": visible_attachments,
             "writer_can_submit_work": writer_can_submit_work,
@@ -702,6 +731,7 @@ def _render_order_detail(request, order, *, external_payment_confirmation_form=N
             "writer_bid": writer_bid,
             "pending_bids": pending_bids,
             "has_processing_payment": has_processing_payment,
+            "processing_payment": order.payments.filter(status="processing").order_by("-created_at").first() if has_processing_payment else None,
             "client_can_edit_order": is_order_client and _client_can_edit_order(order, has_processing_payment=has_processing_payment),
             "client_can_cancel_order": is_order_client and _client_can_cancel_order(order, has_processing_payment=has_processing_payment),
             "client_can_delete_order": bool(
@@ -709,6 +739,13 @@ def _render_order_detail(request, order, *, external_payment_confirmation_form=N
                 and order.status in {Order.Status.DRAFT, Order.Status.PAYMENT_PENDING}
                 and order.payment_status == Order.PaymentStatus.PENDING
                 and not has_payment_record
+            ),
+            "payment_notice": order.payment_claims.filter(status="submitted").first(),
+            "client_can_report_outside_payment": bool(
+                is_order_client
+                and order.status in {Order.Status.DRAFT, Order.Status.PAYMENT_PENDING}
+                and order.payment_status == Order.PaymentStatus.PENDING
+                and not _has_open_payment_notice(order)
             ),
             "can_confirm_external_payment": bool(
                 request.user.is_administrator and _can_confirm_external_payment(order)
@@ -745,6 +782,16 @@ def confirm_external_payment(request, order_number):
         return _render_order_detail(request, order, external_payment_confirmation_form=form)
 
     from payments.models import Payment
+    from payments.services import CHECKOUT_PAID
+    from payments.views import CHECKOUTS_BLOCKED, release_open_checkouts
+
+    outcome, detail = release_open_checkouts(order, reason="An administrator confirmed a payment made outside the website.")
+    if outcome == CHECKOUT_PAID:
+        messages.info(request, "The learner's online checkout was paid, so the order is already paid.")
+        return redirect("payments:detail", payment_id=detail.pk)
+    if outcome == CHECKOUTS_BLOCKED:
+        messages.error(request, detail)
+        return redirect("orders:detail", order_number=order.order_number)
 
     try:
         # Keep the financial state change and its audit trail in one outer
@@ -937,7 +984,7 @@ def take_revision(request, order_number):
     return redirect("orders:detail", order_number=order.order_number)
 
 
-@role_required(UserRole.CLIENT, UserRole.WRITER)
+@role_required(UserRole.WRITER)
 @require_http_methods(["GET", "POST"])
 def update_order_status(request, order_number):
     order = _get_accessible_order(request, order_number)
@@ -1520,7 +1567,7 @@ def delete_draft_order(request, order_number):
         order = get_object_or_404(Order.objects.select_for_update().for_client(request.user), pk=order.pk)
         if order.status not in {Order.Status.DRAFT, Order.Status.PAYMENT_PENDING} or order.payment_status != Order.PaymentStatus.PENDING:
             raise PermissionDenied("This order can no longer be deleted.")
-        if order.payments.exists():
+        if order.payments.exists() or order.payment_claims.exists():
             messages.info(request, "A payment record exists for this order. Use the cancellation flow so the financial history is retained.")
             return redirect("orders:detail", order_number=order.order_number)
         order_number_value = order.order_number

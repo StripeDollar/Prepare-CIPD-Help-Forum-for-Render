@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import timedelta
 from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
+from uuid import uuid4
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -84,6 +85,12 @@ class Payment(models.Model):
         FAILED = "failed", "Failed"
         REFUNDED = "refunded", "Refunded"
         PARTIALLY_REFUNDED = "partially_refunded", "Partially refunded"
+        # The learner left or replaced a hosted checkout before paying. A late
+        # verified settlement for the same provider reference is still recorded.
+        CANCELLED = "cancelled", "Checkout cancelled"
+
+    OPEN_STATUSES = ("pending", "processing")
+    SETTLED_STATUSES = ("succeeded", "partially_refunded", "refunded")
 
     order = models.ForeignKey(Order, on_delete=models.PROTECT, related_name="payments")
     client = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="payments")
@@ -99,6 +106,10 @@ class Payment(models.Model):
     provider_payload = models.JSONField(default=dict, blank=True)
     paid_at = models.DateTimeField(null=True, blank=True)
     confirmation_sent_at = models.DateTimeField(null=True, blank=True)
+    # Set when verified money arrives that could not be applied to the order
+    # automatically (for example the order was already paid or cancelled).
+    # An administrator must review it and refund or reconcile it.
+    attention_reason = models.CharField(max_length=255, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -130,7 +141,8 @@ class Payment(models.Model):
         if self.provider == self.Provider.PAYSTACK:
             return self.Provider.PAYSTACK.label
         if self.provider == self.Provider.MANUAL:
-            return "Manual reconciliation"
+            method = (self.provider_payload or {}).get("payment_method")
+            return f"{method} (paid outside website)" if method else "Manual reconciliation"
         return "Legacy provider"
 
     @property
@@ -191,40 +203,118 @@ class Payment(models.Model):
             self.invoice_number = f"INV-{self.pk:06d}"
             type(self).objects.filter(pk=self.pk, invoice_number__isnull=True).update(invoice_number=self.invoice_number)
 
+    @property
+    def is_open(self):
+        return self.status in self.OPEN_STATUSES
+
+    @property
+    def is_settled(self):
+        return self.status in self.SETTLED_STATUSES
+
     @transaction.atomic
     def mark_succeeded(self, provider_reference, provider_payload=None):
-        payment = type(self).objects.select_for_update().select_related("order").get(pk=self.pk)
+        """Record a provider-verified settlement exactly once.
+
+        Settlement is accepted from any non-settled state, including a
+        cancelled checkout, because the provider has proved the money arrived.
+        The order is released to writers only when the amount, currency and
+        order state still match. Anything else is flagged for an
+        administrator instead of being silently ignored.
+        """
+
+        payment = type(self).objects.select_for_update().get(pk=self.pk)
         if payment.status in {self.Status.SUCCEEDED, self.Status.PARTIALLY_REFUNDED, self.Status.REFUNDED}:
-            return payment
+            self.refresh_from_db()
+            return self
+        order = Order.objects.select_for_update().get(pk=payment.order_id)
         payment.status = self.Status.SUCCEEDED
         payment.provider_reference = provider_reference
         payment.provider_payload = provider_payload or {}
         payment.paid_at = timezone.now()
-        payment.save(update_fields=["status", "provider_reference", "provider_payload", "paid_at", "updated_at"])
+        attention = ""
+        if payment.currency != order.currency or payment.amount != order.total_price:
+            attention = "Paid amount does not match the current order total. Review and reconcile or refund."
+        elif order.payment_status != Order.PaymentStatus.PENDING:
+            attention = "This order was already paid by another payment. Refund the duplicate payment."
+        elif order.status == Order.Status.CANCELLED:
+            attention = "Payment arrived after the order was cancelled. Refund it or reopen the order."
+        payment.attention_reason = attention
+        payment.save(
+            update_fields=["status", "provider_reference", "provider_payload", "paid_at", "attention_reason", "updated_at"]
+        )
         if not payment.receipt_number:
             payment.receipt_number = f"RCT-{payment.pk:06d}"
             type(payment).objects.filter(pk=payment.pk, receipt_number__isnull=True).update(receipt_number=payment.receipt_number)
-        order = payment.order
-        if (
-            payment.currency == order.currency
-            and payment.amount == order.total_price
-            and order.payment_status == Order.PaymentStatus.PENDING
-        ):
+        if not attention:
             order.payment_status = Order.PaymentStatus.PAID
             if order.status in {Order.Status.DRAFT, Order.Status.PAYMENT_PENDING}:
                 order.status = Order.Status.AVAILABLE
             order.save(update_fields=["payment_status", "status", "updated_at"])
+            # Any other checkout still open for this order can no longer be
+            # used. Close it locally so the learner is never asked to pay twice.
+            type(self).objects.filter(order=order, status__in=self.OPEN_STATUSES).exclude(pk=payment.pk).update(
+                status=self.Status.CANCELLED, updated_at=timezone.now()
+            )
+        else:
+            payment_id = payment.pk
+            transaction.on_commit(lambda: _notify_payment_needs_review(payment_id))
         self.refresh_from_db()
         return self
 
+    @transaction.atomic
+    def mark_cancelled(self, reason=""):
+        """Close an unpaid checkout. Returns True when this call closed it."""
+
+        payment = type(self).objects.select_for_update().get(pk=self.pk)
+        if payment.status not in self.OPEN_STATUSES:
+            self.refresh_from_db()
+            return False
+        payload = dict(payment.provider_payload or {})
+        payload["cancellation"] = {"reason": (reason or "Checkout cancelled.")[:255], "at": timezone.now().isoformat()}
+        payment.status = self.Status.CANCELLED
+        payment.provider_payload = payload
+        payment.save(update_fields=["status", "provider_payload", "updated_at"])
+        self.refresh_from_db()
+        return True
+
+    @transaction.atomic
+    def mark_failed(self, reason=""):
+        """Record a provider-reported payment failure for an open checkout."""
+
+        payment = type(self).objects.select_for_update().get(pk=self.pk)
+        if payment.status not in self.OPEN_STATUSES:
+            self.refresh_from_db()
+            return False
+        payload = dict(payment.provider_payload or {})
+        payload["failure"] = {"reason": (reason or "Payment failed.")[:255], "at": timezone.now().isoformat()}
+        payment.status = self.Status.FAILED
+        payment.provider_payload = payload
+        payment.save(update_fields=["status", "provider_payload", "updated_at"])
+        self.refresh_from_db()
+        return True
+
     @classmethod
     @transaction.atomic
-    def confirm_external_payment(cls, *, order_id, actor, provider_reference, confirmation_note, currency=None):
-        """Reconcile a verified off-platform payment for one untouched draft.
+    def confirm_external_payment(
+        cls,
+        *,
+        order_id,
+        actor,
+        provider_reference,
+        confirmation_note,
+        currency=None,
+        claim_id=None,
+        details=None,
+    ):
+        """Reconcile a verified off-platform payment for one unpaid order.
 
         The order row is locked before checking payment history.  Provider
         checkout creation takes the same lock, which prevents an external
         confirmation from racing a hosted checkout into a double-settlement.
+        Abandoned, cancelled or failed online checkouts do not block the
+        confirmation; an open checkout must be released by the caller first.
+        When the learner sent a payment notice, pass its id so the notice is
+        closed in the same transaction as the payment it produced.
         """
 
         if not actor or not getattr(actor, "is_administrator", False):
@@ -238,20 +328,45 @@ class Payment(models.Model):
             raise ValueError("Enter a confirmation note.")
 
         order = Order.objects.select_for_update().select_related("client").get(pk=order_id)
-        if order.status != Order.Status.DRAFT or order.payment_status != Order.PaymentStatus.PENDING:
-            raise ValueError("Only an unpaid draft order can be confirmed as externally paid.")
+        if (
+            order.status not in {Order.Status.DRAFT, Order.Status.PAYMENT_PENDING}
+            or order.payment_status != Order.PaymentStatus.PENDING
+        ):
+            raise ValueError("Only an unpaid order can be confirmed as externally paid.")
         if order.assigned_writer_id:
             raise ValueError("An assigned order cannot be confirmed through the external-payment flow.")
-        if cls.objects.filter(order=order).exists():
-            raise ValueError("A payment record already exists for this order and must not be overridden.")
+        if cls.objects.filter(order=order, status__in=cls.SETTLED_STATUSES).exists():
+            raise ValueError("This order already has a settled payment and must not be paid twice.")
+        if cls.objects.filter(order=order, status__in=cls.OPEN_STATUSES).exists():
+            raise ValueError("Close the learner's open online checkout before confirming an external payment.")
         if cls.objects.filter(provider_reference=reference).exists():
             raise ValueError("This external payment reference has already been recorded.")
+
+        claim = None
+        open_claims = ExternalPaymentClaim.objects.select_for_update().filter(
+            order=order, status=ExternalPaymentClaim.Status.SUBMITTED
+        )
+        if claim_id is not None:
+            claim = open_claims.filter(pk=claim_id).first()
+            if claim is None:
+                raise ValueError("This payment notice has already been reviewed.")
+        elif open_claims.exists():
+            raise ValueError("The learner sent a payment notice for this order. Confirm it from the payment notice.")
 
         payment_currency = str(currency or getattr(order, "currency", cls.Currency.GBP)).upper()
         if payment_currency not in cls.Currency.values:
             raise ValueError("Choose GBP, EUR, or USD for the external payment.")
         if payment_currency != order.currency:
             order.reprice_for_currency(payment_currency)
+
+        payload = {
+            "source": "payment_notice" if claim else "external_payment_confirmation",
+            "confirmation_note": note,
+            "confirmed_by_id": actor.pk,
+        }
+        if claim:
+            payload["payment_notice_id"] = claim.pk
+        payload.update({key: value for key, value in (details or {}).items() if value not in (None, "")})
 
         try:
             # Save the unique external reference at creation time so the
@@ -264,15 +379,19 @@ class Payment(models.Model):
                     amount=order.total_price,
                     currency=payment_currency,
                     provider_reference=reference,
-                    provider_payload={
-                        "source": "external_payment_confirmation",
-                        "confirmation_note": note,
-                        "confirmed_by_id": actor.pk,
-                    },
+                    provider_payload=payload,
                 )
                 payment.mark_succeeded(reference, payment.provider_payload)
         except IntegrityError as exc:
             raise ValueError("This external payment reference has already been recorded.") from exc
+
+        if claim:
+            claim.status = ExternalPaymentClaim.Status.CONFIRMED
+            claim.payment = payment
+            claim.reviewed_by = actor
+            claim.reviewed_at = timezone.now()
+            claim.review_note = note
+            claim.save(update_fields=["status", "payment", "reviewed_by", "reviewed_at", "review_note", "updated_at"])
 
         return cls.objects.select_related("order", "client").get(pk=payment.pk)
 
@@ -325,22 +444,9 @@ class Payment(models.Model):
             else Order.PaymentStatus.PARTIALLY_REFUNDED
         )
         payment.order.save(update_fields=["payment_status", "updated_at"])
+        WriterPayout.hold_for_refund(payment.order, refund)
         self.refresh_from_db()
         return refund
-
-    def mark_refunded(self, amount=None):
-        """Backward-compatible programmatic refund helper.
-
-        Provider-facing code should call ``record_refund`` with a verified
-        provider reference and the administrator who reconciled the refund.
-        """
-        self.record_refund(
-            amount=amount if amount is not None else self.refundable_amount,
-            provider_reference="",
-            reason="",
-        )
-        self.refresh_from_db()
-        return self
 
 
 class PaymentRefund(models.Model):
@@ -365,6 +471,185 @@ class PaymentRefund(models.Model):
 
     def __str__(self):
         return f"Refund {self.pk or 'new'} for {self.payment}"
+
+
+PAYMENT_PROOF_EXTENSIONS = {".pdf", ".jpg", ".jpeg", ".png", ".webp", ".heic"}
+PAYMENT_PROOF_MAX_BYTES = 10 * 1024 * 1024
+
+
+def validate_payment_proof(upload):
+    """Receipts and screenshots only: a PDF or a common image format up to 10 MB."""
+
+    extension = Path(getattr(upload, "name", "")).suffix.lower()
+    if extension not in PAYMENT_PROOF_EXTENSIONS:
+        raise ValidationError("Upload the receipt as a PDF, JPG, PNG, WebP or HEIC file.")
+    if getattr(upload, "size", 0) > PAYMENT_PROOF_MAX_BYTES:
+        raise ValidationError("The receipt must be 10 MB or smaller.")
+
+
+def payment_proof_path(instance, filename):
+    # A random name keeps receipts unguessable; the original name is kept separately.
+    suffix = Path(filename).suffix.lower()[:8]
+    return f"payment-proofs/{timezone.now():%Y/%m}/{uuid4().hex}{suffix}"
+
+
+class ExternalPaymentClaim(models.Model):
+    """A learner's notice that they paid an order outside the website.
+
+    A notice never marks an order paid by itself. An administrator must find
+    the money in the business account or payment-provider dashboard, then
+    confirm it, which creates a manual Payment through
+    ``Payment.confirm_external_payment``. A receipt or screenshot is
+    supporting evidence only: it can be edited or faked, so it is never proof.
+    """
+
+    class Method(models.TextChoices):
+        BANK_TRANSFER = "bank_transfer", "Bank transfer"
+        MOBILE_MONEY = "mobile_money", "Mobile money"
+        PAYPAL = "paypal", "PayPal"
+        MONEY_TRANSFER = "money_transfer", "Money transfer service"
+        CARD_LINK = "card_link", "Card payment link from support"
+        OTHER = "other", "Other"
+
+    class Status(models.TextChoices):
+        SUBMITTED = "submitted", "Awaiting verification"
+        CONFIRMED = "confirmed", "Confirmed"
+        REJECTED = "rejected", "Not confirmed"
+        WITHDRAWN = "withdrawn", "Withdrawn"
+
+    order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="payment_claims")
+    client = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="payment_claims")
+    method = models.CharField(max_length=24, choices=Method.choices)
+    amount = models.DecimalField(max_digits=10, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))])
+    currency = models.CharField(max_length=3, choices=Payment.Currency.choices)
+    paid_on = models.DateField()
+    payer_name = models.CharField(max_length=150)
+    transaction_reference = models.CharField(max_length=120)
+    paid_to = models.CharField(max_length=150, blank=True)
+    proof = models.FileField(upload_to=payment_proof_path, blank=True, validators=[validate_payment_proof])
+    proof_filename = models.CharField(max_length=255, blank=True, editable=False)
+    note = models.TextField(max_length=1000, blank=True)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.SUBMITTED)
+    review_note = models.TextField(max_length=1000, blank=True)
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="reviewed_payment_claims",
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    payment = models.OneToOneField(
+        Payment,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="payment_notice",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["status", "created_at"])]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["order"],
+                condition=models.Q(status="submitted"),
+                name="one_open_payment_notice_per_order",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Payment notice {self.pk or 'new'} for {self.order}"
+
+    def save(self, *args, **kwargs):
+        if self.proof and not self.proof_filename:
+            self.proof_filename = Path(self.proof.name).name[:255]
+        self.transaction_reference = (self.transaction_reference or "").strip()
+        super().save(*args, **kwargs)
+
+    @property
+    def is_open(self):
+        return self.status == self.Status.SUBMITTED
+
+    @property
+    def display_amount(self):
+        return format_currency(self.amount, self.currency)
+
+    @property
+    def amount_due(self):
+        """The order price in the currency the learner says they paid."""
+
+        return amount_due_in_currency(self.order, self.currency)
+
+    @property
+    def display_amount_due(self):
+        return format_currency(self.amount_due, self.currency)
+
+    @property
+    def amount_matches(self):
+        return self.amount == self.amount_due
+
+    @property
+    def proof_is_image(self):
+        return Path(self.proof.name).suffix.lower() in {".jpg", ".jpeg", ".png", ".webp"} if self.proof else False
+
+    def duplicate_references(self):
+        """Other records that used the same transaction reference."""
+
+        reference = self.transaction_reference
+        return {
+            "payments": Payment.objects.filter(provider_reference__iexact=reference).select_related("order"),
+            "notices": ExternalPaymentClaim.objects.filter(transaction_reference__iexact=reference)
+            .exclude(pk=self.pk)
+            .select_related("order"),
+        }
+
+    @transaction.atomic
+    def withdraw(self, *, actor):
+        claim = type(self).objects.select_for_update().get(pk=self.pk)
+        if claim.client_id != actor.pk:
+            raise ValueError("Only the learner who sent this payment notice can withdraw it.")
+        if not claim.is_open:
+            raise ValueError("This payment notice has already been reviewed.")
+        claim.status = self.Status.WITHDRAWN
+        claim.reviewed_at = timezone.now()
+        claim.save(update_fields=["status", "reviewed_at", "updated_at"])
+        return claim
+
+    @transaction.atomic
+    def reject(self, *, actor, reason):
+        if not getattr(actor, "is_administrator", False):
+            raise ValueError("Only an administrator can review a payment notice.")
+        reason = (reason or "").strip()
+        if not reason:
+            raise ValueError("Tell the learner why the payment could not be confirmed.")
+        claim = type(self).objects.select_for_update().get(pk=self.pk)
+        if not claim.is_open:
+            raise ValueError("This payment notice has already been reviewed.")
+        claim.status = self.Status.REJECTED
+        claim.review_note = reason
+        claim.reviewed_by = actor
+        claim.reviewed_at = timezone.now()
+        claim.save(update_fields=["status", "review_note", "reviewed_by", "reviewed_at", "updated_at"])
+        transaction.on_commit(lambda: _notify_payment_notice_rejected(claim.pk))
+        return claim
+
+
+def amount_due_in_currency(order, currency):
+    """What an unpaid order costs in ``currency`` at today's rates, without saving."""
+
+    currency = str(currency or order.currency).upper()
+    if currency == order.currency:
+        return order.total_price
+    from orders.models import PricingConfiguration
+
+    configuration = PricingConfiguration.current()
+    _pages, total = Order.calculate_pricing(
+        order.word_count, configuration.words_per_page, configuration.price_for(currency)
+    )
+    return total
 
 
 class WriterPayoutQuerySet(models.QuerySet):
@@ -469,6 +754,34 @@ class WriterPayout(models.Model):
         except IntegrityError:
             return cls.objects.get(order=locked_order)
 
+    @classmethod
+    def hold_for_refund(cls, order, refund):
+        """Stop an unpaid writer payout when the learner has been refunded.
+
+        Marketplaces hold the seller's funds while a refund or dispute is
+        open. A payout that was already paid cannot be held, so the
+        administrators are alerted to review it instead.
+        """
+
+        payout = cls.objects.select_for_update().filter(order=order).first()
+        if payout is None:
+            return None
+        if payout.status == cls.Status.PAID:
+            payout_id = payout.pk
+            transaction.on_commit(lambda: _notify_refund_after_payout(payout_id))
+            return payout
+        reason = (
+            f"Learner refund of {format_currency(refund.amount, refund.payment.currency)} recorded on "
+            f"{timezone.localdate():%d %b %Y}. Review before paying the writer."
+        )
+        payout.status = cls.Status.ON_HOLD
+        payout.hold_reason = reason
+        payout.payout_reference = None
+        payout.paid_at = None
+        payout.recorded_by = None
+        payout.save()
+        return payout
+
     def clean(self):
         errors = {}
         order = self.order if self.order_id else None
@@ -564,6 +877,24 @@ class WriterPayout(models.Model):
         )
         self.refresh_from_db()
         return self
+
+
+def _notify_payment_needs_review(payment_id):
+    from communications.services import notify_payment_needs_review
+
+    notify_payment_needs_review(Payment.objects.select_related("order", "client").get(pk=payment_id))
+
+
+def _notify_payment_notice_rejected(claim_id):
+    from communications.services import notify_payment_notice_rejected
+
+    notify_payment_notice_rejected(ExternalPaymentClaim.objects.select_related("order", "client").get(pk=claim_id))
+
+
+def _notify_refund_after_payout(payout_id):
+    from communications.services import notify_refund_after_payout
+
+    notify_refund_after_payout(WriterPayout.objects.select_related("order", "writer").get(pk=payout_id))
 
 
 def default_invoice_due_date():

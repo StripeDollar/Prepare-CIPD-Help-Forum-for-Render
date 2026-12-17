@@ -4,6 +4,9 @@
 {% block meta_description %}Contact CIPD Help Forum for course support, quote questions, account help, payment queries or an existing order.{% endblock %}
 {% block nav_contact %}active{% endblock %}
 
+{% block extra_head %}
+  {% include "partials/_page_schema.html" with schema_type="ContactPage" page_name="Contact CIPD Help Forum" page_description="Contact CIPD Help Forum for course support, quote questions, account help, payment queries or an existing order." crumb="Contact" contact_email=support_email|default:"support@cipdhelpforum.com" %}
+{% endblock %}
 {% block content %}
 <section class="page-hero">
   <div class="container">

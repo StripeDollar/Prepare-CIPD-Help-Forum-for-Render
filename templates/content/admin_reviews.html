@@ -3,12 +3,56 @@
 {% block dashboard_title %}Review management{% endblock %}
 {% block dashboard_role_label %}Administration{% endblock %}
 {% block dashboard_heading %}Review management{% endblock %}
-{% block dashboard_subheading %}Approve, feature, edit, or remove client feedback before public display.{% endblock %}
+{% block dashboard_subheading %}Learner reviews publish immediately. Edit or remove a review only when it breaks the review policy.{% endblock %}
 
 {% block dashboard_content %}
   {% url 'content:admin_reviews' as list_url %}
-  <div class="dashboard-page-heading"><div><h2>Reviews</h2><p>Only approved reviews are visible on the public website.</p></div></div>
-  <section class="dashboard-panel"><header class="dashboard-panel__header"><div><h3>Client feedback</h3><p>Featured approved reviews appear on the home page.</p></div><div class="dashboard-table__actions"><a class="btn btn--sm{% if not selected_status %} btn--primary{% endif %}" href="{{ list_url }}">All</a>{% for value, label in review_statuses %}<a class="btn btn--sm{% if selected_status == value %} btn--primary{% endif %}" href="{{ list_url }}?status={{ value }}">{{ label }}</a>{% endfor %}</div></header><div class="table-wrap"><table class="dashboard-table"><thead><tr><th>Reviewer</th><th>Rating</th><th>Review</th><th>Status</th><th>Featured</th><th>Created</th><th><span class="visually-hidden">Actions</span></th></tr></thead><tbody>
-    {% for review in reviews %}{% url 'content:admin_review_edit' review.pk as edit_url %}{% url 'content:admin_review_approve' review.pk as approve_url %}{% url 'content:admin_review_feature' review.pk as feature_url %}{% url 'content:admin_review_delete' review.pk as delete_url %}<tr><td><span class="dashboard-table__title">{{ review.display_name }}</span><span class="dashboard-table__meta">{{ review.client.email|default:'Client feedback' }}</span></td><td><span class="rating">{% for _ in review.filled_star_range %}<i data-lucide="star"></i>{% endfor %}{% for _ in review.empty_star_range %}<i class="rating__empty" data-lucide="star"></i>{% endfor %}</span><span class="dashboard-table__meta">{{ review.rating }}/5</span></td><td><span class="dashboard-table__title">{{ review.feedback_title }}</span><span class="dashboard-table__meta">{{ review.body|truncatechars:100 }}</span></td><td><span class="status-badge status-badge--{% if review.status == 'approved' %}active{% elif review.status == 'rejected' %}cancelled{% else %}pending{% endif %}">{{ review.get_status_display }}</span></td><td>{% if review.featured %}<span class="status-badge status-badge--active">Featured</span>{% else %}<span class="text-muted">No</span>{% endif %}</td><td>{{ review.created_at|date:'d M Y' }}</td><td><div class="dashboard-table__actions">{% if review.status != 'approved' %}<form method="post" action="{{ approve_url }}">{% csrf_token %}<button class="btn btn--sm btn--primary" type="submit" title="Approve review"><i data-lucide="check"></i><span class="visually-hidden">Approve</span></button></form>{% endif %}<form method="post" action="{{ feature_url }}">{% csrf_token %}<button class="btn btn--sm" type="submit" title="{% if review.featured %}Remove featured status{% else %}Feature review{% endif %}"><i data-lucide="star"></i><span class="visually-hidden">Feature</span></button></form><a class="btn btn--sm" href="{{ edit_url }}" title="Edit review"><i data-lucide="pencil"></i><span class="visually-hidden">Edit</span></a><form method="post" action="{{ delete_url }}">{% csrf_token %}<button class="btn btn--sm btn--danger" type="submit"><i data-lucide="trash-2"></i><span class="visually-hidden">Delete</span></button></form></div></td></tr>{% empty %}<tr><td colspan="7"><div class="empty-state"><div><span class="empty-state__icon"><i data-lucide="star"></i></span><h3>No reviews</h3><p>Client feedback appears here after completed orders are reviewed.</p></div></div></td></tr>{% endfor %}
-  </tbody></table></div></section>
+  <div class="dashboard-page-heading"><div><h2>Reviews</h2><p>Learner reviews are published on the website as soon as they are submitted and cannot be changed by the learner. Writers can rate the learner after the learner has reviewed. Removing a review never changes the order.</p></div></div>
+
+  <nav class="review-tabs" aria-label="Review type">
+    <a class="btn btn--sm{% if view == 'client' %} btn--primary{% endif %}" href="{{ list_url }}"{% if view == 'client' %} aria-current="page"{% endif %}><i data-lucide="star" aria-hidden="true"></i>Learner reviews of writers <span class="review-tabs__count">{{ client_review_count }}</span></a>
+    <a class="btn btn--sm{% if view == 'writer' %} btn--primary{% endif %}" href="{{ list_url }}?view=writer"{% if view == 'writer' %} aria-current="page"{% endif %}><i data-lucide="user-round-check" aria-hidden="true"></i>Writer ratings of learners <span class="review-tabs__count">{{ writer_feedback_count }}</span></a>
+  </nav>
+
+  {% if view == 'writer' %}
+    <section class="dashboard-panel">
+      <header class="dashboard-panel__header"><div><h3>Writer ratings of learners</h3><p>Private: shown to the learner and administrators only, never on the website.</p></div></header>
+      <div class="table-wrap"><table class="dashboard-table dashboard-table--stack"><thead><tr><th>Order</th><th>Writer</th><th>Learner</th><th>Rating</th><th>Feedback</th><th>Submitted</th><th><span class="visually-hidden">Actions</span></th></tr></thead><tbody>
+        {% for feedback in writer_feedback_list %}
+          {% url 'content:admin_writer_feedback_edit' feedback.pk as edit_url %}{% url 'content:admin_writer_feedback_delete' feedback.pk as delete_url %}
+          <tr>
+            <td>{% if feedback.order %}{% url 'orders:detail' feedback.order.order_number as order_url %}<a class="dashboard-table__title" href="{{ order_url }}">{{ feedback.order.order_number }}</a>{% else %}<span class="text-muted">Order removed</span>{% endif %}</td>
+            <td data-label="Writer">{{ feedback.writer.full_name|default:feedback.writer.email|default:'Former writer' }}</td>
+            <td data-label="Learner">{{ feedback.client.full_name|default:feedback.client.email|default:'Former learner' }}</td>
+            <td data-label="Rating">{% include "content/_stars.html" with item=feedback %}<span class="dashboard-table__meta">{{ feedback.rating }}/5</span></td>
+            <td data-label="Feedback">{{ feedback.body|truncatechars:110 }}</td>
+            <td data-label="Submitted">{{ feedback.created_at|date:'d M Y' }}</td>
+            <td><div class="dashboard-table__actions"><a class="btn btn--sm" href="{{ edit_url }}" title="Edit rating"><i data-lucide="pencil" aria-hidden="true"></i><span class="visually-hidden">Edit</span></a><form method="post" action="{{ delete_url }}" data-confirm="Remove this rating? The order stays as it is.">{% csrf_token %}<button class="btn btn--sm btn--danger" type="submit" title="Remove rating"><i data-lucide="trash-2" aria-hidden="true"></i><span class="visually-hidden">Remove</span></button></form></div></td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="7"><div class="empty-state"><div><span class="empty-state__icon"><i data-lucide="user-round-check"></i></span><h3>No writer ratings yet</h3><p>Writers can rate a learner after the learner has reviewed the order.</p></div></div></td></tr>
+        {% endfor %}
+      </tbody></table></div>
+    </section>
+  {% else %}
+    <section class="dashboard-panel">
+      <header class="dashboard-panel__header"><div><h3>Learner reviews of writers</h3><p>Published reviews show on the website; featured ones also appear on the home page.</p></div><div class="dashboard-table__actions"><a class="btn btn--sm{% if not selected_status %} btn--primary{% endif %}" href="{{ list_url }}">All</a>{% for value, label in review_statuses %}<a class="btn btn--sm{% if selected_status == value %} btn--primary{% endif %}" href="{{ list_url }}?status={{ value }}">{{ label }}</a>{% endfor %}</div></header>
+      <div class="table-wrap"><table class="dashboard-table dashboard-table--stack"><thead><tr><th>Reviewer</th><th>Order and writer</th><th>Rating</th><th>Review</th><th>Status</th><th>Featured</th><th>Submitted</th><th><span class="visually-hidden">Actions</span></th></tr></thead><tbody>
+        {% for review in reviews %}{% url 'content:admin_review_edit' review.pk as edit_url %}{% url 'content:admin_review_approve' review.pk as approve_url %}{% url 'content:admin_review_feature' review.pk as feature_url %}{% url 'content:admin_review_delete' review.pk as delete_url %}
+          <tr>
+            <td><span class="dashboard-table__title">{{ review.display_name }}</span><span class="dashboard-table__meta">{{ review.client.email|default:'Client feedback' }}</span></td>
+            <td data-label="Order">{% if review.order %}{% url 'orders:detail' review.order.order_number as order_url %}<a class="dashboard-table__title" href="{{ order_url }}">{{ review.order.order_number }}</a>{% else %}<span class="text-muted">No order</span>{% endif %}<span class="dashboard-table__meta">{{ review.writer.full_name|default:'No writer recorded' }}</span></td>
+            <td data-label="Rating">{% include "content/_stars.html" with item=review %}<span class="dashboard-table__meta">{{ review.rating }}/5</span></td>
+            <td data-label="Review"><span class="dashboard-table__title">{{ review.feedback_title }}</span><span class="dashboard-table__meta">{{ review.body|truncatechars:100 }}</span></td>
+            <td data-label="Status"><span class="status-badge status-badge--{% if review.status == 'approved' %}active{% elif review.status == 'rejected' %}cancelled{% else %}pending{% endif %}">{{ review.get_status_display }}</span></td>
+            <td data-label="Featured">{% if review.featured %}<span class="status-badge status-badge--active">Featured</span>{% else %}<span class="text-muted">No</span>{% endif %}</td>
+            <td data-label="Submitted">{{ review.created_at|date:'d M Y' }}</td>
+            <td><div class="dashboard-table__actions">{% if review.status != 'approved' %}<form method="post" action="{{ approve_url }}">{% csrf_token %}<button class="btn btn--sm btn--primary" type="submit" title="Publish review"><i data-lucide="check"></i><span class="visually-hidden">Publish</span></button></form>{% endif %}<form method="post" action="{{ feature_url }}">{% csrf_token %}<button class="btn btn--sm" type="submit" title="{% if review.featured %}Remove featured status{% else %}Feature review{% endif %}"><i data-lucide="star"></i><span class="visually-hidden">Feature</span></button></form><a class="btn btn--sm" href="{{ edit_url }}" title="Edit review"><i data-lucide="pencil"></i><span class="visually-hidden">Edit</span></a><form method="post" action="{{ delete_url }}" data-confirm="Remove this review from the website? The order stays completed.">{% csrf_token %}<button class="btn btn--sm btn--danger" type="submit" title="Remove review"><i data-lucide="trash-2"></i><span class="visually-hidden">Remove</span></button></form></div></td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="8"><div class="empty-state"><div><span class="empty-state__icon"><i data-lucide="star"></i></span><h3>No reviews</h3><p>Learner reviews appear here as soon as a completed order is reviewed.</p></div></div></td></tr>
+        {% endfor %}
+      </tbody></table></div>
+    </section>
+  {% endif %}
 {% endblock %}

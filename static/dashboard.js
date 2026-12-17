@@ -10,28 +10,202 @@
   function initSidebar() {
     var sidebar = document.querySelector('[data-dashboard-sidebar]');
     var scrim = document.querySelector('[data-dashboard-scrim]');
-    var toggle = document.querySelector('[data-dashboard-menu]');
+    var toggles = Array.prototype.slice.call(document.querySelectorAll('[data-dashboard-menu]'));
+    var toggle = toggles[0];
+    var tabbar = document.querySelector('.writer-tabbar');
+    var closeButton = document.querySelector('[data-dashboard-close]');
+    var main = document.querySelector('.dashboard-main');
+    var drawerQuery = window.matchMedia('(max-width: 900px)');
+    var lastFocused = null;
 
     if (!sidebar || !scrim || !toggle) return;
 
-    function setOpen(open) {
-      sidebar.classList.toggle('is-open', open);
-      scrim.classList.toggle('is-visible', open);
-      toggle.setAttribute('aria-expanded', String(open));
-      document.body.classList.toggle('dashboard-menu-open', open);
+    function isOpen() { return sidebar.classList.contains('is-open'); }
+
+    function focusableItems() {
+      return Array.prototype.filter.call(
+        sidebar.querySelectorAll('a[href], button:not([disabled]), input:not([disabled])'),
+        function (element) { return element.offsetParent !== null; }
+      );
     }
 
-    toggle.addEventListener('click', function () {
-      setOpen(!sidebar.classList.contains('is-open'));
+    function setOpen(open, restoreFocus) {
+      if (open && !drawerQuery.matches) return;
+      sidebar.classList.toggle('is-open', open);
+      scrim.classList.toggle('is-visible', open);
+      toggles.forEach(function (button) {
+        button.setAttribute('aria-expanded', String(open));
+        // Buttons with visible text (the phone tab bar "Menu") keep their own name.
+        if (button.hasAttribute('aria-label')) button.setAttribute('aria-label', open ? 'Close navigation' : 'Open navigation');
+      });
+      document.body.classList.toggle('dashboard-menu-open', open);
+      // Keep keyboard and screen-reader users inside the open drawer.
+      if (main) {
+        if (open) main.setAttribute('inert', '');
+        else main.removeAttribute('inert');
+      }
+      if (tabbar) {
+        if (open) tabbar.setAttribute('inert', '');
+        else tabbar.removeAttribute('inert');
+      }
+      if (open) {
+        lastFocused = document.activeElement;
+        var target = sidebar.querySelector('[aria-current="page"]') || closeButton || focusableItems()[0];
+        window.setTimeout(function () { if (target) target.focus(); }, 60);
+      } else if (restoreFocus) {
+        (lastFocused && document.contains(lastFocused) ? lastFocused : toggle).focus();
+      }
+    }
+
+    toggles.forEach(function (button) {
+      button.addEventListener('click', function () { lastFocused = button; setOpen(!isOpen(), true); });
     });
-    scrim.addEventListener('click', function () { setOpen(false); });
+    if (closeButton) closeButton.addEventListener('click', function () { setOpen(false, true); });
+    scrim.addEventListener('click', function () { setOpen(false, true); });
     sidebar.addEventListener('click', function (event) {
-      if (event.target.closest('a') && window.matchMedia('(max-width: 900px)').matches) {
-        setOpen(false);
+      if (event.target.closest('a') && drawerQuery.matches) setOpen(false);
+    });
+    document.addEventListener('keydown', function (event) {
+      if (!isOpen()) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setOpen(false, true);
+      } else if (event.key === 'Tab') {
+        var items = focusableItems();
+        if (!items.length) return;
+        var first = items[0];
+        var last = items[items.length - 1];
+        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
       }
     });
-    window.addEventListener('resize', function () {
-      if (!window.matchMedia('(max-width: 900px)').matches) setOpen(false);
+    function onBreakpointChange() { if (!drawerQuery.matches) setOpen(false); }
+    if (drawerQuery.addEventListener) drawerQuery.addEventListener('change', onBreakpointChange);
+    else if (drawerQuery.addListener) drawerQuery.addListener(onBreakpointChange);
+  }
+
+  function readStore(key, fallback) {
+    try {
+      var value = window.localStorage.getItem(key);
+      return value === null ? fallback : JSON.parse(value);
+    } catch (error) { return fallback; }
+  }
+
+  function writeStore(key, value) {
+    try { window.localStorage.setItem(key, JSON.stringify(value)); } catch (error) { /* storage unavailable */ }
+  }
+
+  // Desktop: collapse the sidebar to an icon rail; the choice is remembered.
+  function initSidebarRail() {
+    var railToggle = document.querySelector('[data-dashboard-rail-toggle]');
+    var sidebar = document.querySelector('[data-dashboard-sidebar]');
+    if (!railToggle || !sidebar) return;
+    var storeKey = 'cipd.dashboard.rail';
+    var tooltip = document.createElement('div');
+    tooltip.className = 'dashboard-rail-tooltip';
+    tooltip.setAttribute('role', 'presentation');
+    tooltip.hidden = true;
+    document.body.appendChild(tooltip);
+
+    function setRail(on) {
+      document.body.classList.toggle('dashboard-rail', on);
+      var label = on ? 'Expand sidebar' : 'Collapse sidebar';
+      railToggle.setAttribute('aria-pressed', String(on));
+      railToggle.setAttribute('aria-label', label);
+      railToggle.setAttribute('title', label);
+      if (!on) tooltip.hidden = true;
+    }
+
+    setRail(readStore(storeKey, false) === true);
+    railToggle.addEventListener('click', function () {
+      var on = !document.body.classList.contains('dashboard-rail');
+      setRail(on);
+      writeStore(storeKey, on);
+    });
+
+    // Every row gets a readable label for the rail tooltip.
+    Array.prototype.forEach.call(sidebar.querySelectorAll('.dashboard-nav__link'), function (link) {
+      if (!link.getAttribute('data-nav-label')) link.setAttribute('data-nav-label', (link.textContent || '').trim());
+    });
+
+    function showTip(event) {
+      var link = event.target.closest && event.target.closest('.dashboard-nav__link');
+      if (!link || !document.body.classList.contains('dashboard-rail') || window.matchMedia('(max-width: 900px)').matches) return;
+      var rect = link.getBoundingClientRect();
+      var badge = link.querySelector('.dashboard-nav__badge');
+      tooltip.textContent = link.getAttribute('data-nav-label') + (badge ? ' (' + badge.textContent.trim() + ')' : '');
+      tooltip.style.left = (rect.right + 10) + 'px';
+      tooltip.style.top = (rect.top + rect.height / 2) + 'px';
+      tooltip.hidden = false;
+    }
+    function hideTip() { tooltip.hidden = true; }
+    sidebar.addEventListener('mouseover', showTip);
+    sidebar.addEventListener('focusin', showTip);
+    sidebar.addEventListener('mouseleave', hideTip);
+    sidebar.addEventListener('focusout', hideTip);
+    sidebar.querySelector('.dashboard-nav') && sidebar.querySelector('.dashboard-nav').addEventListener('scroll', hideTip, { passive: true });
+  }
+
+  // Collapsible navigation groups; the group holding the current page stays open.
+  function initNavGroups() {
+    var groups = document.querySelectorAll('[data-nav-group]');
+    if (!groups.length) return;
+    var storeKey = 'cipd.dashboard.navGroups';
+    var state = readStore(storeKey, {}) || {};
+
+    function setCollapsed(group, collapsed) {
+      var button = group.querySelector('[data-nav-group-toggle]');
+      group.classList.toggle('is-collapsed', collapsed);
+      if (button) button.setAttribute('aria-expanded', String(!collapsed));
+      var existing = group.querySelector('.dashboard-nav__group-count');
+      if (existing) existing.remove();
+      if (collapsed && button) {
+        // Summarise hidden "needs action" counts so nothing urgent is lost.
+        var total = 0;
+        Array.prototype.forEach.call(group.querySelectorAll('.dashboard-nav__link--attention .dashboard-nav__badge'), function (badge) {
+          total += parseInt(badge.textContent, 10) || 0;
+        });
+        if (total) {
+          var chip = document.createElement('span');
+          chip.className = 'dashboard-nav__group-count';
+          chip.textContent = total;
+          var hidden = document.createElement('span');
+          hidden.className = 'visually-hidden';
+          hidden.textContent = ' (' + total + ' need action)';
+          chip.appendChild(hidden);
+          button.insertBefore(chip, button.lastElementChild);
+        }
+      }
+    }
+
+    Array.prototype.forEach.call(groups, function (group) {
+      var key = group.getAttribute('data-nav-group');
+      var button = group.querySelector('[data-nav-group-toggle]');
+      var current = group.classList.contains('is-current');
+      setCollapsed(group, !current && state[key] === true);
+      if (!button) return;
+      button.addEventListener('click', function () {
+        var collapsed = !group.classList.contains('is-collapsed');
+        setCollapsed(group, collapsed);
+        state[key] = collapsed;
+        writeStore(storeKey, state);
+      });
+    });
+  }
+
+  // Close the "New" menu on outside click or Escape.
+  function initQuickCreate() {
+    var menu = document.querySelector('[data-quick-create]');
+    if (!menu) return;
+    document.addEventListener('click', function (event) {
+      if (menu.open && !menu.contains(event.target)) menu.open = false;
+    });
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && menu.open) {
+        menu.open = false;
+        var summary = menu.querySelector('summary');
+        if (summary) summary.focus();
+      }
     });
   }
 
@@ -422,7 +596,7 @@
         var hours = Math.floor((seconds % 86400) / 3600);
         var minutes = Math.floor((seconds % 3600) / 60);
         var remainder = seconds % 60;
-        element.textContent = (overdue ? 'Overdue by ' : 'Time remaining: ') +
+        element.textContent = (overdue ? 'Overdue by ' : 'Time Remaining: ') +
           pad(days) + 'd ' + pad(hours) + 'h ' + pad(minutes) + 'm ' + pad(remainder) + 's';
         element.classList.toggle('deadline-countdown--overdue', overdue);
         element.classList.toggle('deadline-countdown--urgent', !overdue && secondsRemaining <= 86400);
@@ -433,9 +607,316 @@
     });
   }
 
+  // Live alerts: check unread totals in the background, then ring the bell,
+  // play a short chime, pop up a notice and update every badge in place.
+  function initLiveAlerts() {
+    var shell = document.querySelector('[data-live-alerts]');
+    if (!shell || !shell.getAttribute('data-live-url') || !window.fetch) return;
+
+    var KINDS = ['messages', 'notifications', 'quotes', 'contacts'];
+    var WORDS = {
+      messages: ['new message', 'new messages'],
+      notifications: ['new notification', 'new notifications'],
+      quotes: ['new quote request', 'new quote requests'],
+      contacts: ['new contact enquiry', 'new contact enquiries']
+    };
+    var OPEN_LABELS = { messages: 'Open Messages', notifications: 'Open Notifications', quotes: 'Open Quote Requests', contacts: 'Open Contact Enquiries' };
+    var ICONS = { messages: 'message-square', notifications: 'bell-ring', quotes: 'file-question', contacts: 'mail' };
+    var SOUND_KEY = 'cipd.dashboard.sound';
+    var CHIME_KEY = 'cipd.dashboard.lastChime';
+    var VISIBLE_DELAY = 20000;
+    var HIDDEN_DELAY = 60000;
+    var url = shell.getAttribute('data-live-url');
+    var counts = {};
+    var baseTitle = document.title.replace(/^\(\d+\)\s+/, '');
+    var timer = null;
+    var failures = 0;
+    var stopped = false;
+    var audioContext = null;
+
+    KINDS.forEach(function (kind) {
+      counts[kind] = parseInt(shell.getAttribute('data-live-' + kind), 10) || 0;
+    });
+
+    // ----- Sound -----
+    function soundOn() { return readStore(SOUND_KEY, true) !== false; }
+
+    function getAudio() {
+      var AudioCtor = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtor) return null;
+      if (!audioContext) {
+        try { audioContext = new AudioCtor(); } catch (error) { return null; }
+      }
+      if (audioContext.state === 'suspended' && audioContext.resume) audioContext.resume();
+      return audioContext;
+    }
+
+    // Browsers only allow sound after the person has interacted with the page.
+    function unlockAudio() {
+      getAudio();
+      document.removeEventListener('pointerdown', unlockAudio, true);
+      document.removeEventListener('keydown', unlockAudio, true);
+    }
+    document.addEventListener('pointerdown', unlockAudio, true);
+    document.addEventListener('keydown', unlockAudio, true);
+
+    function playChime(force) {
+      if (!force && !soundOn()) return false;
+      // Several open tabs should not all chime for the same arrival.
+      var now = Date.now();
+      if (!force && now - (readStore(CHIME_KEY, 0) || 0) < 4000) return false;
+      var ctx = getAudio();
+      if (!ctx || ctx.state !== 'running') return false;
+      writeStore(CHIME_KEY, now);
+      var start = ctx.currentTime + 0.02;
+      [[880, 0], [1318.5, 0.16]].forEach(function (note) {
+        var osc = ctx.createOscillator();
+        var gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = note[0];
+        var t = start + note[1];
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.exponentialRampToValueAtTime(0.16, t + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + 0.6);
+      });
+      return true;
+    }
+
+    var soundToggle = document.querySelector('[data-live-sound-toggle]');
+    function renderSoundToggle() {
+      if (!soundToggle) return;
+      var on = soundOn();
+      soundToggle.setAttribute('aria-pressed', on ? 'true' : 'false');
+      soundToggle.setAttribute('title', on ? 'Alert sound is on' : 'Alert sound is off');
+    }
+    if (soundToggle) {
+      renderSoundToggle();
+      soundToggle.addEventListener('click', function () {
+        var next = !soundOn();
+        writeStore(SOUND_KEY, next);
+        renderSoundToggle();
+        if (next) playChime(true);
+        announce(next ? 'Alert sound turned on.' : 'Alert sound turned off.');
+      });
+    }
+
+    // ----- Badges -----
+    function updateBadge(link, count) {
+      var isHeader = link.classList.contains('icon-button');
+      var badgeClass = isHeader ? 'icon-button__badge' : 'dashboard-nav__badge';
+      var badge = link.querySelector('.' + badgeClass);
+      var label = link.getAttribute('data-live-label') || '';
+      var suffix = link.getAttribute('data-live-suffix') || 'unread';
+      if (count > 0) {
+        if (!badge) {
+          badge = document.createElement('span');
+          badge.className = badgeClass;
+          badge.setAttribute('aria-hidden', 'true');
+          link.appendChild(badge);
+        }
+        if (badge.textContent !== String(count)) {
+          badge.textContent = String(count);
+          badge.classList.remove('is-bumped');
+          void badge.offsetWidth;
+          badge.classList.add('is-bumped');
+        }
+        link.setAttribute('aria-label', label + ', ' + count + ' ' + suffix);
+        if (isHeader) link.setAttribute('title', label + ', ' + count + ' ' + suffix);
+      } else {
+        if (badge) badge.parentNode.removeChild(badge);
+        if (isHeader) {
+          link.setAttribute('aria-label', label);
+          link.setAttribute('title', label);
+        } else {
+          link.removeAttribute('aria-label');
+        }
+      }
+    }
+
+    function applyCounts() {
+      KINDS.forEach(function (kind) {
+        Array.prototype.forEach.call(document.querySelectorAll('[data-live-count="' + kind + '"]'), function (link) {
+          updateBadge(link, counts[kind]);
+        });
+      });
+      var total = counts.messages + counts.notifications + counts.quotes + counts.contacts;
+      document.title = total > 0 ? '(' + total + ') ' + baseTitle : baseTitle;
+    }
+
+    // ----- Bell and pop-up -----
+    function ringBell() {
+      var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      Array.prototype.forEach.call(document.querySelectorAll('[data-live-bell]'), function (bell) {
+        bell.classList.remove('is-ringing');
+        void bell.offsetWidth;
+        bell.classList.add(reduce ? 'is-alerted' : 'is-ringing');
+        window.setTimeout(function () { bell.classList.remove('is-ringing', 'is-alerted'); }, 2600);
+      });
+    }
+
+    var region = document.createElement('div');
+    region.className = 'live-toasts';
+    region.setAttribute('aria-live', 'polite');
+    region.setAttribute('aria-relevant', 'additions');
+    document.body.appendChild(region);
+
+    var announcer = document.createElement('div');
+    announcer.className = 'visually-hidden';
+    announcer.setAttribute('aria-live', 'polite');
+    document.body.appendChild(announcer);
+    function announce(text) {
+      announcer.textContent = '';
+      window.setTimeout(function () { announcer.textContent = text; }, 60);
+    }
+
+    function el(tag, className, text) {
+      var node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text) node.textContent = text;
+      return node;
+    }
+
+    function dismiss(toast) {
+      if (!toast.parentNode) return;
+      toast.classList.add('is-leaving');
+      window.setTimeout(function () { if (toast.parentNode) toast.parentNode.removeChild(toast); }, 220);
+    }
+
+    function showToast(items, latestTitle) {
+      var toast = el('div', 'live-toast');
+      toast.setAttribute('role', 'status');
+      var icon = el('span', 'live-toast__icon');
+      icon.innerHTML = '<i data-lucide="' + ICONS[items[0].kind] + '" aria-hidden="true"></i>';
+      var body = el('div', 'live-toast__body');
+      var single = items.length === 1;
+      var titleCase = window.titleCaseText || function (value) { return value; };
+      body.appendChild(el('p', 'live-toast__title', single ? titleCase(items[0].text) : 'New Activity'));
+      var list = el('ul', 'live-toast__list');
+      items.forEach(function (item) {
+        var li = el('li');
+        var link = el('a', null, single ? OPEN_LABELS[item.kind] : titleCase(item.text));
+        link.href = shell.getAttribute('data-live-' + item.kind + '-url') || '#';
+        if (item.kind === 'notifications' && latestTitle) {
+          link.appendChild(el('span', 'live-toast__detail', latestTitle));
+        }
+        li.appendChild(link);
+        list.appendChild(li);
+      });
+      body.appendChild(list);
+      var close = el('button', 'live-toast__close');
+      close.type = 'button';
+      close.setAttribute('aria-label', 'Dismiss alert');
+      close.innerHTML = '<i data-lucide="x" aria-hidden="true"></i>';
+      close.addEventListener('click', function () { dismiss(toast); });
+      toast.appendChild(icon);
+      toast.appendChild(body);
+      toast.appendChild(close);
+      region.appendChild(toast);
+      while (region.children.length > 3) region.removeChild(region.firstChild);
+      initIcons();
+
+      // Stay on screen while the pointer or keyboard focus is on the notice.
+      var hideTimer = null;
+      function schedule() { hideTimer = window.setTimeout(function () { dismiss(toast); }, 9000); }
+      function hold() { window.clearTimeout(hideTimer); }
+      toast.addEventListener('mouseenter', hold);
+      toast.addEventListener('focusin', hold);
+      toast.addEventListener('mouseleave', schedule);
+      toast.addEventListener('focusout', function (event) { if (!toast.contains(event.relatedTarget)) schedule(); });
+      schedule();
+    }
+
+    function describe(kind, amount) {
+      return amount + ' ' + WORDS[kind][amount === 1 ? 0 : 1];
+    }
+
+    // ----- Polling -----
+    function schedule(delay) {
+      window.clearTimeout(timer);
+      if (stopped) return;
+      timer = window.setTimeout(check, delay);
+    }
+
+    function nextDelay() {
+      var delay = document.hidden ? HIDDEN_DELAY : VISIBLE_DELAY;
+      return failures ? Math.min(delay * Math.pow(2, failures), 300000) : delay;
+    }
+
+    function check() {
+      window.fetch(url, {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+      }).then(function (response) {
+        var type = response.headers.get('Content-Type') || '';
+        // Signed out (redirected to a login page) or no longer allowed: stop quietly.
+        if (response.redirected || response.status === 401 || response.status === 403 || type.indexOf('application/json') === -1) {
+          stopped = true;
+          return null;
+        }
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        return response.json();
+      }).then(function (data) {
+        if (!data) return;
+        failures = 0;
+        var arrivals = [];
+        KINDS.forEach(function (kind) {
+          var value = parseInt(data[kind], 10) || 0;
+          if (value > counts[kind]) arrivals.push({ kind: kind, text: describe(kind, value - counts[kind]) });
+          counts[kind] = value;
+        });
+        applyCounts();
+        if (arrivals.length) {
+          ringBell();
+          playChime(false);
+          showToast(arrivals, data.latest_notification || '');
+          shell.dispatchEvent(new CustomEvent('dashboard:live-alert', { bubbles: true, detail: { arrivals: arrivals, counts: data } }));
+        }
+      }).catch(function () {
+        failures = Math.min(failures + 1, 4);
+      }).then(function () {
+        schedule(nextDelay());
+      });
+    }
+
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden && !stopped) schedule(500);
+    });
+    applyCounts();
+    schedule(nextDelay());
+
+    // Exposed for manual checks in the browser console.
+    window.cipdLiveAlerts = { check: check, chime: function () { return playChime(true); } };
+  }
+
+  // Phones: the order filters fold away behind one button so results show first.
+  function initCollapsibleFilters() {
+    var toggles = document.querySelectorAll('[data-filters-toggle]');
+    if (!toggles.length) return;
+    var phone = window.matchMedia('(max-width: 680px)');
+    document.documentElement.classList.add('has-collapsible-filters');
+    Array.prototype.forEach.call(toggles, function (toggle) {
+      var form = document.getElementById(toggle.getAttribute('aria-controls'));
+      if (!form) return;
+      function set(open) {
+        form.classList.toggle('is-open', open);
+        toggle.setAttribute('aria-expanded', String(open));
+      }
+      set(form.hasAttribute('data-filters-active') || !phone.matches);
+      toggle.addEventListener('click', function () { set(!form.classList.contains('is-open')); });
+    });
+  }
+
   document.addEventListener('DOMContentLoaded', function () {
     initIcons();
     initSidebar();
+    initSidebarRail();
+    initNavGroups();
+    initQuickCreate();
     initPricingCalculator();
     initFileInputs();
     initSettingsTabs();
@@ -443,5 +924,17 @@
     initMessages();
     initFilterReset();
     initDeadlineCountdowns();
+    initLiveAlerts();
+    initCollapsibleFilters();
+    initConfirmForms();
   });
+
+  // Ask before destructive actions such as removing a review.
+  function initConfirmForms() {
+    document.addEventListener('submit', function (event) {
+      var form = event.target;
+      if (!form.matches || !form.matches('form[data-confirm]')) return;
+      if (!window.confirm(form.getAttribute('data-confirm'))) event.preventDefault();
+    });
+  }
 }());

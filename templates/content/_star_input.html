@@ -1,0 +1,11 @@
+{% comment %}Five clickable stars bound to a hidden rating field. Expects: field.{% endcomment %}<fieldset class="review-rating" data-star-rating>
+  <legend id="review-rating-label" class="review-rating__legend">{{ field.label }}</legend>
+  {{ field.as_hidden }}
+  <div class="review-rating__stars" role="radiogroup" aria-labelledby="review-rating-label">
+    {% for value in "12345" %}
+      <button class="review-rating__star" type="button" data-rating-value="{{ value }}" role="radio" aria-checked="false" aria-label="Rate {{ value }} out of 5 stars"><i data-lucide="star" aria-hidden="true"></i><span class="visually-hidden">{{ value }} out of 5 stars</span></button>
+    {% endfor %}
+  </div>
+  <p class="review-rating__scale" aria-hidden="true"><span>Poor</span><span>Excellent</span></p>
+</fieldset>
+{% for error in field.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}

@@ -716,3 +716,97 @@ class DashboardReadStateTests(TestCase):
             self.client.get(reverse("communications:contact_request_open", args=[contact.pk])).status_code,
             405,
         )
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class LiveUnreadCountsTests(TestCase):
+    """The dashboard bell polls this read-only endpoint for new arrivals."""
+
+    def setUp(self):
+        self.admin = self.create_user("live-admin@example.test", UserRole.ADMIN, is_staff=True, is_superuser=True)
+        self.client_user = self.create_user("live-client@example.test", UserRole.CLIENT)
+
+    def create_user(self, email, role, **kwargs):
+        return User.objects.create_user(
+            email=email,
+            password="Strong!Pass123",
+            first_name="Live",
+            last_name=role.title(),
+            phone_number=f"+447700{User.objects.count() + 870000:06d}",
+            country=Country.UNITED_KINGDOM,
+            role=role,
+            is_email_verified=True,
+            **kwargs,
+        )
+
+    def test_requires_sign_in(self):
+        response = self.client.get(reverse("communications:unread_counts"))
+        self.assertEqual(response.status_code, 302)
+
+    def test_returns_unread_totals_without_changing_read_state(self):
+        conversation = Conversation.objects.create(created_by=self.client_user, subject="Live check")
+        conversation.participants.add(self.client_user, self.admin)
+        Message.objects.create(conversation=conversation, sender=self.client_user, body="Hello")
+        AppNotification.objects.create(
+            recipient=self.admin,
+            kind=AppNotification.Kind.ORDER_PLACED,
+            title="New order paid",
+            body="An order is ready.",
+        )
+        QuoteRequest.objects.create(
+            first_name="Quote",
+            last_name="Learner",
+            email="live-quote@example.test",
+            phone_number="+447700900000",
+            country=Country.UNITED_KINGDOM,
+            word_count=500,
+            message="Please provide a quote.",
+        )
+        self.client.force_login(self.admin)
+
+        response = self.client.get(reverse("communications:unread_counts"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Cache-Control"], "no-store")
+        self.assertEqual(
+            response.json(),
+            {
+                "messages": 1,
+                "notifications": 1,
+                "quotes": 1,
+                "contacts": 0,
+                "total": 3,
+                "latest_notification": "New order paid",
+            },
+        )
+        self.assertTrue(AppNotification.objects.filter(read_at__isnull=True).exists())
+        self.assertFalse(MessageReadReceipt.objects.exists())
+
+    def test_client_sees_only_their_own_counts(self):
+        QuoteRequest.objects.create(
+            first_name="Quote",
+            last_name="Learner",
+            email="live-quote-2@example.test",
+            phone_number="+447700900001",
+            country=Country.UNITED_KINGDOM,
+            word_count=500,
+            message="Please provide a quote.",
+        )
+        self.client.force_login(self.client_user)
+
+        data = self.client.get(reverse("communications:unread_counts")).json()
+
+        self.assertEqual(data["quotes"], 0)
+        self.assertEqual(data["total"], 0)
+
+    def test_post_is_not_allowed(self):
+        self.client.force_login(self.admin)
+        response = self.client.post(reverse("communications:unread_counts"))
+        self.assertEqual(response.status_code, 405)
+
+    def test_dashboard_exposes_live_alert_hooks(self):
+        self.client.force_login(self.admin)
+        response = self.client.get(reverse("dashboard:admin"))
+        self.assertContains(response, f'data-live-url="{reverse("communications:unread_counts")}"')
+        self.assertContains(response, "data-live-bell")
+        self.assertContains(response, "data-live-sound-toggle")

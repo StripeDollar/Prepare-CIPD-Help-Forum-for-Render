@@ -39,7 +39,7 @@
               {% for error in form.reason.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
             </div>
             <div class="field field--span-all">
-              <label class="checkbox-row">{{ form.confirmation }}<span>{{ form.confirmation.label }}</span></label>
+              <label class="checkbox-row">{{ form.confirmation }}<span data-keep-case>{{ form.confirmation.label }}</span></label>
               {% for error in form.confirmation.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
             </div>
           </div>

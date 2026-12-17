@@ -4,6 +4,9 @@
 {% block title %}About | CIPD Help Forum{% endblock %}
 {% block meta_description %}Learn how CIPD Help Forum supports CIPD, CMI and CIPS learners with a clear, secure academic support process.{% endblock %}
 
+{% block extra_head %}
+  {% include "partials/_page_schema.html" with schema_type="AboutPage" page_name="About CIPD Help Forum" page_description="How CIPD Help Forum supports CIPD, CMI and CIPS learners with a clear, secure academic support process." crumb="About" %}
+{% endblock %}
 {% block content %}
 <section class="page-hero">
   <div class="container">

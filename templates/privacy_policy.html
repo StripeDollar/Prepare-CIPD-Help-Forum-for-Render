@@ -2,6 +2,9 @@
 
 {% block legal_title %}Privacy Policy{% endblock %}
 {% block legal_meta_description %}Read the CIPD Help Forum privacy policy and learn how personal information, account data and uploaded files are handled.{% endblock %}
+{% block extra_head %}
+  {% include "partials/_page_schema.html" with page_name="Privacy Policy" page_description="How CIPD Help Forum handles personal information, account data and uploaded files." crumb="Privacy Policy" %}
+{% endblock %}
 {% block legal_breadcrumb %}Privacy Policy{% endblock %}
 {% block legal_heading %}Privacy Policy{% endblock %}
 {% block legal_intro %}How CIPD Help Forum collects, uses and protects personal information provided through this website and its services.{% endblock %}

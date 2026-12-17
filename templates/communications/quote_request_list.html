@@ -33,7 +33,7 @@
 
   <section class="dashboard-panel">
     <div class="table-wrap">
-      <table class="dashboard-table">
+      <table class="dashboard-table dashboard-table--stack">
         <thead>
           <tr>
             <th>Requester</th>
@@ -56,7 +56,7 @@
                 {% if quote_request.course_interest %}<span class="dashboard-table__title">{{ quote_request.course_interest }}</span>{% endif %}
                 <span class="dashboard-table__meta">{% if quote_request.word_count %}{{ quote_request.word_count }} words{% elif quote_request.requested_pages %}{{ quote_request.requested_pages }} pages{% else %}No length supplied{% endif %}</span>
               </td>
-              <td><span class="status-badge status-badge--{% if quote_request.status == 'closed' %}completed{% elif quote_request.status == 'contacted' %}assigned{% else %}pending{% endif %}">{{ quote_request.get_status_display }}</span>{% if quote_request.read_at %}<span class="dashboard-table__meta">Read</span>{% else %}<span class="dashboard-table__meta">Unread</span>{% endif %}</td>
+              <td><span class="status-badge status-badge--{% if quote_request.status == 'closed' %}completed{% elif quote_request.status == 'contacted' %}assigned{% else %}pending{% endif %}">{{ quote_request.get_status_display }}</span>{% if quote_request.read_at %}<span class="read-state read-state--read"><i data-lucide="check-check" aria-hidden="true"></i>Read</span>{% else %}<span class="read-state read-state--unread">Unread</span>{% endif %}</td>
               <td>{{ quote_request.created_at|date:'d M Y, H:i' }}</td>
               <td>
                 <span class="dashboard-table__meta">{{ quote_request.message|truncatechars:160 }}</span>

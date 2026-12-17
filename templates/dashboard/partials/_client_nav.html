@@ -1,0 +1,44 @@
+{% comment %}
+  Shared client sidebar. Every client page uses this one menu, so items, their
+  order and the current-page highlight never change between pages.
+  Badges: blue = new or unread, amber square = needs your action.
+{% endcomment %}
+{% url 'dashboard:client' as nav_overview_url %}
+{% url 'orders:list' as nav_orders_url %}
+{% url 'orders:create' as nav_new_order_url %}
+{% url 'communications:list' as nav_messages_url %}
+{% url 'communications:notifications' as nav_notifications_url %}
+{% url 'payments:list' as nav_payments_url %}
+{% url 'communications:complaint_list' as nav_complaints_url %}
+
+<div class="dashboard-nav__group dashboard-nav__group--top">
+  {% include "dashboard/partials/_admin_nav_item.html" with key="overview" href=nav_overview_url icon="layout-dashboard" label="Overview" %}
+  {% include "dashboard/partials/_admin_nav_item.html" with key="new_order" href=nav_new_order_url icon="circle-plus" label="Place a new order" %}
+</div>
+
+<div class="dashboard-nav__group{% if client_nav.group == 'orders' %} is-current{% endif %}" data-nav-group="orders">
+  <button class="dashboard-nav__label dashboard-nav__group-toggle" type="button" aria-expanded="true" aria-controls="dashboard-nav-orders" data-nav-group-toggle><span>My orders</span><i data-lucide="chevron-down" aria-hidden="true"></i></button>
+  <div class="dashboard-nav__items" id="dashboard-nav-orders">
+    {% with unpaid_href=nav_orders_url|add:"?payment=pending" completed_href=nav_orders_url|add:"?status=completed" %}
+      {% include "dashboard/partials/_admin_nav_item.html" with key="orders" href=nav_orders_url icon="clipboard-list" label="All orders" count=client_nav.counts.active tone="unread" suffix="in progress" %}
+      {% include "dashboard/partials/_admin_nav_item.html" with key="awaiting_payment" href=unpaid_href icon="credit-card" label="Awaiting payment" count=client_nav.counts.awaiting_payment tone="attention" suffix="to pay" %}
+      {% include "dashboard/partials/_admin_nav_item.html" with key="completed" href=completed_href icon="circle-check-big" label="Completed orders" count=client_nav.counts.to_review tone="unread" suffix="to review" %}
+    {% endwith %}
+  </div>
+</div>
+
+<div class="dashboard-nav__group{% if client_nav.group == 'inbox' %} is-current{% endif %}" data-nav-group="inbox">
+  <button class="dashboard-nav__label dashboard-nav__group-toggle" type="button" aria-expanded="true" aria-controls="dashboard-nav-inbox" data-nav-group-toggle><span>Inbox</span><i data-lucide="chevron-down" aria-hidden="true"></i></button>
+  <div class="dashboard-nav__items" id="dashboard-nav-inbox">
+    {% include "dashboard/partials/_admin_nav_item.html" with key="messages" live="messages" href=nav_messages_url icon="messages-square" label="Messages" count=unread_messages_count tone="unread" %}
+    {% include "dashboard/partials/_admin_nav_item.html" with key="notifications" live="notifications" href=nav_notifications_url icon="bell-ring" label="Notifications" count=unread_notifications_count tone="unread" %}
+  </div>
+</div>
+
+<div class="dashboard-nav__group{% if client_nav.group == 'billing' %} is-current{% endif %}" data-nav-group="billing">
+  <button class="dashboard-nav__label dashboard-nav__group-toggle" type="button" aria-expanded="true" aria-controls="dashboard-nav-billing" data-nav-group-toggle><span>Payments and support</span><i data-lucide="chevron-down" aria-hidden="true"></i></button>
+  <div class="dashboard-nav__items" id="dashboard-nav-billing">
+    {% include "dashboard/partials/_admin_nav_item.html" with key="payments" href=nav_payments_url icon="receipt-text" label="Payments and receipts" %}
+    {% include "dashboard/partials/_admin_nav_item.html" with key="complaints" href=nav_complaints_url icon="message-square-warning" label="Complaints" %}
+  </div>
+</div>

@@ -65,6 +65,7 @@
         <ul class="detail-list">
           <li><span class="detail-list__label">Order emails</span><span class="detail-list__value">{% if account.profile.notification_email %}Enabled{% else %}Disabled{% endif %}</span></li>
           <li><span class="detail-list__label">Message notifications</span><span class="detail-list__value">{% if account.profile.notification_messages %}Enabled{% else %}Disabled{% endif %}</span></li>
+          {% if account_client_rating %}<li><span class="detail-list__label">Rating from writers</span><span class="detail-list__value">{% if account_client_rating.average_stars is not None %}{{ account_client_rating.average_stars }} / 5 ({{ account_client_rating.display }}) from {{ account_client_rating.review_count }} rating{{ account_client_rating.review_count|pluralize }}{% else %}No rating yet{% endif %}</span></li>{% endif %}
           {% if account.role == 'writer' %}<li><span class="detail-list__label">Submission workflow</span><span class="detail-list__value">{{ account.profile.get_submission_workflow_display }}</span></li>{% endif %}
           <li><span class="detail-list__label">Last updated</span><span class="detail-list__value">{{ account.updated_at|date:'d M Y, H:i' }}</span></li>
         </ul>
@@ -78,8 +79,10 @@
       <div class="dashboard-panel__body"><div class="finance-summary">
         <div class="finance-summary__item finance-summary__item--green"><span>On-time delivery</span><strong>{{ writer_performance.on_time_percent }}%</strong><small>{{ writer_performance.on_time_count }} on time</small></div>
         <div class="finance-summary__item finance-summary__item--blue"><span>Completion rate</span><strong>{{ writer_performance.completion_percent }}%</strong><small>{{ completed_order_count }} completed</small></div>
-        <div class="finance-summary__item finance-summary__item--violet"><span>Completed value</span><strong>GBP {{ writer_performance.completed_value }}</strong><small>Recorded writer rates</small></div>
-      </div></div>
+        <div class="finance-summary__item finance-summary__item--violet"><span>Completed value</span><strong>GBP {{ writer_performance.completed_value|floatformat:2 }}</strong><small>Recorded writer rates</small></div>
+      </div>
+      <div style="margin-top:18px;">{% include "content/_writer_score.html" with rating=account_writer_rating %}</div>
+      </div>
     </section>
   {% endif %}
 

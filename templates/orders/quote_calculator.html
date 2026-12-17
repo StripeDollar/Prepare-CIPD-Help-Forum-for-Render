@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}Assignment Price Calculator | CIPD, CMI and CIPS Support | CIPD Help Forum{% endblock %}
+{% block title %}Assignment Price Calculator: CIPD, CMI & CIPS | CIPD Help Forum{% endblock %}
 {% block meta_description %}Calculate a starting assignment estimate in GBP, EUR or USD for CIPD, CMI and CIPS course support before beginning your order.{% endblock %}
 
 {% block extra_head %}
@@ -9,6 +9,7 @@
   <meta property="og:title" content="Assignment Price Calculator | CIPD Help Forum">
   <meta property="og:description" content="Calculate a starting GBP, EUR or USD estimate for CIPD, CMI and CIPS course support.">
   <meta property="og:url" content="{{ canonical_url }}">
+  {% include "partials/_page_schema.html" with page_name="Assignment Price Calculator" page_description="Calculate a starting GBP, EUR or USD estimate for CIPD, CMI and CIPS course support." crumb="Quote calculator" %}
 {% endblock %}
 
 {% block content %}

@@ -1,0 +1,11 @@
+{% comment %}
+  Five-step progress line a learner recognises: placed, paid, writing,
+  quality check, delivered. Read-only; derived from the order status.
+  Expects: order.
+{% endcomment %}{% with s=order.status %}<ol class="cd-steps" aria-label="Progress for order {{ order.order_number }}">
+  <li class="cd-steps__step is-done"><span class="cd-steps__dot" aria-hidden="true"></span><span>Placed</span></li>
+  <li class="cd-steps__step{% if s == 'draft' or s == 'payment_pending' %} is-current{% else %} is-done{% endif %}"{% if s == 'draft' or s == 'payment_pending' %} aria-current="step"{% endif %}><span class="cd-steps__dot" aria-hidden="true"></span><span>Paid</span></li>
+  <li class="cd-steps__step{% if s == 'awaiting_review' or s == 'completed' %} is-done{% elif s == 'available' or s == 'assigned' or s == 'in_progress' or s == 'revision' %} is-current{% endif %}"{% if s == 'available' or s == 'assigned' or s == 'in_progress' or s == 'revision' %} aria-current="step"{% endif %}><span class="cd-steps__dot" aria-hidden="true"></span><span>Writing</span></li>
+  <li class="cd-steps__step{% if s == 'completed' %} is-done{% elif s == 'awaiting_review' %} is-current{% endif %}"{% if s == 'awaiting_review' %} aria-current="step"{% endif %}><span class="cd-steps__dot" aria-hidden="true"></span><span>Quality check</span></li>
+  <li class="cd-steps__step{% if s == 'completed' %} is-done{% endif %}"{% if s == 'completed' %} aria-current="step"{% endif %}><span class="cd-steps__dot" aria-hidden="true"></span><span>Delivered</span></li>
+</ol>{% endwith %}

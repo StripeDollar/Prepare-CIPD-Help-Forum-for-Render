@@ -7,13 +7,14 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.mail import send_mail
-from django.db.models import Q
+from django.db.models import Count, Exists, IntegerField, OuterRef, Q, Subquery
+from django.db.models.functions import Coalesce
 from django.http import FileResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
-from django.views.decorators.http import require_http_methods, require_POST
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from accounts.models import UserRole
 from accounts.permissions import role_required
@@ -86,6 +87,20 @@ def conversation_list(request):
     query = request.GET.get("q", "").strip()
     if query:
         conversations = conversations.filter(Q(subject__icontains=query) | Q(messages__body__icontains=query)).distinct()
+    # Display only: how many incoming messages in each thread this user has not
+    # read yet (same rule as the sidebar badge), so unread threads stand out.
+    unread_in_thread = (
+        Message.objects.filter(conversation=OuterRef("pk"))
+        .exclude(sender=request.user)
+        .exclude(Exists(MessageReadReceipt.objects.filter(message=OuterRef("pk"), user=request.user)))
+        .order_by()
+        .values("conversation")
+        .annotate(total=Count("pk"))
+        .values("total")
+    )
+    conversations = conversations.annotate(
+        unread_count=Coalesce(Subquery(unread_in_thread, output_field=IntegerField()), 0)
+    )
     return render(request, "communications/conversation_list.html", {"conversations": conversations.prefetch_related("participants")})
 
 
@@ -127,6 +142,33 @@ def notification_list(request):
         _apply_bulk_read_state(request, notifications, "notifications")
         return redirect("communications:notifications")
     return render(request, "communications/notification_list.html", {"notifications": notifications})
+
+
+@role_required(UserRole.ADMIN, UserRole.WRITER, UserRole.CLIENT)
+@require_GET
+def unread_counts(request):
+    """Read-only unread totals for the dashboard's live bell and sound alerts."""
+
+    from accounts.context_processors import current_profile
+
+    counts = current_profile(request)
+    data = {
+        "messages": counts["unread_messages_count"],
+        "notifications": counts["unread_notifications_count"],
+        "quotes": counts["unread_quote_requests_count"],
+        "contacts": counts["unread_contact_requests_count"],
+    }
+    data["total"] = sum(data.values())
+    latest = (
+        request.user.app_notifications.filter(read_at__isnull=True)
+        .order_by("-created_at", "-pk")
+        .only("title")
+        .first()
+    )
+    data["latest_notification"] = latest.title if latest else ""
+    response = JsonResponse(data)
+    response["Cache-Control"] = "no-store"
+    return response
 
 
 @role_required(UserRole.ADMIN, UserRole.WRITER, UserRole.CLIENT)

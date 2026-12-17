@@ -1,0 +1,176 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Payment Notice{% endblock %}
+{% block dashboard_heading %}Payment Notice{% endblock %}
+{% block dashboard_subheading %}A payment made outside the website for {{ order.order_number }}.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'orders:detail' order.order_number as order_url %}
+  {% url 'payments:checkout' order.order_number as checkout_url %}
+  {% url 'payments:payment_notice_create' order.order_number as new_notice_url %}
+  {% url 'payments:payment_notice_list' as notice_list_url %}
+  {% url 'payments:payment_notice_proof' claim.pk as proof_url %}
+  {% url 'payments:payment_notice_confirm' claim.pk as confirm_url %}
+  {% url 'payments:payment_notice_reject' claim.pk as reject_url %}
+  {% url 'payments:payment_notice_withdraw' claim.pk as withdraw_url %}
+  {% url 'communications:start' as support_url %}
+  <div class="dashboard-page-heading">
+    <div>
+      {% if user.is_administrator %}<a class="btn btn--text" href="{{ notice_list_url }}"><i data-lucide="arrow-left"></i>Back to payment notices</a>{% else %}<a class="btn btn--text" href="{{ order_url }}"><i data-lucide="arrow-left"></i>Back to order</a>{% endif %}
+      <h2 style="margin-top:14px;">{{ claim.display_amount }} by {{ claim.get_method_display|lower }}</h2>
+      <p>Sent {{ claim.created_at|date:'d M Y, H:i' }} for order <a href="{{ order_url }}">{{ order.order_number }}</a></p>
+    </div>
+    <div class="dashboard-page-heading__actions">
+      {% include "payments/_notice_status.html" %}
+    </div>
+  </div>
+
+  {% if claim.status == 'submitted' and not user.is_administrator %}
+    <div class="payment-alert payment-alert--waiting" role="status">
+      <i data-lucide="hourglass" aria-hidden="true"></i>
+      <div>
+        <strong>We are checking your payment.</strong>
+        <p>We look for it in our account using the reference, amount and name you gave. This usually takes up to one working day. You will get a notification and an email when your order is confirmed. You do not need to pay again.</p>
+        <div class="payment-alert__actions">
+          <a class="btn btn--sm" href="{{ support_url }}"><i data-lucide="message-circle" aria-hidden="true"></i>Message support</a>
+          <form method="post" action="{{ withdraw_url }}" data-confirm="Withdraw this payment notice? Only do this if you entered the wrong details or have not actually paid.">
+            {% csrf_token %}<button class="btn btn--sm" type="submit"><i data-lucide="undo-2" aria-hidden="true"></i>Withdraw notice</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  {% elif claim.status == 'confirmed' %}
+    <div class="payment-alert" role="status">
+      <i data-lucide="badge-check" aria-hidden="true"></i>
+      <div>
+        <strong>Payment confirmed{% if claim.reviewed_at %} on {{ claim.reviewed_at|date:'d M Y' }}{% endif %}.</strong>
+        <p>The order is paid{% if claim.payment.receipt_number %} and receipt {{ claim.payment.receipt_number }} is ready{% endif %}.</p>
+        {% if claim.payment %}{% url 'payments:detail' claim.payment.pk as payment_url %}<div class="payment-alert__actions"><a class="btn btn--primary btn--sm" href="{{ payment_url }}"><i data-lucide="receipt-text" aria-hidden="true"></i>View payment and receipt</a></div>{% endif %}
+      </div>
+    </div>
+  {% elif claim.status == 'rejected' %}
+    <div class="payment-alert payment-alert--danger" role="status">
+      <i data-lucide="circle-alert" aria-hidden="true"></i>
+      <div>
+        <strong>We could not confirm this payment.</strong>
+        <p>{{ claim.review_note }}</p>
+        {% if not user.is_administrator and order_awaits_payment %}<div class="payment-alert__actions"><a class="btn btn--primary btn--sm" href="{{ new_notice_url }}"><i data-lucide="send" aria-hidden="true"></i>Send corrected details</a><a class="btn btn--sm" href="{{ checkout_url }}"><i data-lucide="credit-card" aria-hidden="true"></i>Pay online</a></div>{% endif %}
+      </div>
+    </div>
+  {% elif claim.status == 'withdrawn' %}
+    <div class="payment-alert" role="status">
+      <i data-lucide="undo-2" aria-hidden="true"></i>
+      <div><strong>This notice was withdrawn by the learner.</strong></div>
+    </div>
+  {% endif %}
+
+  {% if user.is_administrator and claim.status == 'submitted' %}
+    {% if settled_payment %}{% url 'payments:detail' settled_payment.pk as settled_url %}
+      <div class="payment-alert payment-alert--danger" role="alert"><i data-lucide="triangle-alert" aria-hidden="true"></i><div><strong>This order is already paid online</strong> ({{ settled_payment.display_amount }}, <a href="{{ settled_url }}">{{ settled_payment.receipt_number|default:'view payment' }}</a>). If the learner also paid outside the website, refund that money and decline this notice.</div></div>
+    {% endif %}
+    {% if duplicate_payments or duplicate_notices %}
+      <div class="payment-alert payment-alert--danger" role="alert">
+        <i data-lucide="copy" aria-hidden="true"></i>
+        <div>
+          <strong>This reference has been used before.</strong> Check it is not the same payment being reported twice.
+          <ul class="payment-notice-history">
+            {% for item in duplicate_payments %}{% url 'payments:detail' item.pk as item_url %}<li><a href="{{ item_url }}">Payment {{ item.receipt_number|default:item.pk }}</a> for {{ item.order.order_number }}</li>{% endfor %}
+            {% for item in duplicate_notices %}{% url 'payments:payment_notice_detail' item.pk as item_url %}<li><a href="{{ item_url }}">Notice {{ item.pk }}</a> for {{ item.order.order_number }} ({{ item.get_status_display|lower }})</li>{% endfor %}
+          </ul>
+        </div>
+      </div>
+    {% endif %}
+    {% if open_checkout %}
+      <div class="payment-alert payment-alert--waiting" role="status"><i data-lucide="hourglass" aria-hidden="true"></i><div><strong>The learner also has an online checkout open.</strong> It is checked with {{ open_checkout.provider_label }} and closed when you confirm, so the learner cannot be charged twice.</div></div>
+    {% endif %}
+  {% endif %}
+
+  <section class="dashboard-grid dashboard-grid--two">
+    <article class="dashboard-panel">
+      <header class="dashboard-panel__header"><div><h3>What the learner reported</h3><p>Match each detail against the account the money was paid into.</p></div></header>
+      <div class="dashboard-panel__body">
+        <ul class="detail-list">
+          <li><span class="detail-list__label">Method</span><span class="detail-list__value">{{ claim.get_method_display }}</span></li>
+          <li><span class="detail-list__label">Amount sent</span><span class="detail-list__value">{{ claim.display_amount }}</span></li>
+          <li><span class="detail-list__label">Order price in {{ claim.currency }}</span><span class="detail-list__value">{{ claim.display_amount_due }}{% if claim.status == 'submitted' %}{% if claim.amount_matches %} <span class="payment-match payment-match--ok">Matches</span>{% else %} <span class="payment-match payment-match--off">Different</span>{% endif %}{% endif %}</span></li>
+          <li><span class="detail-list__label">Date paid</span><span class="detail-list__value">{{ claim.paid_on|date:'d M Y' }}</span></li>
+          <li><span class="detail-list__label">Name on paying account</span><span class="detail-list__value">{{ claim.payer_name }}</span></li>
+          <li><span class="detail-list__label">Transaction reference</span><span class="detail-list__value"><code>{{ claim.transaction_reference }}</code></span></li>
+          <li><span class="detail-list__label">Paid to</span><span class="detail-list__value">{{ claim.paid_to|default:'Not given' }}</span></li>
+          {% if claim.note %}<li><span class="detail-list__label">Learner note</span><span class="detail-list__value">{{ claim.note|linebreaksbr }}</span></li>{% endif %}
+          {% if user.is_administrator %}<li><span class="detail-list__label">Learner</span><span class="detail-list__value">{{ claim.client.full_name|default:claim.client.email }}<br><small>{{ claim.client.email }}</small></span></li>{% endif %}
+          {% if claim.reviewed_by %}<li><span class="detail-list__label">Reviewed by</span><span class="detail-list__value">{{ claim.reviewed_by.full_name|default:claim.reviewed_by.email }}, {{ claim.reviewed_at|date:'d M Y, H:i' }}</span></li>{% endif %}
+        </ul>
+      </div>
+    </article>
+    <article class="dashboard-panel">
+      <header class="dashboard-panel__header"><div><h3>Receipt</h3><p>{% if user.is_administrator %}Supporting evidence only. Screenshots can be edited, so find the money in the account itself.{% else %}The file you uploaded.{% endif %}</p></div></header>
+      <div class="dashboard-panel__body">
+        {% if claim.proof %}
+          {% if claim.proof_is_image %}<a href="{{ proof_url }}" target="_blank" rel="noopener"><img class="payment-proof" src="{{ proof_url }}" alt="Receipt uploaded by the learner"></a>{% endif %}
+          <div class="payment-alert__actions">
+            <a class="btn btn--sm" href="{{ proof_url }}" target="_blank" rel="noopener"><i data-lucide="external-link" aria-hidden="true"></i>Open receipt</a>
+            <a class="btn btn--sm" href="{{ proof_url }}?download=1"><i data-lucide="download" aria-hidden="true"></i>Download</a>
+          </div>
+          <p class="field__help" style="margin-top:8px;">{{ claim.proof_filename }}</p>
+        {% else %}
+          <p class="text-muted">No receipt was uploaded.</p>
+        {% endif %}
+      </div>
+    </article>
+  </section>
+
+  {% if user.is_administrator and claim.status == 'submitted' and order_awaits_payment and not settled_payment %}
+    <section class="dashboard-grid dashboard-grid--two" style="margin-top:18px;">
+      <article class="dashboard-panel" id="confirm-payment">
+        <header class="dashboard-panel__header"><div><h3>Confirm payment</h3><p>Only after you find the money in the business bank or provider account.</p></div></header>
+        <div class="dashboard-panel__body">
+          <ol class="payment-notice-steps">
+            <li>Open the account the learner says they paid ({{ claim.paid_to|default:'see the method above' }}).</li>
+            <li>Find a payment on or after {{ claim.paid_on|date:'d M Y' }} from {{ claim.payer_name }} with reference <code>{{ claim.transaction_reference }}</code>.</li>
+            <li>Check the amount received, the currency and that the payment has cleared, not just pending.</li>
+          </ol>
+          <form method="post" action="{{ confirm_url }}">
+            {% csrf_token %}
+            {% if confirm_form.non_field_errors %}<div class="alert alert--error">{{ confirm_form.non_field_errors }}</div>{% endif %}
+            <div class="form-grid">
+              {% include "payments/_field.html" with field=confirm_form.amount_received %}
+              {% include "payments/_field.html" with field=confirm_form.currency %}
+              {% include "payments/_field.html" with field=confirm_form.reference span=True %}
+              {% include "payments/_field.html" with field=confirm_form.note span=True %}
+              <div class="field field--span-all">
+                <label class="checkbox-row">{{ confirm_form.accept_difference }}<span data-keep-case>{{ confirm_form.accept_difference.label }}</span></label>
+              </div>
+              <div class="field field--span-all">
+                <label class="checkbox-row">{{ confirm_form.found_in_account }}<span data-keep-case>{{ confirm_form.found_in_account.label }}</span></label>
+                {% for error in confirm_form.found_in_account.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+              </div>
+            </div>
+            <div class="checkout-actions"><button class="btn btn--primary" type="submit"><i data-lucide="badge-check" aria-hidden="true"></i>Confirm and mark paid</button></div>
+          </form>
+        </div>
+      </article>
+      <article class="dashboard-panel" id="decline-payment">
+        <header class="dashboard-panel__header"><div><h3>Decline notice</h3><p>The order stays unpaid. The learner sees your reason and can send corrected details or pay online.</p></div></header>
+        <div class="dashboard-panel__body">
+          <form method="post" action="{{ reject_url }}">
+            {% csrf_token %}
+            <div class="form-grid">{% include "payments/_field.html" with field=reject_form.reason span=True %}</div>
+            <div class="checkout-actions"><button class="btn btn--danger" type="submit"><i data-lucide="x" aria-hidden="true"></i>Decline notice</button></div>
+          </form>
+        </div>
+      </article>
+    </section>
+  {% elif user.is_administrator and claim.status == 'submitted' and settled_payment %}
+    <section class="dashboard-panel" style="margin-top:18px;" id="decline-payment">
+      <header class="dashboard-panel__header"><div><h3>Close this notice</h3><p>The order is already paid, so this notice cannot be confirmed.</p></div></header>
+      <div class="dashboard-panel__body">
+        <form method="post" action="{{ reject_url }}">
+          {% csrf_token %}
+          <div class="form-grid">{% include "payments/_field.html" with field=reject_form.reason span=True %}</div>
+          <div class="checkout-actions"><button class="btn btn--danger" type="submit"><i data-lucide="x" aria-hidden="true"></i>Decline notice</button></div>
+        </form>
+      </div>
+    </section>
+  {% endif %}
+{% endblock %}

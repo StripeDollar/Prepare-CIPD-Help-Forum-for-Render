@@ -1,0 +1,26 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Your review{% endblock %}
+{% block dashboard_heading %}Your review{% endblock %}
+{% block dashboard_subheading %}Submitted reviews are permanent and cannot be changed.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'orders:detail' order.order_number as order_url %}
+  <div class="dashboard-page-heading">
+    <div>
+      <a class="btn btn--text" href="{{ order_url }}"><i data-lucide="arrow-left"></i>Back to order</a>
+      <h2 style="margin-top:14px;">Your review of order {{ order.order_number }}</h2>
+      <p>{{ order.assignment_title }}</p>
+    </div>
+  </div>
+  <section class="dashboard-panel review-panel">
+    <div class="dashboard-panel__body">
+      {% include "content/_review_card.html" with item=review heading=review.feedback_title meta="Submitted" %}
+      <p class="review-locked"><i data-lucide="lock" aria-hidden="true"></i>{% if review.status == 'approved' %}Published on the website. {% endif %}Reviews cannot be changed after they are submitted. If something is wrong, message support.</p>
+      {% if writer_feedback %}
+        <h3 class="review-subheading">Feedback from your writer</h3>
+        {% include "content/_review_card.html" with item=writer_feedback heading="" meta="Received" %}
+      {% endif %}
+    </div>
+  </section>
+{% endblock %}

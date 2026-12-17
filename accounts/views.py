@@ -474,8 +474,17 @@ def profile(request):
             "form": form,
             "pending_email_change": EmailChangeRequest.active_for(request.user),
             "pending_phone_change": PhoneChangeRequest.active_for(request.user),
+            "writer_score": _profile_writer_score(request.user),
         },
     )
+
+
+def _profile_writer_score(user):
+    if user.role != UserRole.WRITER:
+        return None
+    from content.ratings import writer_rating
+
+    return writer_rating(user)
 
 
 @login_required
@@ -855,7 +864,17 @@ def admin_dashboard(request):
     open_quotes = QuoteRequest.objects.exclude(status=QuoteRequest.Status.CLOSED).count()
     open_contacts = ContactRequest.objects.exclude(status=ContactRequest.Status.CLOSED).count()
     open_conversations = Conversation.objects.filter(is_closed=False).count()
+    urgent_orders = Order.objects.filter(
+        deadline__gte=now,
+        deadline__lte=now + timedelta(days=1),
+        status__in=active_statuses,
+    ).count()
     context = {
+        # Total of the "Needs attention" queue shown first on the overview.
+        "attention_total": (
+            draft_orders + available_orders + awaiting_review + revision_orders
+            + urgent_orders + open_quotes + pending_reviews
+        ),
         "order_count": Order.objects.count(),
         "pending_orders": Order.objects.filter(
             status__in=[
@@ -929,6 +948,7 @@ def admin_dashboard(request):
 @role_required(UserRole.WRITER)
 def writer_dashboard(request):
     from content.models import Review
+    from content.ratings import writer_rating
     from orders.models import Order
     from payments.models import WriterPayout
 
@@ -940,15 +960,40 @@ def writer_dashboard(request):
     completed_count = completed_orders.count()
     reviews = Review.objects.filter(order__assigned_writer=request.user, status=Review.Status.APPROVED)
     average_rating = reviews.aggregate(average=Avg("rating"))["average"]
+    # Orders the learner has reviewed but the writer has not yet rated back.
+    learners_to_rate = list(
+        completed_orders.filter(review__isnull=False, writer_feedback__isnull=True)
+        .select_related("course_level")
+        .order_by("-completed_at")[:5]
+    )
     payouts = WriterPayout.objects.for_writer(request.user)
     paid = payouts.filter(status=WriterPayout.Status.PAID).total_amount()
     pending = payouts.filter(status=WriterPayout.Status.PENDING).total_amount()
     on_hold = payouts.filter(status=WriterPayout.Status.ON_HOLD).total_amount()
     available_orders = Order.objects.available_to_writers() if request.user.is_writer_approved else Order.objects.none()
+    # Work queue: unfinished assignments, nearest deadline first, flagged when late or due within a day.
+    now = timezone.now()
+    active_orders = list(
+        assigned_orders.filter(
+            status__in=[
+                Order.Status.ASSIGNED,
+                Order.Status.IN_PROGRESS,
+                Order.Status.REVISION,
+                Order.Status.AWAITING_REVIEW,
+            ]
+        ).order_by("deadline")[:8]
+    )
+    for order in active_orders:
+        order.is_overdue = bool(order.deadline and order.deadline < now and order.status != Order.Status.AWAITING_REVIEW)
+        order.is_due_soon = bool(
+            order.deadline and not order.is_overdue and order.deadline <= now + timedelta(hours=24)
+            and order.status != Order.Status.AWAITING_REVIEW
+        )
     return render(
         request,
         "dashboard/writer_dashboard.html",
         {
+            "active_orders": active_orders,
             "assigned_orders": assigned_orders[:10],
             "available_orders": available_orders.select_related("course_level", "unit")[:10],
             "writer_metrics": {
@@ -972,6 +1017,8 @@ def writer_dashboard(request):
                 "review_count": reviews.count(),
             },
             "writer_settings": request.user.profile,
+            "writer_score": writer_rating(request.user),
+            "learners_to_rate": learners_to_rate,
         },
     )
 
@@ -992,11 +1039,24 @@ def client_dashboard(request):
         (entry["amount"] for entry in pending_payment_by_currency if entry["currency"] == Order.Currency.GBP),
         0,
     )
+    # Order tracker: unpaid and active orders, nearest deadline first.
+    tracked_orders = list(
+        orders.filter(Q(status__in=active_statuses) | Q(pk__in=unpaid_orders.values("pk"))).order_by("deadline")[:6]
+    )
+    for order in tracked_orders:
+        order.is_unpaid = order.status in (Order.Status.DRAFT, Order.Status.PAYMENT_PENDING) and (
+            order.payment_status == Order.PaymentStatus.PENDING
+        )
     return render(
         request,
         "dashboard/client_dashboard.html",
         {
             "orders": orders[:10],
+            "tracked_orders": tracked_orders,
+            "unpaid_order_list": list(unpaid_orders.order_by("deadline")[:4]),
+            "review_orders": list(
+                orders.filter(status=Order.Status.COMPLETED, review__isnull=True).order_by("-updated_at")[:3]
+            ),
             "client_metrics": {
                 "active_orders": orders.filter(status__in=active_statuses).count(),
                 "completed_orders": orders.filter(status=Order.Status.COMPLETED).count(),
@@ -1113,7 +1173,11 @@ def user_detail(request, user_id):
     active_order_count = orders.filter(status__in=active_statuses).count()
     completed_orders = orders.filter(status=Order.Status.COMPLETED, completed_at__isnull=False)
     completed_order_count = completed_orders.count()
+    from content.ratings import client_rating, writer_rating
+
     writer_performance = None
+    account_writer_rating = writer_rating(account) if account.role == UserRole.WRITER else None
+    account_client_rating = client_rating(account) if account.role == UserRole.CLIENT else None
     if account.role == UserRole.WRITER:
         on_time_count = completed_orders.filter(completed_at__lte=F("deadline")).count()
         writer_performance = {
@@ -1134,6 +1198,8 @@ def user_detail(request, user_id):
             "completed_order_count": completed_order_count,
             "payment_count": payments.count(),
             "writer_performance": writer_performance,
+            "account_writer_rating": account_writer_rating,
+            "account_client_rating": account_client_rating,
         },
     )
 

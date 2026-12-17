@@ -2,6 +2,9 @@
 
 {% block legal_title %}Refund Policy{% endblock %}
 {% block legal_meta_description %}Read the CIPD Help Forum refund policy, including how refund requests are reviewed for completed payments and orders.{% endblock %}
+{% block extra_head %}
+  {% include "partials/_page_schema.html" with page_name="Refund Policy" page_description="How CIPD Help Forum reviews refund requests for payments and orders." crumb="Refund Policy" %}
+{% endblock %}
 {% block legal_breadcrumb %}Refund Policy{% endblock %}
 {% block legal_heading %}Refund Policy{% endblock %}
 {% block legal_intro %}How refund requests are considered for payments made through CIPD Help Forum.{% endblock %}

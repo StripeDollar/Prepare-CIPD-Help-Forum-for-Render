@@ -1,0 +1,14 @@
+{% comment %}
+  Phone-only bottom bar for writers: the five destinations used most, always
+  in reach of the thumb. The full menu stays one tap away under "Menu".
+{% endcomment %}
+{% url 'dashboard:writer' as tab_home_url %}
+{% url 'orders:list' as tab_orders_url %}
+{% url 'communications:list' as tab_messages_url %}
+<nav class="writer-tabbar" aria-label="Quick links">
+  <a class="writer-tabbar__item{% if nav_active == 'overview' %} is-active{% endif %}" href="{{ tab_home_url }}"{% if nav_active == 'overview' %} aria-current="page"{% endif %}><i data-lucide="house" aria-hidden="true"></i><span>Home</span></a>
+  <a class="writer-tabbar__item{% if nav_active == 'available' %} is-active{% endif %}" href="{{ tab_orders_url }}?status=available"{% if nav_active == 'available' %} aria-current="page"{% endif %}{% if writer_nav.counts.available %} aria-label="Available orders, {{ writer_nav.counts.available }} open to take"{% endif %}><i data-lucide="inbox" aria-hidden="true"></i><span>Available</span>{% if writer_nav.counts.available %}<span class="writer-tabbar__badge" aria-hidden="true">{{ writer_nav.counts.available }}</span>{% endif %}</a>
+  <a class="writer-tabbar__item{% if nav_active == 'in_progress' or nav_active == 'orders' or nav_active == 'assigned' or nav_active == 'revisions' or nav_active == 'under_review' or nav_active == 'completed' %} is-active{% endif %}" href="{{ tab_orders_url }}?status=in_progress"{% if nav_active == 'in_progress' %} aria-current="page"{% endif %}><i data-lucide="pen-line" aria-hidden="true"></i><span>My work</span>{% if writer_nav.counts.revisions or writer_nav.counts.assigned %}<span class="writer-tabbar__badge writer-tabbar__badge--attention" aria-hidden="true">{{ writer_nav.counts.revisions|add:writer_nav.counts.assigned }}</span>{% endif %}</a>
+  <a class="writer-tabbar__item{% if nav_active == 'messages' %} is-active{% endif %}" href="{{ tab_messages_url }}"{% if nav_active == 'messages' %} aria-current="page"{% endif %} data-live-count="messages" data-live-label="Messages"{% if unread_messages_count %} aria-label="Messages, {{ unread_messages_count }} unread"{% endif %}><i data-lucide="messages-square" aria-hidden="true"></i><span>Messages</span>{% if unread_messages_count %}<span class="dashboard-nav__badge writer-tabbar__badge" aria-hidden="true">{{ unread_messages_count }}</span>{% endif %}</a>
+  <button class="writer-tabbar__item" type="button" data-dashboard-menu aria-controls="dashboard-sidebar" aria-expanded="false"><i data-lucide="menu" aria-hidden="true"></i><span>Menu</span></button>
+</nav>

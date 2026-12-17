@@ -1,0 +1,47 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Rate the learner{% endblock %}
+{% block dashboard_heading %}Rate the learner{% endblock %}
+{% block dashboard_subheading %}The learner reviewed your work. Now share how the order went for you.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'orders:detail' order.order_number as order_url %}
+  <div class="dashboard-page-heading">
+    <div>
+      <a class="btn btn--text" href="{{ order_url }}"><i data-lucide="arrow-left"></i>Back to order</a>
+      <h2 style="margin-top:14px;">Rate the learner for order {{ order.order_number }}</h2>
+      <p>{{ order.assignment_title }}</p>
+    </div>
+  </div>
+  <div class="review-layout">
+    <section class="dashboard-panel review-panel">
+      <div class="dashboard-panel__body">
+        <div class="review-notice" role="note">
+          <i data-lucide="badge-info" aria-hidden="true"></i>
+          <p><strong>Your rating is saved permanently.</strong> It cannot be changed after you submit it. The learner and the administrators can read it; it is not shown on the public website.</p>
+        </div>
+        <form method="post" novalidate>
+          {% csrf_token %}
+          {% if form.non_field_errors %}<div class="alert alert--error">{{ form.non_field_errors }}</div>{% endif %}
+          <div class="form-grid">
+            <div class="field field--span-all">{% include "content/_star_input.html" with field=form.rating %}</div>
+            <div class="field field--span-all">
+              {{ form.body.label_tag }}
+              {{ form.body }}
+              {% if form.body.help_text %}<span class="field__help">{{ form.body.help_text }}</span>{% endif %}
+              {% for error in form.body.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+            </div>
+          </div>
+          <div class="review-actions">
+            <a class="btn" href="{{ order_url }}">Not now</a>
+            <button class="btn btn--primary" type="submit"><i data-lucide="send"></i>Submit rating</button>
+          </div>
+        </form>
+      </div>
+    </section>
+    <section class="dashboard-panel review-panel" aria-labelledby="learner-review-heading">
+      <header class="dashboard-panel__header"><div><h3 id="learner-review-heading">The learner's review</h3><p>Published on the website.</p></div></header>
+      <div class="dashboard-panel__body">{% include "content/_review_card.html" with item=review heading=review.feedback_title meta="Submitted" %}</div>
+    </section>
+  </div>
+{% endblock %}

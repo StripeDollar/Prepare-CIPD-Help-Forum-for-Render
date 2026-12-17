@@ -40,13 +40,16 @@
           {% url 'communications:conversation_open' conversation.pk as conversation_open_url %}
           <form class="conversation-open-form" method="post" action="{{ conversation_open_url }}">
             {% csrf_token %}
-            <button class="conversation" type="submit">
+            <button class="conversation{% if conversation.unread_count %} conversation--unread{% endif %}" type="submit">
               <span class="conversation__avatar">{{ conversation.created_by.first_name|default:'C'|slice:':1' }}{{ conversation.created_by.last_name|default:''|slice:':1' }}</span>
               <span class="conversation__body">
                 <span class="conversation__name">{{ conversation.subject|default:'Conversation' }}</span>
                 <span class="conversation__snippet">{% if conversation.order %}Order {{ conversation.order.order_number }}{% else %}Started by {{ conversation.created_by.full_name|default:conversation.created_by.email }}{% endif %}</span>
               </span>
-              <span class="conversation__time">{{ conversation.last_message_at|default:conversation.created_at|date:'d M' }}</span>
+              <span class="conversation__meta">
+                <span class="conversation__time">{{ conversation.last_message_at|default:conversation.created_at|date:'d M' }}</span>
+                {% if conversation.unread_count %}<span class="conversation__unread" aria-hidden="true">{{ conversation.unread_count }}</span><span class="visually-hidden">, {{ conversation.unread_count }} unread</span>{% else %}<span class="conversation__read-mark" title="All read"><i data-lucide="check-check" aria-hidden="true"></i><span class="visually-hidden">, all read</span></span>{% endif %}
+              </span>
             </button>
           </form>
         {% empty %}

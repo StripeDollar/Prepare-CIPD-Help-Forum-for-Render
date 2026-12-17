@@ -1,0 +1,90 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Paid Another Way{% endblock %}
+{% block dashboard_heading %}Paid Another Way{% endblock %}
+{% block dashboard_subheading %}Tell us about a payment you made outside the website so we can confirm your order.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'orders:detail' order.order_number as order_url %}
+  {% url 'payments:checkout' order.order_number as checkout_url %}
+  {% url 'communications:start' as support_url %}
+  <div class="dashboard-page-heading">
+    <div>
+      <a class="btn btn--text" href="{{ order_url }}"><i data-lucide="arrow-left"></i>Back to order</a>
+      <h2 style="margin-top:14px;">Report a payment for {{ order.order_number }}</h2>
+      <p>Your order stays saved. Once we find your payment in our account, the order is confirmed and goes to our writers.</p>
+    </div>
+  </div>
+
+  <div class="payment-alert" role="note">
+    <i data-lucide="shield-check" aria-hidden="true"></i>
+    <div>
+      <strong>Only pay using payment details our support team gave you.</strong>
+      <p>Do not send money to anyone who contacts you from an unknown number or email. If you have not paid yet, paying online is the fastest way: your order is confirmed straight away.</p>
+      <div class="payment-alert__actions"><a class="btn btn--sm" href="{{ checkout_url }}"><i data-lucide="credit-card" aria-hidden="true"></i>Pay online instead</a><a class="btn btn--sm" href="{{ support_url }}"><i data-lucide="message-circle" aria-hidden="true"></i>Ask support for payment details</a></div>
+    </div>
+  </div>
+
+  <div class="form-layout">
+    <section class="dashboard-panel">
+      <header class="dashboard-panel__header"><div><h3>Payment details</h3><p>Copy these from your receipt, bank statement or payment app.</p></div></header>
+      <div class="dashboard-panel__body">
+        <form method="post" enctype="multipart/form-data" data-checkout-form>
+          {% csrf_token %}
+          {% if form.non_field_errors %}<div class="alert alert--error">{{ form.non_field_errors }}</div>{% endif %}
+          <div class="form-grid">
+            {% include "payments/_field.html" with field=form.method %}
+            {% include "payments/_field.html" with field=form.paid_on %}
+            {% include "payments/_field.html" with field=form.amount %}
+            {% include "payments/_field.html" with field=form.currency %}
+            {% include "payments/_field.html" with field=form.payer_name %}
+            {% include "payments/_field.html" with field=form.transaction_reference %}
+            {% include "payments/_field.html" with field=form.paid_to span=True %}
+            {% include "payments/_field.html" with field=form.proof span=True %}
+            {% include "payments/_field.html" with field=form.note span=True %}
+          </div>
+          <div class="checkout-actions">
+            <a class="btn" href="{{ order_url }}">Not now</a>
+            <button class="btn btn--primary" type="submit" data-checkout-submit><i data-lucide="send" aria-hidden="true"></i>Send payment details</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <aside class="dashboard-panel price-summary">
+      <header class="dashboard-panel__header"><div><h3>Amount to pay</h3><p>{{ order.order_number }} · {{ order.assignment_title }}</p></div></header>
+      <div class="dashboard-panel__body">
+        <div class="price-summary__rows">
+          {% for due in amounts_due %}
+            <div class="price-summary__row"><span>In {{ due.currency }}</span><strong>{{ due.display }}</strong></div>
+          {% endfor %}
+        </div>
+        <p class="field__help" style="margin-top:12px;">Pay the amount in the currency you choose. Any bank or transfer fees are paid by the sender.</p>
+        <h4 class="payment-notice-steps__title">What happens next</h4>
+        <ol class="payment-notice-steps">
+          <li>We look for your payment in our account using the reference, amount and name.</li>
+          <li>Once we find it, your order is confirmed, you get a receipt and our writers can start.</li>
+          <li>If we cannot find it, we tell you why and your order stays saved.</li>
+        </ol>
+        {% if previous_notices %}
+          <h4 class="payment-notice-steps__title">Earlier notices</h4>
+          <ul class="payment-notice-history">
+            {% for previous in previous_notices %}{% url 'payments:payment_notice_detail' previous.pk as previous_url %}
+              <li><a href="{{ previous_url }}">{{ previous.display_amount }} · {{ previous.created_at|date:'d M Y' }}</a> {% include "payments/_notice_status.html" with claim=previous only %}</li>
+            {% endfor %}
+          </ul>
+        {% endif %}
+      </div>
+    </aside>
+  </div>
+  <script>
+    (function () {
+      var form = document.querySelector("[data-checkout-form]");
+      if (!form) return;
+      form.addEventListener("submit", function () {
+        var button = form.querySelector("[data-checkout-submit]");
+        if (button) { button.disabled = true; button.setAttribute("aria-busy", "true"); }
+      });
+    })();
+  </script>
+{% endblock %}

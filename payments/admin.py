@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Payment, PaymentRefund, WriterPayout
+from .models import ExternalPaymentClaim, Payment, PaymentRefund, WriterPayout
 
 
 @admin.register(Payment)
@@ -57,4 +57,19 @@ class WriterPayoutAdmin(admin.ModelAdmin):
         return request.user.is_superuser
 
     def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(ExternalPaymentClaim)
+class ExternalPaymentClaimAdmin(admin.ModelAdmin):
+    """Read-only: notices are confirmed or declined from the payments area so the ledger stays consistent."""
+
+    list_display = ("order", "client", "method", "currency", "amount", "transaction_reference", "status", "created_at")
+    list_filter = ("status", "method", "currency")
+    search_fields = ("order__order_number", "client__email", "transaction_reference", "payer_name")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
         return False

@@ -82,6 +82,12 @@ class AppNotification(models.Model):
         CLIENT_FILES_ADDED = "client_files_added", "Client files added"
         ORDER_DEADLINE_APPROACHING = "order_deadline_approaching", "Order deadline approaching"
         WRITER_BID = "writer_bid", "Writer bid submitted"
+        CLIENT_REVIEW = "client_review", "Client review received"
+        WRITER_FEEDBACK = "writer_feedback", "Writer feedback received"
+        PAYMENT_CONFIRMED = "payment_confirmed", "Payment confirmed"
+        PAYMENT_NEEDS_REVIEW = "payment_needs_review", "Payment needs review"
+        PAYOUT_UPDATED = "payout_updated", "Writer payout updated"
+        PAYMENT_NOTICE = "payment_notice", "Payment made outside the website"
 
     recipient = models.ForeignKey(
         settings.AUTH_USER_MODEL,

@@ -1,0 +1,5 @@
+{% comment %}One submitted review shown read-only. Expects: item, heading (optional), meta.{% endcomment %}<article class="review-card-mini">
+  <header class="review-card-mini__head">{% include "content/_stars.html" with item=item %}<span class="review-card-mini__score">{{ item.rating }}/5</span><time datetime="{{ item.created_at|date:'c' }}">{{ meta }} {{ item.created_at|date:'d M Y' }}</time></header>
+  {% if heading %}<h4 class="review-card-mini__title">{{ heading }}</h4>{% endif %}
+  <p class="review-card-mini__body">{{ item.body|linebreaksbr }}</p>
+</article>

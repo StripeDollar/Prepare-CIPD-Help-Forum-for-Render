@@ -10,14 +10,16 @@
   </div>
 
   <section class="dashboard-grid dashboard-grid--three">
-    <article class="stat-card stat-card--green"><span class="stat-card__label">Paid</span><strong class="stat-card__value">GBP {{ metrics.paid }}</strong><span class="stat-card__trend">Reconciled transfers</span></article>
-    <article class="stat-card stat-card--blue"><span class="stat-card__label">Pending</span><strong class="stat-card__value">GBP {{ metrics.pending }}</strong><span class="stat-card__trend">Awaiting reconciliation</span></article>
-    <article class="stat-card stat-card--orange"><span class="stat-card__label">On hold</span><strong class="stat-card__value">GBP {{ metrics.on_hold }}</strong><span class="stat-card__trend">Needs an update</span></article>
+    <article class="stat-card stat-card--green"><span class="stat-card__label">Paid</span><strong class="stat-card__value">GBP {{ metrics.paid|floatformat:2 }}</strong><span class="stat-card__trend">Reconciled transfers</span></article>
+    <article class="stat-card stat-card--blue"><span class="stat-card__label">Pending</span><strong class="stat-card__value">GBP {{ metrics.pending|floatformat:2 }}</strong><span class="stat-card__trend">Awaiting reconciliation</span></article>
+    <article class="stat-card stat-card--orange"><span class="stat-card__label">On hold</span><strong class="stat-card__value">GBP {{ metrics.on_hold|floatformat:2 }}</strong><span class="stat-card__trend">Needs an update</span></article>
   </section>
 
   <section class="dashboard-panel" style="margin-top: 18px;">
+    {% with filters_active=request.GET|length %}
+    {% include "dashboard/partials/_filters_toggle.html" with target="payout-filters" active=filters_active %}
     <div class="dashboard-panel__body" style="border-bottom: 1px solid var(--dash-line);">
-      <form class="filters" method="get">
+      <form class="filters" id="payout-filters" method="get" data-collapsible-filters{% if filters_active %} data-filters-active{% endif %}>
         <div class="field">{{ filter_form.order_number.label_tag }}{{ filter_form.order_number }}</div>
         <div class="field">{{ filter_form.writer_email.label_tag }}{{ filter_form.writer_email }}</div>
         <div class="field">{{ filter_form.status.label_tag }}{{ filter_form.status }}</div>
@@ -26,8 +28,9 @@
       </form>
       {% if filter_form.errors %}<div class="alert alert--error" style="margin: 14px 0 0;">{{ filter_form.errors }}</div>{% endif %}
     </div>
+    {% endwith %}
     <div class="table-wrap">
-      <table class="dashboard-table">
+      <table class="dashboard-table dashboard-table--stack">
         <thead><tr><th>Order</th><th>Writer</th><th>Status</th><th>Reference</th><th>Updated</th><th class="text-right">Amount</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
         <tbody>
           {% for payout in payouts %}
@@ -35,11 +38,11 @@
             {% url 'orders:detail' payout.order.order_number as order_url %}
             <tr>
               <td><a class="dashboard-table__title" href="{{ order_url }}">{{ payout.order.order_number }}</a><span class="dashboard-table__meta">{{ payout.order.assignment_title }}</span></td>
-              <td>{{ payout.writer.full_name|default:payout.writer.email }}<span class="dashboard-table__meta">{{ payout.writer.email }}</span></td>
-              <td><span class="status-badge status-badge--{% if payout.status == 'paid' %}paid{% elif payout.status == 'on_hold' %}cancelled{% else %}pending{% endif %}">{{ payout.get_status_display }}</span>{% if payout.hold_reason %}<span class="dashboard-table__meta">{{ payout.hold_reason }}</span>{% endif %}</td>
-              <td>{{ payout.payout_reference|default:'-' }}</td>
-              <td>{% if payout.status == 'paid' %}{{ payout.paid_at|date:'d M Y, H:i' }}{% else %}{{ payout.updated_at|date:'d M Y, H:i' }}{% endif %}</td>
-              <td class="text-right">{{ payout.currency }} {{ payout.amount }}</td>
+              <td data-label="Writer">{{ payout.writer.full_name|default:payout.writer.email }}<span class="dashboard-table__meta">{{ payout.writer.email }}</span></td>
+              <td data-label="Status"><span class="status-badge status-badge--{% if payout.status == 'paid' %}paid{% elif payout.status == 'on_hold' %}cancelled{% else %}pending{% endif %}">{{ payout.get_status_display }}</span>{% if payout.hold_reason %}<span class="dashboard-table__meta">{{ payout.hold_reason }}</span>{% endif %}</td>
+              <td data-label="Reference">{{ payout.payout_reference|default:'-' }}</td>
+              <td data-label="Updated">{% if payout.status == 'paid' %}{{ payout.paid_at|date:'d M Y, H:i' }}{% else %}{{ payout.updated_at|date:'d M Y, H:i' }}{% endif %}</td>
+              <td class="text-right" data-label="Amount">{{ payout.currency }} {{ payout.amount|floatformat:2 }}</td>
               <td><a class="btn btn--sm" href="{{ manage_url }}">Manage</a></td>
             </tr>
           {% empty %}

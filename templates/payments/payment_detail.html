@@ -11,6 +11,7 @@
   {% url 'payments:invoice' payment.pk as invoice_url %}
   {% url 'payments:receipt' payment.pk as receipt_url %}
   {% url 'payments:refund' payment.pk as refund_url %}
+  {% url 'payments:cancel_checkout' payment.pk as cancel_checkout_url %}
   <div class="dashboard-page-heading">
     <div>
       <a class="btn btn--text" href="{{ payment_list_url }}"><i data-lucide="arrow-left"></i>Back to payments</a>
@@ -22,16 +23,43 @@
       {% if payment.invoice_number %}<a class="btn" href="{{ invoice_url }}"><i data-lucide="file-text"></i>Invoice</a>{% endif %}
       {% if payment.receipt_number %}<a class="btn" href="{{ receipt_url }}"><i data-lucide="receipt-text"></i>Receipt</a>{% endif %}
       {% if user.is_administrator and payment.can_record_refund %}<a class="btn btn--danger" href="{{ refund_url }}"><i data-lucide="rotate-ccw"></i>Record refund</a>{% endif %}
-      {% if user.role == 'client' %}{% if payment.order.status == 'draft' or payment.order.status == 'payment_pending' %}{% if payment.status == 'pending' or payment.status == 'failed' %}<a class="btn btn--primary" href="{{ checkout_url }}"><i data-lucide="credit-card"></i>Try checkout again</a>{% endif %}{% endif %}{% endif %}
+      {% if user.role == 'client' %}{% if payment.order.status == 'draft' or payment.order.status == 'payment_pending' %}{% if payment.status == 'pending' or payment.status == 'failed' or payment.status == 'cancelled' %}{% if payment.order.payment_status == 'pending' %}<a class="btn btn--primary" href="{{ checkout_url }}"><i data-lucide="credit-card"></i>Pay for this order</a>{% endif %}{% endif %}{% endif %}{% endif %}
     </div>
   </div>
+
+  {% if payment.attention_reason and user.is_administrator %}
+    <div class="payment-alert payment-alert--danger" role="alert">
+      <i data-lucide="triangle-alert" aria-hidden="true"></i>
+      <div><strong>Needs review.</strong> {{ payment.attention_reason }} {% if payment.can_record_refund %}<a href="{{ refund_url }}">Record a refund</a>{% endif %}</div>
+    </div>
+  {% elif payment.attention_reason %}
+    <div class="payment-alert" role="status">
+      <i data-lucide="info" aria-hidden="true"></i>
+      <div><strong>We received your payment.</strong> Our team is checking it against your order and will contact you shortly. You do not need to pay again.</div>
+    </div>
+  {% endif %}
+  {% if can_cancel_checkout %}
+    <div class="payment-alert payment-alert--waiting" role="status">
+      <i data-lucide="hourglass" aria-hidden="true"></i>
+      <div>
+        <strong>Waiting for {{ payment.provider_label }} to confirm this payment.</strong>
+        <p>If you finished paying, this usually takes less than a minute. Refresh the page to check. If you left the payment page without paying, you can continue or cancel this checkout and choose another method.</p>
+        <div class="payment-alert__actions">
+          {% if user.role == 'client' and payment.checkout_url %}<a class="btn btn--primary btn--sm" href="{{ payment.checkout_url }}" rel="noopener"><i data-lucide="external-link" aria-hidden="true"></i>Continue payment</a>{% endif %}
+          <form method="post" action="{{ cancel_checkout_url }}" data-confirm="Cancel this checkout? We will check with {{ payment.provider_label }} first, and nothing is cancelled if you have already paid.">
+            {% csrf_token %}<button class="btn btn--sm" type="submit"><i data-lucide="x" aria-hidden="true"></i>Cancel checkout</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  {% endif %}
 
   <section class="dashboard-grid dashboard-grid--two">
     <article class="dashboard-panel">
       <header class="dashboard-panel__header"><div><h3>Payment record</h3><p>Provider and status information.</p></div></header>
       <div class="dashboard-panel__body">
         <ul class="detail-list">
-          <li><span class="detail-list__label">Status</span><span class="detail-list__value"><span class="status-badge status-badge--{% if payment.status == 'succeeded' %}paid{% elif payment.status == 'failed' or payment.status == 'refunded' %}cancelled{% else %}pending{% endif %}">{{ payment.get_status_display }}</span></span></li>
+          <li><span class="detail-list__label">Status</span><span class="detail-list__value">{% include "payments/_status_badge.html" %}</span></li>
           <li><span class="detail-list__label">Provider</span><span class="detail-list__value">{{ payment.provider_label }}</span></li>
           <li><span class="detail-list__label">Invoice number</span><span class="detail-list__value">{{ payment.invoice_number|default:'Pending' }}</span></li>
           <li><span class="detail-list__label">Receipt number</span><span class="detail-list__value">{{ payment.receipt_number|default:'Pending' }}</span></li>
@@ -60,11 +88,11 @@
     <section class="dashboard-panel" style="margin-top: 18px;">
       <header class="dashboard-panel__header"><div><h3>Recorded refunds</h3><p>Provider-confirmed refunds reconciled by an administrator.</p></div></header>
       <div class="table-wrap">
-        <table class="dashboard-table">
+        <table class="dashboard-table dashboard-table--stack">
           <thead><tr><th>Recorded</th><th>Provider reference</th><th>Reason</th><th>Recorded by</th><th class="text-right">Amount</th></tr></thead>
           <tbody>
             {% for refund in payment.refunds.all %}
-              <tr><td>{{ refund.recorded_at|date:'d M Y, H:i' }}</td><td>{{ refund.provider_reference|default:'Not supplied' }}</td><td>{{ refund.reason|default:'Not supplied' }}</td><td>{% if refund.recorded_by %}{{ refund.recorded_by.full_name|default:refund.recorded_by.email }}{% else %}System{% endif %}</td><td class="text-right">{% include "payments/_amount.html" with currency=payment.currency amount=refund.amount only %}</td></tr>
+              <tr><td data-label="Recorded">{{ refund.recorded_at|date:'d M Y, H:i' }}</td><td data-label="Provider reference">{{ refund.provider_reference|default:'Not supplied' }}</td><td data-label="Reason">{{ refund.reason|default:'Not supplied' }}</td><td data-label="Recorded by">{% if refund.recorded_by %}{{ refund.recorded_by.full_name|default:refund.recorded_by.email }}{% else %}System{% endif %}</td><td class="text-right" data-label="Amount">{% include "payments/_amount.html" with currency=payment.currency amount=refund.amount only %}</td></tr>
             {% endfor %}
           </tbody>
         </table>

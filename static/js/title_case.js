@@ -2,9 +2,19 @@
   "use strict";
 
   const bySelector = (selector, scope = document) => Array.from(scope.querySelectorAll(selector));
+  // Title Case rule used across the site: capitalise the first and last word
+  // and every major word (nouns, verbs, adjectives, adverbs, pronouns and any
+  // word of four or more letters). Articles, coordinating conjunctions and
+  // prepositions of three letters or fewer stay lowercase in the middle of a
+  // label ("Rate per Page", "Mark as Read"). "Up", "Out", "Off" and "In" are
+  // kept capitalised where they finish a phrasal verb ("Sign Up", "Log In").
   const titleCaseSmallWords = new Set([
-    "a", "an", "and", "at", "but", "by", "for", "in", "nor", "of", "on", "or", "so",
-    "the", "to", "up", "yet",
+    "a", "an", "and", "as", "at", "but", "by", "for", "in", "nor", "of", "on", "or", "per",
+    "so", "the", "to", "via", "vs", "yet",
+  ]);
+  const phrasalVerbs = new Set([
+    "log", "logged", "sign", "signed", "check", "checked", "follow", "top", "set", "back", "opt", "opted",
+    "plug", "drop", "dropped", "fill", "filled", "hand", "handed", "pick", "picked", "turn", "turned",
   ]);
   const titleCaseSpecialWords = new Map([
     ["ai", "AI"], ["api", "API"], ["apis", "APIs"], ["cips", "CIPS"], ["cipd", "CIPD"],
@@ -41,13 +51,21 @@
     if (!words.length) return value;
     const firstWord = words[0].index;
     const lastWord = words[words.length - 1].index;
+    let previousWord = "";
     return value.replace(titleCaseWordPattern, (word, offset) => {
       const lower = word.toLocaleLowerCase("en");
+      const before = previousWord;
+      previousWord = lower;
+      // The word after a colon starts a new phrase ("Status: In Review").
+      const afterColon = /:[\s\uE000]*$/.test(value.slice(0, offset));
       // "us" is only the country when it was written in capitals ("Contact us" stays a pronoun).
       const special = lower === "us" && word !== "US" ? null : titleCaseSpecialWords.get(lower);
       if (special) return special;
       if (lower === "i") return "I";
-      if (titleCaseSmallWords.has(lower) && offset !== firstWord && offset !== lastWord) return lower;
+      // Acronyms and reference codes keep their casing ("INV-000007", "5CO01", "PDF").
+      if (/\p{N}/u.test(word) || (/\p{L}.*\p{L}/u.test(word) && word === word.toLocaleUpperCase("en") && word !== lower)) return word;
+      const isParticle = (lower === "in" || lower === "on") && phrasalVerbs.has(before);
+      if (titleCaseSmallWords.has(lower) && offset !== firstWord && offset !== lastWord && !afterColon && !isParticle) return lower;
       return lower.charAt(0).toLocaleUpperCase("en") + lower.slice(1);
     });
   };
@@ -68,6 +86,19 @@
     ".nav-actions .nav-login", ".utility-links a", ".footer-column a", ".footer-bottom a",
     ".breadcrumbs > a", ".breadcrumbs > span", ".announcement-banner__whatsapp",
     "button", ".button", ".btn",
+    // Card names, stat labels, status pills and call-to-action labels.
+    ".wd-stat__body > span", ".wd-flag", ".attention-tile__state", ".writer-overview__status",
+    ".client-overview__status", ".turnitin-panel__status", ".turnitin-panel__title",
+    ".turnitin-panel__list strong", ".turnitin-steps strong", ".moment-card__tag",
+    ".provider-card__title", ".provider-card__cta", ".hero-turnitin-card > strong",
+    ".hero-turnitin-card__cta", ".stat-card__link", ".activity-list__link", ".text-link",
+    ".login-link", ".home-assignment-alert__cta", ".price-summary__row > span",
+    ".price-summary__total > span", ".pricing-row > span", ".trust-item > span",
+    ".value-item > span", ".hero-stat > span", ".whatsapp-float > span", ".qual-ticker__track li",
+    ".announcement-banner__body strong", ".map-placeholder > strong", ".client-action strong",
+    ".contact-detail > span > strong", ".client-finance-summary > div > span",
+    ".cd-steps__step > span:not([class])", ".cd-todo__text strong", ".cd-help strong",
+    ".filter-list a > span:not([class])", "[class*=\"course-home__level\"] > a",
   ].join(",");
   const inputButtonSelector = "input[type=\"button\"], input[type=\"submit\"], input[type=\"reset\"]";
   const titleCaseInputSelector = "input[data-title-case-value], textarea[data-title-case-value]";
@@ -77,7 +108,11 @@
     const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, {
       acceptNode(node) {
         const parent = node.parentElement;
-        if (!parent || parent.closest("svg, script, style, template, [aria-hidden=\"true\"]")) return NodeFilter.FILTER_REJECT;
+        if (!parent || parent.closest("svg, script, style, template")) return NodeFilter.FILTER_REJECT;
+        // Skip hidden decorations inside a label, but still case visible
+        // duplicate copies (such as a looping ticker) that are aria-hidden as a whole.
+        const hidden = parent.closest("[aria-hidden=\"true\"]");
+        if (hidden && hidden !== element && element.contains(hidden)) return NodeFilter.FILTER_REJECT;
         if (parent.closest(".field-help, .field__help, .helptext")) return NodeFilter.FILTER_REJECT;
         // Proper names such as "ICS Learn" or "PwC Academy" keep their own casing.
         if (parent.closest("[data-keep-case]")) return NodeFilter.FILTER_REJECT;

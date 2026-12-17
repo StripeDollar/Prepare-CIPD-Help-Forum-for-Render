@@ -163,13 +163,29 @@ class BlogPost(models.Model):
 
 
 class Review(models.Model):
+    """A learner's star rating and feedback for one completed order.
+
+    A learner's review is published as soon as it is submitted and the learner
+    cannot change it afterwards. Administrators may still edit or remove it;
+    the order itself is never changed by a review.
+    """
+
     class Status(models.TextChoices):
         PENDING = "pending", "Pending approval"
-        APPROVED = "approved", "Approved"
+        APPROVED = "approved", "Published"
         REJECTED = "rejected", "Rejected"
 
     order = models.OneToOneField(Order, on_delete=models.SET_NULL, null=True, blank=True, related_name="review")
     client = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="reviews")
+    # The writer who delivered the order when the review was written. Kept on
+    # the review so a later reassignment cannot move the rating to someone else.
+    writer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="received_reviews",
+    )
     client_name = models.CharField(max_length=305, blank=True)
     country = models.CharField(max_length=2, choices=Country.choices)
     rating = models.PositiveSmallIntegerField(validators=[MinValueValidator(1), MaxValueValidator(5)])
@@ -222,7 +238,10 @@ class Review(models.Model):
     def clean(self):
         if self.order_id and self.client_id and self.order.client_id != self.client_id:
             raise ValidationError({"client": "The review client must own the related order."})
-        if self.order_id and self.order.status != Order.Status.COMPLETED:
+        # Only a new review needs a completed order. A later revision request
+        # moves the order back into progress but never changes the review, and
+        # administrators must still be able to edit it.
+        if self._state.adding and self.order_id and self.order.status != Order.Status.COMPLETED:
             raise ValidationError({"order": "Reviews can only be submitted for completed orders."})
 
     def save(self, *args, **kwargs):
@@ -230,6 +249,55 @@ class Review(models.Model):
             self.client_name = self.client.full_name
             self.country = self.client.country
         super().save(*args, **kwargs)
+
+
+class WriterFeedback(models.Model):
+    """The writer's star rating and feedback for the learner on one order.
+
+    A writer can only leave this after the learner has reviewed the order, and
+    cannot change it afterwards. It is shown to the learner and to
+    administrators; it is never published on the public website.
+    """
+
+    order = models.OneToOneField(Order, on_delete=models.SET_NULL, null=True, blank=True, related_name="writer_feedback")
+    writer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="given_client_feedback",
+    )
+    client = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="received_writer_feedback",
+    )
+    rating = models.PositiveSmallIntegerField(validators=[MinValueValidator(1), MaxValueValidator(5)])
+    body = models.TextField(max_length=2000)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(rating__gte=1, rating__lte=5),
+                name="writer_feedback_rating_between_1_and_5",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.rating}/5 writer feedback"
+
+    @property
+    def filled_star_range(self):
+        return range(min(max(int(self.rating or 0), 0), 5))
+
+    @property
+    def empty_star_range(self):
+        return range(5 - len(self.filled_star_range))
 
 
 class FAQ(models.Model):

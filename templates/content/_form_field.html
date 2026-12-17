@@ -1,0 +1,6 @@
+{% comment %}One labelled form field (Website settings, blog posts) with its guidance and errors.{% endcomment %}<div class="field{% if wide %} field--span-all{% endif %}">
+  {% if required %}<label for="{{ field.id_for_label }}">{{ field.label }} <span class="required" aria-hidden="true">*</span></label>{% else %}{{ field.label_tag }}{% endif %}
+  {{ field }}
+  {% if field.help_text %}<span class="field__help" id="id_{{ field.name }}_help">{{ field.help_text }}</span>{% endif %}
+  {% for error in field.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+</div>

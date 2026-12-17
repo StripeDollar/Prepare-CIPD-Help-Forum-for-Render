@@ -9,6 +9,7 @@ urlpatterns = [
     path("", views.conversation_list, name="list"),
     path("mark-all/", views.messages_mark_all, name="messages_mark_all"),
     path("notifications/", views.notification_list, name="notifications"),
+    path("unread-counts/", views.unread_counts, name="unread_counts"),
     path("notifications/<int:notification_id>/open/", views.notification_open, name="notification_open"),
     path("notifications/<int:notification_id>/read-state/", views.notification_read_state, name="notification_read_state"),
     path("new/", views.conversation_start, name="start"),

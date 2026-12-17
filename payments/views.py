@@ -1,4 +1,5 @@
 import csv
+import logging
 import hashlib
 import hmac
 import json
@@ -11,8 +12,8 @@ from django.contrib import messages
 from django.core.files.base import ContentFile
 from django.core.mail import EmailMessage
 from django.core.exceptions import PermissionDenied
-from django.db import models, transaction
-from django.http import HttpResponse, HttpResponseBadRequest, HttpResponseRedirect
+from django.db import IntegrityError, models, transaction
+from django.http import FileResponse, Http404, HttpResponse, HttpResponseBadRequest, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -30,23 +31,43 @@ from .forms import (
     InvoiceForm,
     InvoiceLineItemFormSet,
     PaymentListFilterForm,
+    PaymentNoticeConfirmForm,
+    PaymentNoticeForm,
+    PaymentNoticeRejectForm,
     PaymentReportFilterForm,
     RefundPaymentForm,
     WriterPayoutListFilterForm,
     WriterPayoutStatusForm,
 )
-from .models import Invoice, InvoiceBusinessProfile, Payment, PaymentRefund, WriterPayout, totals_by_currency
+from .models import (
+    ExternalPaymentClaim,
+    Invoice,
+    InvoiceBusinessProfile,
+    Payment,
+    PaymentRefund,
+    WriterPayout,
+    amount_due_in_currency,
+    totals_by_currency,
+)
 from .invoice_pdf import render_invoice_pdf
 from .notifications import send_payment_confirmation_once
 from .services import (
+    CHECKOUT_CANCELLED,
+    CHECKOUT_PAID,
     PaymentProviderError,
     PaymentProviderUnavailable,
     PaymentVerificationError,
+    configured_providers,
     confirm_verified_payment,
     create_payment,
     create_provider_checkout,
+    fulfill_stripe_session,
+    release_checkout,
+    retrieve_stripe_session,
     verify_paystack_transaction,
 )
+
+logger = logging.getLogger(__name__)
 
 
 SETTLED_PAYMENT_STATUSES = [
@@ -155,6 +176,17 @@ def payment_list(request):
             .select_related("course_level", "unit")
             .distinct()
         )
+    payment_setup = None
+    attention_count = 0
+    if request.user.is_administrator:
+        payment_setup = payment_setup_status()
+        attention_count = Payment.objects.exclude(attention_reason="").filter(
+            status__in=[Payment.Status.SUCCEEDED, Payment.Status.PARTIALLY_REFUNDED]
+        ).count()
+        if request.GET.get("attention") == "1":
+            payments = payments.exclude(attention_reason="").filter(
+                status__in=[Payment.Status.SUCCEEDED, Payment.Status.PARTIALLY_REFUNDED]
+            )
     return render(
         request,
         "payments/payment_list.html",
@@ -162,8 +194,39 @@ def payment_list(request):
             "payments": payments,
             "payment_filter_form": payment_filter_form,
             "unpaid_orders": unpaid_orders,
+            "payment_setup": payment_setup,
+            "attention_count": attention_count,
         },
     )
+
+
+def payment_setup_status():
+    """Plain configuration checks shown to administrators (never the secrets)."""
+
+    stripe_ready = bool(settings.STRIPE_SECRET_KEY)
+    return [
+        {
+            "label": "Stripe card payments",
+            "ok": stripe_ready,
+            "detail": "Secret key set" if stripe_ready else "Add STRIPE_SECRET_KEY to enable GBP, EUR and USD card payments",
+        },
+        {
+            "label": "Stripe webhook",
+            "ok": bool(settings.STRIPE_WEBHOOK_SECRET),
+            "detail": (
+                "Signing secret set"
+                if settings.STRIPE_WEBHOOK_SECRET
+                else "Add STRIPE_WEBHOOK_SECRET so payments confirm even if the learner closes the page"
+            ),
+            "optional": not stripe_ready,
+        },
+        {
+            "label": "Paystack (USD)",
+            "ok": bool(settings.PAYSTACK_SECRET_KEY),
+            "detail": "Secret key set" if settings.PAYSTACK_SECRET_KEY else "Optional: add PAYSTACK_SECRET_KEY",
+            "optional": True,
+        },
+    ]
 
 
 @role_required(UserRole.CLIENT)
@@ -175,10 +238,34 @@ def checkout(request, order_number):
     if order.payment_status != Order.PaymentStatus.PENDING or order.status not in {Order.Status.DRAFT, Order.Status.PAYMENT_PENDING}:
         messages.info(request, "This order is not available for payment.")
         return redirect("orders:detail", order_number=order.order_number)
+    pending_notice = order.payment_claims.filter(status="submitted").first()
+    if pending_notice:
+        # Never take a second payment while support checks one made outside
+        # the website. The learner can withdraw the notice to pay online.
+        messages.info(
+            request,
+            "You told us you paid this order another way and we are checking it. Withdraw that notice if you would rather pay online.",
+        )
+        return redirect("payments:payment_notice_detail", claim_id=pending_notice.pk)
+    if request.method == "GET" and request.GET.get("provider") == "cancelled":
+        # The learner pressed back on the provider page. Close that checkout so
+        # they can choose again straight away.
+        open_checkout = Payment.objects.filter(order=order, client=request.user, status=Payment.Status.PROCESSING).first()
+        if open_checkout and _release_for_learner(request, open_checkout) == CHECKOUT_PAID:
+            return redirect("payments:detail", payment_id=open_checkout.pk)
+        if open_checkout:
+            messages.info(request, "Your previous checkout was closed. No payment was taken. You can choose a payment method again.")
+        return redirect("payments:checkout", order_number=order.order_number)
+    available_providers = configured_providers()
     form = CheckoutForm(
         request.POST or None,
         initial={"currency": order.currency},
+        available_providers=available_providers,
     )
+    open_checkout = Payment.objects.filter(order=order, status=Payment.Status.PROCESSING).order_by("-created_at").first()
+    if request.method == "POST" and not available_providers:
+        messages.error(request, "Online payment is not available right now. Please contact support to pay for this order.")
+        return redirect("payments:checkout", order_number=order.order_number)
     if request.method == "POST" and form.is_valid():
         try:
             # Lock the order while creating the provider checkout. Client edit
@@ -205,19 +292,20 @@ def checkout(request, order_number):
                             "A legacy checkout is still processing and cannot be resumed. Contact an administrator for assistance.",
                         )
                         return redirect("payments:detail", payment_id=existing_processing_payment.pk)
-                    if (
-                        existing_processing_payment.provider != form.cleaned_data["provider"]
-                        or existing_processing_payment.currency != form.cleaned_data["currency"]
-                    ):
-                        messages.info(
-                            request,
-                            "A payment checkout is already in progress. Complete or wait for that checkout before choosing another method or currency.",
-                        )
-                        return redirect("payments:detail", payment_id=existing_processing_payment.pk)
-                    if existing_processing_payment.checkout_url:
+                    same_choice = (
+                        existing_processing_payment.provider == form.cleaned_data["provider"]
+                        and existing_processing_payment.currency == form.cleaned_data["currency"]
+                    )
+                    if same_choice and existing_processing_payment.checkout_url and not _checkout_is_stale(existing_processing_payment):
                         return HttpResponseRedirect(existing_processing_payment.checkout_url)
-                    messages.info(request, "A payment checkout is already being prepared. Open the payment record for its current status.")
-                    return redirect("payments:detail", payment_id=existing_processing_payment.pk)
+                    # A different method or currency, or an old session: close
+                    # the previous checkout with the provider first. If it was
+                    # actually paid, settle it instead of charging again.
+                    outcome = _release_for_learner(request, existing_processing_payment)
+                    if outcome == CHECKOUT_PAID:
+                        return redirect("payments:detail", payment_id=existing_processing_payment.pk)
+                    if outcome != CHECKOUT_CANCELLED:
+                        return redirect("payments:detail", payment_id=existing_processing_payment.pk)
                 order.reprice_for_currency(form.cleaned_data["currency"])
                 payment = create_payment(
                     order,
@@ -236,7 +324,12 @@ def checkout(request, order_number):
                         reverse("payments:paystack_callback", kwargs={"payment_id": payment.pk})
                     )
                 else:
-                    success_url = request.build_absolute_uri(reverse("payments:detail", kwargs={"payment_id": payment.pk})) + "?provider=success"
+                    # Stripe replaces {CHECKOUT_SESSION_ID}; the return page
+                    # confirms the session with Stripe in case the webhook is late.
+                    success_url = (
+                        request.build_absolute_uri(reverse("payments:detail", kwargs={"payment_id": payment.pk}))
+                        + "?provider=success&session_id={CHECKOUT_SESSION_ID}"
+                    )
                 cancel_url = request.build_absolute_uri(reverse("payments:checkout", kwargs={"order_number": order.order_number})) + "?provider=cancelled"
                 checkout_url = create_provider_checkout(payment, success_url, cancel_url)
         except PaymentProviderError as exc:
@@ -261,14 +354,85 @@ def checkout(request, order_number):
             "form": form,
             "order": order,
             "currency_rates": PricingConfiguration.current().currency_rates(order.page_count),
+            "available_providers": available_providers,
+            "open_checkout": open_checkout,
         },
     )
+
+
+STRIPE_SESSION_LIFETIME = timedelta(hours=23)
+
+
+def _checkout_is_stale(payment):
+    """Stripe sessions expire after 24 hours; never send a learner to a dead link."""
+
+    return payment.provider == Payment.Provider.STRIPE and payment.updated_at < timezone.now() - STRIPE_SESSION_LIFETIME
+
+
+def _release_for_learner(request, payment, *, reason="The learner left or replaced the checkout."):
+    try:
+        outcome = release_checkout(payment, reason=reason)
+    except PaymentProviderUnavailable:
+        messages.info(
+            request,
+            "We could not reach the payment provider to close your previous checkout. Please try again in a few minutes.",
+        )
+        return None
+    except PaymentProviderError as exc:
+        messages.error(request, str(exc))
+        return None
+    if outcome == CHECKOUT_PAID:
+        messages.success(request, "Good news: your previous checkout was paid. No further payment is needed.")
+    elif outcome == CHECKOUT_CANCELLED:
+        log_event(request, "payment.checkout_cancelled", payment, {"order_number": payment.order.order_number})
+    else:
+        messages.info(request, "Your previous payment is still being confirmed by the provider. Please check back shortly.")
+    return outcome
+
+
+@role_required(UserRole.ADMIN, UserRole.CLIENT)
+@require_POST
+def cancel_checkout(request, payment_id):
+    """Close an unpaid checkout so the learner can start again or switch method."""
+
+    payment = _get_accessible_payment(request, payment_id)
+    if not payment.is_open:
+        messages.info(request, "This checkout is already closed.")
+        return redirect("payments:detail", payment_id=payment.pk)
+    actor = "an administrator" if request.user.is_administrator else "the learner"
+    outcome = _release_for_learner(request, payment, reason=f"Checkout cancelled by {actor}.")
+    if outcome == CHECKOUT_CANCELLED:
+        messages.success(request, "Checkout cancelled. No payment was taken.")
+        if not request.user.is_administrator:
+            return redirect("payments:checkout", order_number=payment.order.order_number)
+    return redirect("payments:detail", payment_id=payment.pk)
 
 
 @role_required(UserRole.ADMIN, UserRole.CLIENT)
 def payment_detail(request, payment_id):
     payment = _get_accessible_payment(request, payment_id)
-    return render(request, "payments/payment_detail.html", {"payment": payment})
+    session_id = request.GET.get("session_id", "")
+    if (
+        request.GET.get("provider") == "success"
+        and payment.provider == Payment.Provider.STRIPE
+        and payment.is_open
+        and session_id
+        and session_id == payment.checkout_reference
+    ):
+        # Stripe's recommended second fulfilment path: confirm on the return
+        # page as well as by webhook, using the same idempotent function.
+        try:
+            payment, _ = fulfill_stripe_session(retrieve_stripe_session(session_id))
+        except (PaymentProviderError, Payment.DoesNotExist):
+            messages.info(request, "Your payment is being confirmed. This page will show it as paid shortly.")
+        else:
+            messages.success(request, "Thank you. Your payment is confirmed.")
+        return redirect("payments:detail", payment_id=payment.pk)
+    return render(
+        request,
+        "payments/payment_detail.html",
+        {"payment": payment, "can_cancel_checkout": payment.status == Payment.Status.PROCESSING},
+    )
 
 
 @role_required(UserRole.ADMIN)
@@ -371,6 +535,9 @@ def writer_payout_manage(request, payout_id):
                 payout,
                 {"order_number": payout.order.order_number, "status": payout.status, "amount": str(payout.amount)},
             )
+            from communications.services import notify_payout_updated
+
+            notify_payout_updated(payout)
             messages.success(request, "Writer payout ledger updated.")
             return redirect("payments:writer_payout_admin_list")
     return render(request, "payments/writer_payout_manage.html", {"payout": payout, "form": form})
@@ -513,11 +680,16 @@ def paystack_callback(request, payment_id):
     return redirect("payments:detail", payment_id=payment.pk)
 
 
+STRIPE_FULFILMENT_EVENTS = {"checkout.session.completed", "checkout.session.async_payment_succeeded"}
+STRIPE_CLOSING_EVENTS = {"checkout.session.expired", "checkout.session.async_payment_failed"}
+
+
 @csrf_exempt
 @require_http_methods(["POST"])
 def stripe_webhook(request):
     """Verify Stripe's signature, then verify the authoritative session total."""
     if not settings.STRIPE_WEBHOOK_SECRET:
+        logger.error("Stripe webhook received but STRIPE_WEBHOOK_SECRET is not configured.")
         return HttpResponse(status=503)
     try:
         import stripe
@@ -530,27 +702,34 @@ def stripe_webhook(request):
     except Exception:
         return HttpResponseBadRequest("Invalid webhook signature.")
 
-    if event["type"] not in {"checkout.session.completed", "checkout.session.async_payment_succeeded"}:
+    event_type = event["type"]
+    if event_type not in STRIPE_FULFILMENT_EVENTS | STRIPE_CLOSING_EVENTS:
         return HttpResponse(status=200)
     session = event["data"]["object"]
-    metadata = session.get("metadata", {})
+    if event_type in STRIPE_CLOSING_EVENTS:
+        try:
+            payment = Payment.objects.get(
+                pk=int((session.get("metadata") or {}).get("payment_id")),
+                provider=Payment.Provider.STRIPE,
+                checkout_reference=session.get("id"),
+            )
+        except (TypeError, ValueError, Payment.DoesNotExist):
+            return HttpResponse(status=200)
+        if event_type == "checkout.session.expired":
+            payment.mark_cancelled("Stripe checkout session expired before payment.")
+        else:
+            payment.mark_failed("Stripe reported that the delayed payment failed.")
+        return HttpResponse(status=200)
     try:
-        payment = Payment.objects.select_related("order").get(
-            pk=int(metadata["payment_id"]),
-            provider=Payment.Provider.STRIPE,
-            checkout_reference=session["id"],
-        )
-        amount_matches = session.get("amount_total") == int(payment.amount * Decimal("100"))
-        currency_matches = str(session.get("currency", "")).upper() == payment.currency
-    except (KeyError, ValueError, TypeError, Payment.DoesNotExist):
-        return HttpResponseBadRequest("Unknown payment.")
-    if session.get("payment_status") != "paid" or not amount_matches or not currency_matches:
+        fulfill_stripe_session(session)
+    except Payment.DoesNotExist:
+        # Not one of this site's sessions (for example another integration on
+        # the same Stripe account). Acknowledge so Stripe stops retrying.
+        logger.warning("Ignored Stripe session %s with no matching payment.", session.get("id"))
+        return HttpResponse(status=200)
+    except PaymentVerificationError:
+        logger.error("Stripe session %s failed amount, currency or status verification.", session.get("id"))
         return HttpResponseBadRequest("Payment verification failed.")
-    provider_reference = session.get("payment_intent") or session["id"]
-    was_succeeded = payment.status == Payment.Status.SUCCEEDED
-    payment = confirm_verified_payment(payment.pk, provider_reference, {"checkout_session": session["id"]})
-    if not was_succeeded:
-        send_payment_confirmation_once(payment)
     return HttpResponse(status=200)
 
 
@@ -585,7 +764,9 @@ def paystack_webhook(request):
             checkout_reference=reference,
         )
     except Payment.DoesNotExist:
-        return HttpResponseBadRequest("Unknown payment.")
+        # Not created by this site; acknowledge so Paystack stops retrying.
+        logger.warning("Ignored Paystack reference %s with no matching payment.", reference)
+        return HttpResponse(status=200)
     try:
         _settle_verified_paystack_payment(payment, reference)
     except PaymentProviderUnavailable:
@@ -863,3 +1044,327 @@ def invoice_email(request, invoice_id):
     )
     messages.success(request, f"Invoice {invoice.invoice_number} was emailed to {invoice.customer_email}.")
     return redirect("payments:invoice_detail", invoice_id=invoice.pk)
+
+
+# --- Payments made outside the website -------------------------------------
+#
+# A learner who pays by bank transfer, mobile money or another method sends a
+# payment notice. Nothing is marked paid until an administrator finds the money
+# in the business account and confirms the notice, which records a manual
+# Payment and moves the order into Available Orders exactly like an online
+# payment. Research basis: WooCommerce keeps bank-transfer orders on hold until
+# the merchant sees the funds; Stripe and Shopify let a merchant mark an order
+# "paid outside" only after reconciling it; payment-fraud guidance warns that a
+# screenshot alone is never proof.
+
+PAYABLE_ORDER_STATUSES = {Order.Status.DRAFT, Order.Status.PAYMENT_PENDING}
+CHECKOUTS_CLEAR = "clear"
+CHECKOUTS_BLOCKED = "blocked"
+
+
+def order_awaits_payment(order):
+    return order.payment_status == Order.PaymentStatus.PENDING and order.status in PAYABLE_ORDER_STATUSES
+
+
+def open_payment_notice(order):
+    return order.payment_claims.filter(status=ExternalPaymentClaim.Status.SUBMITTED).first()
+
+
+def release_open_checkouts(order, *, reason):
+    """Close every unfinished online checkout before money is recorded another way.
+
+    Returns ``(CHECKOUTS_CLEAR, None)`` when nothing is open any more,
+    ``(CHECKOUT_PAID, payment)`` when a checkout turns out to have been paid,
+    or ``(CHECKOUTS_BLOCKED, message)`` when the provider cannot settle it yet.
+    """
+
+    for payment in Payment.objects.filter(order=order, status__in=Payment.OPEN_STATUSES):
+        try:
+            outcome = release_checkout(payment, reason=reason)
+        except PaymentProviderUnavailable:
+            return CHECKOUTS_BLOCKED, "We could not reach the payment provider to close the online checkout. Try again in a few minutes."
+        except PaymentProviderError as exc:
+            return CHECKOUTS_BLOCKED, str(exc)
+        if outcome == CHECKOUT_PAID:
+            return CHECKOUT_PAID, payment
+        if outcome != CHECKOUT_CANCELLED:
+            return CHECKOUTS_BLOCKED, "The online checkout is still being confirmed by the payment provider. Try again shortly."
+    return CHECKOUTS_CLEAR, None
+
+
+def _get_accessible_claim(request, claim_id):
+    claim = get_object_or_404(
+        ExternalPaymentClaim.objects.select_related("order", "client", "reviewed_by", "payment"), pk=claim_id
+    )
+    if not request.user.is_administrator and claim.client_id != request.user.pk:
+        raise PermissionDenied("This payment notice is not available to your account.")
+    return claim
+
+
+@role_required(UserRole.CLIENT)
+@require_http_methods(["GET", "POST"])
+def payment_notice_create(request, order_number):
+    """A learner reports a payment they made outside the website."""
+
+    order = get_object_or_404(Order.objects.select_related("client"), order_number=order_number)
+    if order.client_id != request.user.pk:
+        raise PermissionDenied("You cannot report a payment for this order.")
+    if not order_awaits_payment(order):
+        messages.info(request, "This order does not need a payment.")
+        return redirect("orders:detail", order_number=order.order_number)
+    existing = open_payment_notice(order)
+    if existing:
+        messages.info(request, "We are already checking a payment you reported for this order.")
+        return redirect("payments:payment_notice_detail", claim_id=existing.pk)
+
+    form = PaymentNoticeForm(request.POST or None, request.FILES or None, order=order)
+    if request.method == "POST" and form.is_valid():
+        outcome, detail = release_open_checkouts(order, reason="The learner reported paying outside the website.")
+        if outcome == CHECKOUT_PAID:
+            messages.success(request, "Your online payment for this order has gone through, so no other payment is needed.")
+            return redirect("payments:detail", payment_id=detail.pk)
+        if outcome == CHECKOUTS_BLOCKED:
+            form.add_error(
+                None,
+                f"{detail} Your details are kept below; attach the receipt again before sending.",
+            )
+    if request.method == "POST" and form.is_valid():
+        try:
+            with transaction.atomic():
+                locked = Order.objects.select_for_update().get(pk=order.pk)
+                if not order_awaits_payment(locked):
+                    messages.info(request, "This order does not need a payment.")
+                    return redirect("orders:detail", order_number=order.order_number)
+                claim = form.save(commit=False)
+                claim.order = locked
+                claim.client = request.user
+                claim.save()
+                log_event(
+                    request,
+                    "payment.notice_submitted",
+                    locked,
+                    {"payment_notice_id": claim.pk, "amount": str(claim.amount), "currency": claim.currency, "method": claim.method},
+                )
+                claim_id = claim.pk
+                transaction.on_commit(lambda: _notify_payment_notice_submitted(claim_id))
+        except IntegrityError:
+            existing = open_payment_notice(order)
+            messages.info(request, "We are already checking a payment you reported for this order.")
+            if existing:
+                return redirect("payments:payment_notice_detail", claim_id=existing.pk)
+            return redirect("orders:detail", order_number=order.order_number)
+        messages.success(
+            request,
+            "Thank you. We will check the payment and confirm your order, usually within one working day.",
+        )
+        return redirect("payments:payment_notice_detail", claim_id=claim.pk)
+
+    rates = PricingConfiguration.current()
+    amounts_due = [
+        {"currency": currency, "display": format_currency(amount_due_in_currency(order, currency), currency)}
+        for currency in Payment.Currency.values
+    ]
+    return render(
+        request,
+        "payments/payment_notice_form.html",
+        {
+            "order": order,
+            "form": form,
+            "amounts_due": amounts_due,
+            "words_per_page": rates.words_per_page,
+            "previous_notices": order.payment_claims.exclude(status=ExternalPaymentClaim.Status.SUBMITTED),
+        },
+    )
+
+
+def _notify_payment_notice_submitted(claim_id):
+    try:
+        from communications.services import notify_payment_notice_submitted
+
+        notify_payment_notice_submitted(ExternalPaymentClaim.objects.select_related("order", "client").get(pk=claim_id))
+    except Exception:
+        logger.exception("Could not notify administrators about payment notice %s", claim_id)
+
+
+@role_required(UserRole.ADMIN, UserRole.CLIENT)
+def payment_notice_detail(request, claim_id):
+    claim = _get_accessible_claim(request, claim_id)
+    order = claim.order
+    context = {"claim": claim, "order": order, "order_awaits_payment": order_awaits_payment(order)}
+    if request.user.is_administrator:
+        duplicates = claim.duplicate_references()
+        context.update(
+            {
+                "confirm_form": PaymentNoticeConfirmForm(claim=claim),
+                "reject_form": PaymentNoticeRejectForm(),
+                "duplicate_payments": duplicates["payments"],
+                "duplicate_notices": duplicates["notices"],
+                "settled_payment": order.payments.filter(status__in=SETTLED_PAYMENT_STATUSES).first(),
+                "open_checkout": order.payments.filter(status__in=Payment.OPEN_STATUSES).first(),
+            }
+        )
+    return render(request, "payments/payment_notice_detail.html", context)
+
+
+@role_required(UserRole.ADMIN)
+@require_POST
+def payment_notice_confirm(request, claim_id):
+    claim = _get_accessible_claim(request, claim_id)
+    form = PaymentNoticeConfirmForm(request.POST, claim=claim)
+    if not claim.is_open:
+        messages.info(request, "This payment notice has already been reviewed.")
+        return redirect("payments:payment_notice_detail", claim_id=claim.pk)
+    if not form.is_valid():
+        duplicates = claim.duplicate_references()
+        return render(
+            request,
+            "payments/payment_notice_detail.html",
+            {
+                "claim": claim,
+                "order": claim.order,
+                "order_awaits_payment": order_awaits_payment(claim.order),
+                "confirm_form": form,
+                "reject_form": PaymentNoticeRejectForm(),
+                "duplicate_payments": duplicates["payments"],
+                "duplicate_notices": duplicates["notices"],
+                "settled_payment": claim.order.payments.filter(status__in=SETTLED_PAYMENT_STATUSES).first(),
+                "open_checkout": claim.order.payments.filter(status__in=Payment.OPEN_STATUSES).first(),
+            },
+            status=400,
+        )
+    outcome, detail = release_open_checkouts(claim.order, reason="An administrator confirmed a payment made outside the website.")
+    if outcome == CHECKOUT_PAID:
+        messages.warning(
+            request,
+            "The learner's online checkout was paid, so the order is already paid. If they also paid outside the website, refund that payment and decline this notice.",
+        )
+        return redirect("payments:payment_notice_detail", claim_id=claim.pk)
+    if outcome == CHECKOUTS_BLOCKED:
+        messages.error(request, detail)
+        return redirect("payments:payment_notice_detail", claim_id=claim.pk)
+    data = form.cleaned_data
+    details = {
+        "payment_method": claim.get_method_display(),
+        "amount_received": str(data["amount_received"]),
+        "amount_due": str(data.get("amount_due", "")),
+        "paid_on": claim.paid_on.isoformat(),
+        "payer_name": claim.payer_name,
+        "learner_reference": claim.transaction_reference,
+        "paid_to": claim.paid_to,
+        "difference_accepted": bool(data.get("accept_difference")) and data["amount_received"] != data.get("amount_due"),
+    }
+    try:
+        with transaction.atomic():
+            payment = Payment.confirm_external_payment(
+                order_id=claim.order_id,
+                actor=request.user,
+                provider_reference=data["reference"],
+                confirmation_note=data["note"],
+                currency=data["currency"],
+                claim_id=claim.pk,
+                details=details,
+            )
+            log_event(
+                request,
+                "payment.notice_confirmed",
+                payment.order,
+                {"payment_id": payment.pk, "payment_notice_id": claim.pk, "amount": str(payment.amount), "currency": payment.currency},
+            )
+    except ValueError as exc:
+        messages.error(request, str(exc))
+        return redirect("payments:payment_notice_detail", claim_id=claim.pk)
+    send_payment_confirmation_once(payment)
+    messages.success(request, "Payment confirmed. The order is paid and now in Available Orders.")
+    return redirect("payments:detail", payment_id=payment.pk)
+
+
+@role_required(UserRole.ADMIN)
+@require_POST
+def payment_notice_reject(request, claim_id):
+    claim = _get_accessible_claim(request, claim_id)
+    form = PaymentNoticeRejectForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Tell the learner why the payment could not be confirmed.")
+        return redirect("payments:payment_notice_detail", claim_id=claim.pk)
+    try:
+        claim.reject(actor=request.user, reason=form.cleaned_data["reason"])
+    except ValueError as exc:
+        messages.error(request, str(exc))
+        return redirect("payments:payment_notice_detail", claim_id=claim.pk)
+    log_event(request, "payment.notice_declined", claim.order, {"payment_notice_id": claim.pk})
+    messages.success(request, "Notice declined. The learner has been told why and the order stays unpaid.")
+    return redirect("payments:payment_notice_list")
+
+
+@role_required(UserRole.CLIENT)
+@require_POST
+def payment_notice_withdraw(request, claim_id):
+    claim = _get_accessible_claim(request, claim_id)
+    try:
+        claim.withdraw(actor=request.user)
+    except ValueError as exc:
+        messages.error(request, str(exc))
+        return redirect("payments:payment_notice_detail", claim_id=claim.pk)
+    log_event(request, "payment.notice_withdrawn", claim.order, {"payment_notice_id": claim.pk})
+    messages.success(request, "Payment notice withdrawn. You can pay online or send new payment details.")
+    return redirect("orders:detail", order_number=claim.order.order_number)
+
+
+PROOF_CONTENT_TYPES = {
+    ".pdf": "application/pdf",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".webp": "image/webp",
+    ".heic": "image/heic",
+}
+
+
+@role_required(UserRole.ADMIN, UserRole.CLIENT)
+@require_GET
+def payment_notice_proof(request, claim_id):
+    """Serve a receipt privately to its learner and to administrators."""
+
+    claim = _get_accessible_claim(request, claim_id)
+    if not claim.proof:
+        raise Http404("No receipt was uploaded.")
+    try:
+        handle = claim.proof.open("rb")
+    except (FileNotFoundError, OSError) as exc:
+        raise Http404("The receipt file is no longer available.") from exc
+    suffix = Path(claim.proof.name).suffix.lower()
+    response = FileResponse(
+        handle,
+        as_attachment=request.GET.get("download") == "1" or suffix == ".heic",
+        filename=claim.proof_filename or f"receipt{suffix}",
+        content_type=PROOF_CONTENT_TYPES.get(suffix, "application/octet-stream"),
+    )
+    response["X-Content-Type-Options"] = "nosniff"
+    response["Cache-Control"] = "private, no-store"
+    response["Content-Security-Policy"] = "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox"
+    return response
+
+
+@role_required(UserRole.ADMIN)
+def payment_notice_list(request):
+    status = request.GET.get("status", ExternalPaymentClaim.Status.SUBMITTED)
+    claims = ExternalPaymentClaim.objects.select_related("order", "client", "reviewed_by")
+    if status in ExternalPaymentClaim.Status.values:
+        claims = claims.filter(status=status)
+    else:
+        status = "all"
+    counts = dict(
+        ExternalPaymentClaim.objects.order_by().values_list("status").annotate(total=models.Count("id"))
+    )
+    return render(
+        request,
+        "payments/payment_notice_list.html",
+        {
+            "claims": claims[:200],
+            "status": status,
+            "status_tabs": [
+                {"value": value, "label": label, "count": counts.get(value, 0)}
+                for value, label in ExternalPaymentClaim.Status.choices
+            ],
+        },
+    )

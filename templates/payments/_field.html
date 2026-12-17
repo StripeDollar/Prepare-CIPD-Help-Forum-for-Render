@@ -1,0 +1,6 @@
+<div class="field{% if span %} field--span-all{% endif %}">
+  {{ field.label_tag }}
+  {{ field }}
+  {% if field.help_text %}<span class="field__help">{{ field.help_text }}</span>{% endif %}
+  {% for error in field.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+</div>

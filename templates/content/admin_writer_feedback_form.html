@@ -1,0 +1,12 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Edit writer rating{% endblock %}
+{% block dashboard_role_label %}Administration{% endblock %}
+{% block dashboard_heading %}Edit writer rating{% endblock %}
+{% block dashboard_subheading %}Correct a writer's rating of a learner. The order is not changed.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'content:admin_reviews' as list_url %}
+  <div class="dashboard-page-heading"><div><a class="btn btn--text" href="{{ list_url }}?view=writer"><i data-lucide="arrow-left"></i>Back to writer ratings</a><h2 style="margin-top:14px;">Rating by {{ feedback.writer.full_name|default:'former writer' }}</h2><p>{% if feedback.order %}Order {{ feedback.order.order_number }} · learner {{ feedback.client.full_name|default:feedback.client.email }}{% else %}Order removed{% endif %}</p></div></div>
+  <section class="dashboard-panel" style="max-width:780px;"><div class="dashboard-panel__body"><form method="post">{% csrf_token %}{% if form.non_field_errors %}<div class="alert alert--error">{{ form.non_field_errors }}</div>{% endif %}<div class="form-grid"><div class="field">{{ form.rating.label_tag }}{{ form.rating }}{% for error in form.rating.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div><div class="field field--span-all">{{ form.body.label_tag }}{{ form.body }}{% for error in form.body.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div></div><div style="display:flex; gap:8px; justify-content:flex-end; margin-top:20px;"><a class="btn" href="{{ list_url }}?view=writer">Cancel</a><button class="btn btn--primary" type="submit"><i data-lucide="save"></i>Save rating</button></div></form></div></section>
+{% endblock %}

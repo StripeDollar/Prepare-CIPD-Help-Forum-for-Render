@@ -1,0 +1,31 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Your rating of the learner{% endblock %}
+{% block dashboard_heading %}Your rating of the learner{% endblock %}
+{% block dashboard_subheading %}Submitted ratings are permanent and cannot be changed.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'orders:detail' order.order_number as order_url %}
+  <div class="dashboard-page-heading">
+    <div>
+      <a class="btn btn--text" href="{{ order_url }}"><i data-lucide="arrow-left"></i>Back to order</a>
+      <h2 style="margin-top:14px;">Reviews for order {{ order.order_number }}</h2>
+      <p>{{ order.assignment_title }}</p>
+    </div>
+  </div>
+  <div class="review-layout">
+    <section class="dashboard-panel review-panel" aria-labelledby="writer-rating-heading">
+      <header class="dashboard-panel__header"><div><h3 id="writer-rating-heading">Your rating of the learner</h3><p>Visible to the learner and administrators.</p></div></header>
+      <div class="dashboard-panel__body">
+        {% include "content/_review_card.html" with item=feedback heading="" meta="Submitted" %}
+        <p class="review-locked"><i data-lucide="lock" aria-hidden="true"></i>Ratings cannot be changed after they are submitted.</p>
+      </div>
+    </section>
+    {% if review %}
+      <section class="dashboard-panel review-panel" aria-labelledby="learner-review-heading">
+        <header class="dashboard-panel__header"><div><h3 id="learner-review-heading">The learner's review</h3><p>Published on the website.</p></div></header>
+        <div class="dashboard-panel__body">{% include "content/_review_card.html" with item=review heading=review.feedback_title meta="Submitted" %}</div>
+      </section>
+    {% endif %}
+  </div>
+{% endblock %}

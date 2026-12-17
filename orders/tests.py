@@ -2119,13 +2119,15 @@ class ExternalPaymentConfirmationTests(TestCase):
         self.assertEqual(self.order.status, Order.Status.DRAFT)
         self.assertFalse(Payment.objects.filter(order=self.order).exists())
 
-    def test_existing_provider_payment_blocks_external_confirmation(self):
+    @patch("payments.views.release_checkout", return_value="still_open")
+    def test_checkout_still_open_with_provider_blocks_external_confirmation(self, release):
         Payment.objects.create(
             order=self.order,
             client=self.client_user,
             provider=Payment.Provider.STRIPE,
             amount=self.order.total_price,
             status=Payment.Status.PROCESSING,
+            checkout_reference="cs_test_open",
         )
         self.client.force_login(self.admin_user)
 
@@ -2134,12 +2136,35 @@ class ExternalPaymentConfirmationTests(TestCase):
             self.confirmation_data(),
         )
 
-        self.assertEqual(response.status_code, 200)
+        self.assertRedirects(response, reverse("orders:detail", args=[self.order.order_number]), fetch_redirect_response=False)
+        release.assert_called_once()
         self.order.refresh_from_db()
         self.assertEqual(self.order.status, Order.Status.DRAFT)
         self.assertEqual(self.order.payment_status, Order.PaymentStatus.PENDING)
-        self.assertEqual(Payment.objects.filter(order=self.order).count(), 1)
         self.assertFalse(Payment.objects.filter(order=self.order, provider=Payment.Provider.MANUAL).exists())
+
+    @patch("payments.notifications.send_payment_confirmation_once")
+    def test_abandoned_online_checkout_does_not_block_external_confirmation(self, send_confirmation):
+        Payment.objects.create(
+            order=self.order,
+            client=self.client_user,
+            provider=Payment.Provider.STRIPE,
+            amount=self.order.total_price,
+            status=Payment.Status.CANCELLED,
+            checkout_reference="cs_test_abandoned",
+        )
+        self.client.force_login(self.admin_user)
+
+        response = self.client.post(
+            reverse("orders:confirm_external_payment", args=[self.order.order_number]),
+            self.confirmation_data(),
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.payment_status, Order.PaymentStatus.PAID)
+        self.assertEqual(self.order.status, Order.Status.AVAILABLE)
+        self.assertTrue(Payment.objects.filter(order=self.order, provider=Payment.Provider.MANUAL, status=Payment.Status.SUCCEEDED).exists())
 
     @patch("payments.notifications.send_payment_confirmation_once")
     def test_duplicate_confirmation_is_rejected_and_keeps_one_payment(self, send_confirmation):
@@ -2356,3 +2381,37 @@ class OrderBidWorkflowTests(TestCase):
         self.assertEqual(assign_response.status_code, 200)
         self.assertContains(assign_response, "Writer bid requests")
         self.assertContains(assign_response, self.writer.full_name)
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class ClientStatusRouteTests(TestCase):
+    """Learners must cancel through the dedicated flow, never the generic status route."""
+
+    def test_client_cannot_cancel_through_the_generic_status_route(self):
+        learner = User.objects.create_user(
+            email="route-learner@example.test",
+            password="Strong!Pass123",
+            first_name="Route",
+            last_name="Learner",
+            phone_number="+447700907001",
+            country=Country.UNITED_KINGDOM,
+            role=UserRole.CLIENT,
+            is_email_verified=True,
+        )
+        level = CourseLevel.objects.create(provider="CIPD", level=3)
+        order = Order.objects.create(
+            client=learner,
+            course_level=level,
+            assignment_title="Draft",
+            assignment_description="Brief.",
+            word_count=275,
+            referencing_style="Harvard",
+            deadline=timezone.now() + timedelta(days=5),
+        )
+        self.client.force_login(learner)
+
+        response = self.client.post(reverse("orders:update_status", args=[order.order_number]), {"status": Order.Status.CANCELLED})
+
+        self.assertEqual(response.status_code, 403)
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.DRAFT)

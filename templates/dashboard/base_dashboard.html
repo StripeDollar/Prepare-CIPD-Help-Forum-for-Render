@@ -40,34 +40,43 @@
   {% url 'catalog:admin_levels' as course_levels_url %}
   {% url 'accounts:profile' as settings_url %}
   {% url 'accounts:logout' as logout_url %}
-  <div class="dashboard-shell">
+  {% url 'communications:unread_counts' as live_counts_url %}
+  <div class="dashboard-shell{% if user.role == 'writer' or user.role == 'client' %}{% if not user.is_administrator %} dashboard-shell--tabbar{% endif %}{% endif %}" data-live-alerts data-live-url="{{ live_counts_url }}" data-live-messages="{{ unread_messages_count|default:0 }}" data-live-notifications="{{ unread_notifications_count|default:0 }}" data-live-quotes="{{ unread_quote_requests_count|default:0 }}" data-live-contacts="{{ unread_contact_requests_count|default:0 }}" data-live-messages-url="{{ messages_url }}" data-live-notifications-url="{{ notifications_url }}" data-live-quotes-url="{{ quote_requests_url }}" data-live-contacts-url="{{ contact_requests_url }}">
+    <script>try{if(JSON.parse(localStorage.getItem("cipd.dashboard.rail"))===true&&window.matchMedia("(min-width: 901px)").matches){document.body.classList.add("dashboard-rail");}}catch(e){}</script>
     <div class="dashboard-sidebar__scrim" data-dashboard-scrim></div>
-    <aside class="dashboard-sidebar" data-dashboard-sidebar aria-label="Dashboard navigation">
-      <a class="dashboard-brand" href="{% if user.is_administrator %}{{ admin_dashboard_url|default:'#' }}{% elif user.role == 'writer' %}{{ writer_dashboard_url|default:'#' }}{% else %}{{ client_dashboard_url|default:'#' }}{% endif %}">
-        <span class="dashboard-brand__mark"><i data-lucide="graduation-cap"></i></span>
-        <span>
-          <span class="dashboard-brand__name">CIPD Help Forum</span>
-          <span class="dashboard-brand__role">{% block dashboard_role_label %}Client workspace{% endblock %}</span>
-        </span>
-      </a>
+    <aside class="dashboard-sidebar" id="dashboard-sidebar" data-dashboard-sidebar aria-label="Dashboard navigation">
+      <div class="dashboard-sidebar__head">
+        <a class="dashboard-brand" href="{% if user.is_administrator %}{{ admin_dashboard_url|default:'#' }}{% elif user.role == 'writer' %}{{ writer_dashboard_url|default:'#' }}{% else %}{{ client_dashboard_url|default:'#' }}{% endif %}">
+          <span class="dashboard-brand__mark"><i data-lucide="graduation-cap" aria-hidden="true"></i></span>
+          <span class="dashboard-brand__text">
+            <span class="dashboard-brand__name">CIPD Help Forum</span>
+            <span class="dashboard-brand__role">{% block dashboard_role_label %}{% if user.is_administrator %}Administration{% elif user.role == 'writer' %}Writer workspace{% elif user.role == 'client' %}Learner workspace{% else %}Client workspace{% endif %}{% endblock %}</span>
+          </span>
+        </a>
+        <button class="dashboard-sidebar__icon-button dashboard-rail-toggle" type="button" aria-label="Collapse sidebar" aria-pressed="false" title="Collapse sidebar" data-dashboard-rail-toggle><i data-lucide="panel-left-close" aria-hidden="true"></i></button>
+        <button class="dashboard-sidebar__icon-button dashboard-drawer-close" type="button" aria-label="Close navigation" data-dashboard-close><i data-lucide="x" aria-hidden="true"></i></button>
+      </div>
 
-      <nav class="dashboard-nav">
+      <form class="dashboard-search dashboard-search--drawer" method="get" action="{{ orders_url|default:'' }}" role="search">
+        <label class="visually-hidden" for="dashboard-drawer-search">Search orders</label>
+        <i data-lucide="search" aria-hidden="true"></i>
+        <input id="dashboard-drawer-search" name="order_number" value="{{ request.GET.order_number|default:'' }}" placeholder="Search order number" inputmode="search" autocomplete="off">
+      </form>
+
+      <nav class="dashboard-nav" aria-label="Main">
         {% block dashboard_nav %}
+          {% if user.is_administrator %}
+            {% include "dashboard/partials/_admin_nav.html" %}
+          {% elif user.role == 'writer' %}
+            {% include "dashboard/partials/_writer_nav.html" %}
+          {% elif user.role == 'client' %}
+            {% include "dashboard/partials/_client_nav.html" %}
+          {% else %}
           <div class="dashboard-nav__group">
             <span class="dashboard-nav__label">Workspace</span>
-            {% if user.is_administrator %}
-              <a class="dashboard-nav__link" href="{{ admin_dashboard_url|default:'#' }}"><i data-lucide="layout-dashboard"></i>Overview</a>
-              <a class="dashboard-nav__link" href="{{ orders_url|default:'#' }}"><i data-lucide="clipboard-list"></i>All orders</a>
-              <a class="dashboard-nav__link" href="{{ admin_order_create_url|default:'#' }}"><i data-lucide="plus-circle"></i>Create order</a>
-            {% elif user.role == 'writer' %}
-              <a class="dashboard-nav__link" href="{{ writer_dashboard_url|default:'#' }}"><i data-lucide="layout-dashboard"></i>Overview</a>
-              <a class="dashboard-nav__link" href="{{ orders_url|default:'#' }}?status=available"><i data-lucide="inbox"></i>Available orders</a>
-              <a class="dashboard-nav__link" href="{{ orders_url|default:'#' }}?status=in_progress"><i data-lucide="pen-line"></i>My work</a>
-            {% else %}
               <a class="dashboard-nav__link" href="{{ client_dashboard_url|default:'#' }}"><i data-lucide="layout-dashboard"></i>Overview</a>
               <a class="dashboard-nav__link" href="{{ order_create_url|default:'#' }}"><i data-lucide="plus-circle"></i>New order</a>
               <a class="dashboard-nav__link" href="{{ orders_url|default:'#' }}"><i data-lucide="clipboard-list"></i>My orders</a>
-            {% endif %}
           </div>
           {% if user.role == 'client' %}
             <div class="dashboard-nav__group">
@@ -82,69 +91,39 @@
               <span class="dashboard-nav__label">Account</span>
               <a class="dashboard-nav__link" href="{{ settings_url|default:'#' }}"><i data-lucide="user-round"></i>Profile settings</a>
             </div>
-          {% else %}
-            <div class="dashboard-nav__group">
-              {% if user.is_administrator %}
-                <span class="dashboard-nav__label">People</span>
-                <a class="dashboard-nav__link" href="{{ client_list_url|default:'#' }}"><i data-lucide="users-round"></i>Clients</a>
-                <a class="dashboard-nav__link" href="{{ writer_list_url|default:'#' }}"><i data-lucide="pen-tool"></i>Writers</a>
-                <a class="dashboard-nav__link" href="{{ writer_create_url|default:'#' }}"><i data-lucide="user-plus"></i>Add writer</a>
-              {% endif %}
-            </div>
-            {% if user.is_administrator %}
-              <div class="dashboard-nav__group">
-                <span class="dashboard-nav__label">Finance</span>
-                <a class="dashboard-nav__link" href="{{ payments_url|default:'#' }}"><i data-lucide="credit-card"></i>Payments</a>
-                <a class="dashboard-nav__link{% if request.resolver_match.url_name == 'invoice_list' or request.resolver_match.url_name == 'invoice_create' or request.resolver_match.url_name == 'invoice_business_profile' or request.resolver_match.url_name == 'invoice_detail' or request.resolver_match.url_name == 'invoice_edit' %} is-active{% endif %}" href="{{ invoice_list_url|default:'#' }}"><i data-lucide="file-text"></i>Invoices</a>
-                <a class="dashboard-nav__link" href="{{ payment_report_url|default:'#' }}"><i data-lucide="chart-no-axes-combined"></i>Revenue reports</a>
-                <a class="dashboard-nav__link" href="{{ pricing_settings_url|default:'#' }}"><i data-lucide="calculator"></i>Order pricing</a>
-              </div>
-              <div class="dashboard-nav__group">
-                <span class="dashboard-nav__label">Website</span>
-                <a class="dashboard-nav__link" href="{{ admin_portfolio_url|default:'#' }}"><i data-lucide="folder-kanban"></i>Portfolio</a>
-                <a class="dashboard-nav__link" href="{{ admin_reviews_url|default:'#' }}"><i data-lucide="star"></i>Reviews</a>
-                <a class="dashboard-nav__link" href="{{ admin_blogs_url|default:'#' }}"><i data-lucide="newspaper"></i>Blogs</a>
-                <a class="dashboard-nav__link" href="{{ course_levels_url|default:'#' }}"><i data-lucide="graduation-cap"></i>Courses and units</a>
-                <a class="dashboard-nav__link" href="{{ admin_faqs_url|default:'#' }}"><i data-lucide="circle-help"></i>FAQ</a>
-                <a class="dashboard-nav__link" href="{{ site_settings_url|default:'#' }}"><i data-lucide="globe-2"></i>Website settings</a>
-              </div>
-            {% endif %}
-            <div class="dashboard-nav__group">
-              <span class="dashboard-nav__label">Account</span>
-              <a class="dashboard-nav__link" href="{{ messages_url|default:'#' }}" aria-label="Messages{% if unread_messages_count %}, {{ unread_messages_count }} unread{% endif %}"><i data-lucide="messages-square"></i>Messages{% if unread_messages_count %}<span class="dashboard-nav__badge" aria-hidden="true">{{ unread_messages_count }}</span>{% endif %}</a>
-              <a class="dashboard-nav__link" href="{{ notifications_url|default:'#' }}" aria-label="Notifications{% if unread_notifications_count %}, {{ unread_notifications_count }} unread{% endif %}"><i data-lucide="bell-ring"></i>Notifications{% if unread_notifications_count %}<span class="dashboard-nav__badge dashboard-nav__badge--notification" aria-hidden="true">{{ unread_notifications_count }}</span>{% endif %}</a>
-              {% if user.is_administrator %}<a class="dashboard-nav__link" href="{{ quote_requests_url|default:'#' }}" aria-label="Quote requests{% if unread_quote_requests_count %}, {{ unread_quote_requests_count }} unread{% endif %}"><i data-lucide="file-question"></i>Quote requests{% if unread_quote_requests_count %}<span class="dashboard-nav__badge" aria-hidden="true">{{ unread_quote_requests_count }}</span>{% endif %}</a>{% endif %}
-              {% if user.is_administrator %}<a class="dashboard-nav__link" href="{{ contact_requests_url|default:'#' }}" aria-label="Contact enquiries{% if unread_contact_requests_count %}, {{ unread_contact_requests_count }} unread{% endif %}"><i data-lucide="mail"></i>Contact enquiries{% if unread_contact_requests_count %}<span class="dashboard-nav__badge" aria-hidden="true">{{ unread_contact_requests_count }}</span>{% endif %}</a>{% endif %}
-              {% if user.is_administrator %}<a class="dashboard-nav__link" href="{{ complaint_admin_list_url|default:'#' }}"><i data-lucide="message-square-warning"></i>Complaints</a>{% endif %}
-              {% if user.is_administrator %}<a class="dashboard-nav__link" href="{{ activity_url|default:'#' }}"><i data-lucide="history"></i>Activity log</a>{% endif %}
-              <a class="dashboard-nav__link" href="{{ settings_url|default:'#' }}"><i data-lucide="settings-2"></i>Settings</a>
-              <a class="dashboard-nav__link" href="{{ change_password_url|default:'#' }}"><i data-lucide="key-round"></i>Security</a>
-            </div>
+          {% endif %}
           {% endif %}
         {% endblock %}
       </nav>
 
       <div class="dashboard-sidebar__footer">
         <div class="dashboard-account">
-          <span class="dashboard-avatar">{{ user.first_name|default:'U'|slice:':1' }}{{ user.last_name|default:''|slice:':1' }}</span>
-          <span>
+          <span class="dashboard-avatar" aria-hidden="true">{{ user.first_name|default:'U'|slice:':1' }}{{ user.last_name|default:''|slice:':1' }}</span>
+          <span class="dashboard-account__text">
             <span class="dashboard-account__name">{{ user.full_name|default:user.email|default:'Your account' }}</span>
-            <span class="dashboard-account__meta">{{ user_role_label|default:'Signed in' }}</span>
+            <span class="dashboard-account__meta">{% if user.is_administrator %}Administrator{% elif user.role == 'writer' %}Writer{% elif user.role == 'client' %}Client{% else %}{{ user_role_label|default:'Signed in' }}{% endif %}</span>
           </span>
         </div>
-        {% if logout_url %}
-          <form method="post" action="{{ logout_url }}">
-            {% csrf_token %}
-            <button class="dashboard-nav__link dashboard-nav__button" type="submit"><i data-lucide="log-out"></i>Sign out</button>
-          </form>
-        {% endif %}
+        <div class="dashboard-account__actions{% if user.is_administrator or user.role == 'writer' or user.role == 'client' %} dashboard-account__actions--grid{% endif %}">
+          {% if user.is_administrator or user.role == 'writer' or user.role == 'client' %}
+            <a class="dashboard-nav__link dashboard-nav__link--compact{% if nav_active == 'profile' %} is-active{% endif %}" href="{{ settings_url|default:'#' }}"{% if nav_active == 'profile' %} aria-current="page"{% endif %} data-nav-label="My profile"><i data-lucide="user-round" aria-hidden="true"></i><span class="dashboard-nav__text">Profile</span></a>
+            <a class="dashboard-nav__link dashboard-nav__link--compact{% if nav_active == 'security' %} is-active{% endif %}" href="{{ change_password_url|default:'#' }}"{% if nav_active == 'security' %} aria-current="page"{% endif %} data-nav-label="Security"><i data-lucide="key-round" aria-hidden="true"></i><span class="dashboard-nav__text">Security</span></a>
+            <a class="dashboard-nav__link dashboard-nav__link--compact" href="/" data-nav-label="View website"><i data-lucide="external-link" aria-hidden="true"></i><span class="dashboard-nav__text">Website</span></a>
+          {% endif %}
+          {% if logout_url %}
+            <form method="post" action="{{ logout_url }}">
+              {% csrf_token %}
+              <button class="dashboard-nav__link dashboard-nav__button dashboard-nav__link--compact dashboard-nav__signout" type="submit" data-nav-label="Sign out"><i data-lucide="log-out" aria-hidden="true"></i><span class="dashboard-nav__text">Sign out</span></button>
+            </form>
+          {% endif %}
+        </div>
       </div>
     </aside>
 
     <main class="dashboard-main">
       <header class="dashboard-header">
-        <button class="icon-button dashboard-menu-button" type="button" aria-label="Open navigation" aria-expanded="false" data-dashboard-menu>
-          <i data-lucide="menu"></i>
+        <button class="icon-button dashboard-menu-button" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="dashboard-sidebar" data-dashboard-menu>
+          <i data-lucide="menu" aria-hidden="true"></i>
         </button>
         <div class="dashboard-header__title">
           <h1>{% block dashboard_header %}{% block dashboard_heading %}Dashboard{% endblock %}{% endblock %}</h1>
@@ -156,9 +135,21 @@
             <i data-lucide="search"></i>
             <input id="dashboard-global-search" name="order_number" value="{{ request.GET.order_number|default:'' }}" placeholder="Search order number">
           </form>
-          <a class="icon-button" href="{{ messages_url|default:'#' }}" aria-label="Messages{% if unread_messages_count %}, {{ unread_messages_count }} unread{% endif %}" title="Messages{% if unread_messages_count %}, {{ unread_messages_count }} unread{% endif %}"><i data-lucide="message-square"></i>{% if unread_messages_count %}<span class="icon-button__badge" aria-hidden="true">{{ unread_messages_count }}</span>{% endif %}</a>
-          <a class="icon-button" href="{{ notifications_url|default:'#' }}" aria-label="Notifications{% if unread_notifications_count %}, {{ unread_notifications_count }} unread{% endif %}" title="Notifications{% if unread_notifications_count %}, {{ unread_notifications_count }} unread{% endif %}"><i data-lucide="bell"></i>{% if unread_notifications_count %}<span class="icon-button__badge" aria-hidden="true">{{ unread_notifications_count }}</span>{% endif %}</a>
-          <a class="icon-button" href="{{ settings_url|default:'#' }}" aria-label="Settings" title="Settings"><i data-lucide="settings"></i></a>
+          <a class="icon-button" href="{{ messages_url|default:'#' }}" data-live-count="messages" data-live-label="Messages" aria-label="Messages{% if unread_messages_count %}, {{ unread_messages_count }} unread{% endif %}" title="Messages{% if unread_messages_count %}, {{ unread_messages_count }} unread{% endif %}"><i data-lucide="message-square"></i>{% if unread_messages_count %}<span class="icon-button__badge" aria-hidden="true">{{ unread_messages_count }}</span>{% endif %}</a>
+          <a class="icon-button dashboard-bell" href="{{ notifications_url|default:'#' }}" data-live-count="notifications" data-live-label="Notifications" data-live-bell aria-label="Notifications{% if unread_notifications_count %}, {{ unread_notifications_count }} unread{% endif %}" title="Notifications{% if unread_notifications_count %}, {{ unread_notifications_count }} unread{% endif %}"><i data-lucide="bell"></i>{% if unread_notifications_count %}<span class="icon-button__badge" aria-hidden="true">{{ unread_notifications_count }}</span>{% endif %}</a>
+          <button class="icon-button dashboard-sound-toggle" type="button" aria-label="Alert sound" aria-pressed="true" title="Alert sound is on" data-live-sound-toggle><i class="dashboard-sound-toggle__on" data-lucide="volume-2" aria-hidden="true"></i><i class="dashboard-sound-toggle__off" data-lucide="volume-x" aria-hidden="true"></i></button>
+          {% if user.is_administrator %}
+            <details class="dashboard-quick-create" data-quick-create>
+              <summary class="btn btn--primary dashboard-quick-create__toggle" aria-label="Create new"><i data-lucide="plus" aria-hidden="true"></i><span class="dashboard-quick-create__label">New</span><i class="dashboard-quick-create__chevron" data-lucide="chevron-down" aria-hidden="true"></i></summary>
+              <div class="dashboard-quick-create__menu">
+                <a href="{{ admin_order_create_url|default:'#' }}"><i data-lucide="clipboard-plus" aria-hidden="true"></i><span><strong>Order</strong><small>Create an order for a client</small></span></a>
+                <a href="{{ writer_create_url|default:'#' }}"><i data-lucide="user-plus" aria-hidden="true"></i><span><strong>Writer</strong><small>Add a writer account</small></span></a>
+                {% url 'payments:invoice_create' as invoice_create_url %}<a href="{{ invoice_create_url|default:'#' }}"><i data-lucide="file-plus-2" aria-hidden="true"></i><span><strong>Invoice</strong><small>Issue a new invoice</small></span></a>
+              </div>
+            </details>
+          {% elif user.role != 'writer' and user.role != 'client' %}
+            <a class="icon-button" href="{{ settings_url|default:'#' }}" aria-label="Settings" title="Settings"><i data-lucide="settings"></i></a>
+          {% endif %}
         </div>
       </header>
 
@@ -166,6 +157,7 @@
         {% block dashboard_content %}{% endblock %}
       </div>
     </main>
+    {% if user.role == 'writer' and not user.is_administrator %}{% include "dashboard/partials/_writer_tabbar.html" %}{% elif user.role == 'client' and not user.is_administrator %}{% include "dashboard/partials/_client_tabbar.html" %}{% endif %}
   </div>
 {% endblock %}
 

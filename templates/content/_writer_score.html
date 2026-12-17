@@ -1,0 +1,24 @@
+{# Writer rating out of 100%. Expects `rating` (content.ratings.WriterRating); optional `score_compact`. #}
+<div class="writer-score">
+  {% if rating.has_score %}
+    <div class="writer-score__ring" style="--score: {{ rating.score }};" role="img" aria-label="Writer rating {{ rating.score }} percent"><span>{{ rating.score }}%</span></div>
+  {% else %}
+    <div class="writer-score__ring writer-score__ring--empty" style="--score: 0;" role="img" aria-label="No writer rating yet"><span>No rating<br>yet</span></div>
+  {% endif %}
+  <div class="writer-score__body">
+    <p class="writer-score__title" data-title-case>Writer Rating</p>
+    {% if rating.has_score %}
+      <span class="writer-score__stars">{% with stars=rating.average_stars %}<strong>{{ stars }} / 5 stars</strong>{% endwith %} · from {{ rating.review_count }} review{{ rating.review_count|pluralize }}</span>
+    {% else %}
+      <span class="writer-score__stars">A rating appears after the first learner review of a completed order.</span>
+    {% endif %}
+  </div>
+</div>
+{% if not score_compact %}
+<dl class="writer-score__parts">
+  <div class="writer-score__part"><dt>Learner satisfaction</dt><dd>{% if rating.satisfaction_percent is not None %}{{ rating.satisfaction_percent }}%{% else %}--{% endif %}</dd><small>Star ratings · 70%</small></div>
+  <div class="writer-score__part"><dt>Right first time</dt><dd>{{ rating.first_time_percent }}%</dd><small>{{ rating.revised_count }} of {{ rating.completed_count }} needed revision · 15%</small></div>
+  <div class="writer-score__part"><dt>Completion</dt><dd>{{ rating.completion_percent }}%</dd><small>{{ rating.cancelled_count }} cancelled · 15%</small></div>
+</dl>
+<p class="writer-score__note">Calculated from published learner reviews, revision requests and cancellations on the writer's assigned orders.</p>
+{% endif %}

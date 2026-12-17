@@ -33,6 +33,7 @@
           <div class="detail-list" style="margin:18px 0 0;">
             <div><span class="detail-list__label">Writer ID</span><strong class="detail-list__value">{{ user.account_code|default:'Pending' }}</strong></div>
           </div>
+          {% if writer_score %}<div class="profile-writer-score" style="margin-top:18px;">{% include "content/_writer_score.html" with rating=writer_score score_compact=True %}</div>{% endif %}
         {% elif user.role == 'client' %}
           <div class="detail-list" style="margin:18px 0 0;">
             <div><span class="detail-list__label">Client ID</span><strong class="detail-list__value">{{ user.account_code|default:'Pending' }}</strong></div>

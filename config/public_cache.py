@@ -19,7 +19,6 @@ PUBLIC_HTML_PATHS = frozenset(
         "/cips-assignment-support/",
         "/international-assignment-support/",
         "/what-we-do/",
-        "/learning-centres/",
         "/what-we-do/cipd-assessment-units/",
         "/what-we-do/cmi-assessment-units/",
         "/what-we-do/cips-assignment-modules/",

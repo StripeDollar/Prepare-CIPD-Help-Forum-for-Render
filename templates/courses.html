@@ -3,6 +3,14 @@
 {% block title %}Courses | CIPD Help Forum{% endblock %}
 {% block meta_description %}Browse active CIPD, CMI and CIPS course levels and units before requesting academic support for your assignment brief.{% endblock %}
 
+{% block extra_head %}
+  {% if provider_label %}
+  {% url 'courses' as courses_path %}
+  {% include "partials/_page_schema.html" with schema_type="CollectionPage" page_name=provider_label|add:" courses" page_description="Active course levels and units for this awarding body, with support available for each assignment brief." crumb=provider_label parent_name="Courses" parent_url=public_site_url|add:courses_path %}
+  {% else %}
+  {% include "partials/_page_schema.html" with schema_type="CollectionPage" page_name="CIPD, CMI and CIPS Course Directory" page_description="Active CIPD, CMI and CIPS course levels and units, with support available for each assignment brief." crumb="Courses" %}
+  {% endif %}
+{% endblock %}
 {% block content %}
 <section class="page-hero">
   <div class="container">

@@ -31,7 +31,7 @@
   </div>
   <section class="dashboard-panel">
     <div class="table-wrap">
-      <table class="dashboard-table notification-table">
+      <table class="dashboard-table notification-table dashboard-table--stack">
         <thead><tr><th>Update</th><th>Order</th><th>Received</th><th>Status</th></tr></thead>
         <tbody>
           {% for notification in notifications %}
@@ -43,11 +43,11 @@
               <td>{{ notification.created_at|date:"d M Y, H:i" }}</td>
               <td>
                 {% if notification.read_at %}
-                  <span class="status-badge status-badge--completed">Read</span>
+                  <span class="read-state read-state--read"><i data-lucide="check-check" aria-hidden="true"></i>Read</span>
                   {% if notification.link %}<form method="post" action="{{ notification_open_url }}" style="margin-top:8px;">{% csrf_token %}<button class="btn btn--sm" type="submit">Open</button></form>{% endif %}
                   <form method="post" action="{{ notification_state_url }}" style="margin-top:8px;">{% csrf_token %}<input type="hidden" name="action" value="unread"><button class="btn btn--sm" type="submit">Mark unread</button></form>
                 {% else %}
-                  <span class="status-badge status-badge--pending">Unread</span>
+                  <span class="read-state read-state--unread">Unread</span>
                   <form method="post" action="{{ notification_open_url }}" style="margin-top:8px;">{% csrf_token %}<button class="btn btn--sm" type="submit">{% if notification.link %}Open{% else %}Mark read{% endif %}</button></form>
                 {% endif %}
               </td>

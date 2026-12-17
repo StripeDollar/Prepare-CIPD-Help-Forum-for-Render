@@ -1,0 +1,1 @@
+{# Payment notice status badge. Expects `claim`. #}<span class="status-badge status-badge--{% if claim.status == 'confirmed' %}paid{% elif claim.status == 'submitted' %}in_progress{% elif claim.status == 'rejected' %}cancelled{% else %}pending{% endif %}">{{ claim.get_status_display }}</span>

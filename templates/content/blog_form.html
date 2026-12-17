@@ -7,58 +7,56 @@
 {% block dashboard_subheading %}Create a learning resource for the public knowledge hub.{% endblock %}
 
 {% block dashboard_content %}
-  {% url 'blog' as blog_list_url %}
+  {% url 'content:admin_blog_list' as admin_blog_list_url %}
   <div class="dashboard-page-heading">
     <div>
-      <a class="btn btn--text" href="{{ blog_list_url }}"><i data-lucide="arrow-left"></i>Back to learning hub</a>
-      <h2 style="margin-top:14px;">{% if is_edit %}Edit blog post{% else %}Create blog post{% endif %}</h2>
-      <p>Set the publication state before sharing a resource publicly.</p>
+      <a class="btn btn--text" href="{{ admin_blog_list_url }}"><i data-lucide="arrow-left"></i>Back to blogs</a>
+      <p style="margin-top:10px;">Fill in the post, choose who can see it, then save. Fields marked <span class="required" aria-hidden="true">*</span><span class="visually-hidden">with an asterisk</span> are required.</p>
     </div>
+    {% if is_edit and post.status == "published" %}{% url 'blog_detail' slug=post.slug as live_post_url %}<a class="btn" href="{{ live_post_url }}" target="_blank" rel="noopener"><i data-lucide="external-link"></i>View live post</a>{% endif %}
   </div>
 
   <section class="dashboard-panel" style="max-width:940px;">
     <div class="dashboard-panel__body">
-      <form method="post" enctype="multipart/form-data">
+      <form class="form-guided" method="post" enctype="multipart/form-data">
         {% csrf_token %}
         {% if form.non_field_errors %}<div class="alert alert--error">{{ form.non_field_errors }}</div>{% endif %}
-        <div class="form-grid">
-          {% include "orders/_course_unit_picker.html" with picker_catalogue_id="blog-course-unit-catalogue" %}
-          <div class="field field--span-all">
-            {{ form.title.label_tag }}
-            {{ form.title }}
-            {% for error in form.title.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
-          </div>
-          <div class="field">
-            {{ form.slug.label_tag }}
-            {{ form.slug }}
-            <span class="field__help">Leave this blank to generate a URL from the title.</span>
-            {% for error in form.slug.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
-          </div>
-          <div class="field">
-            {{ form.status.label_tag }}
-            {{ form.status }}
-            {% for error in form.status.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
-          </div>
-          <div class="field field--span-all">
-            {{ form.body.label_tag }}
-            {{ form.body }}
-            {% for error in form.body.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
-          </div>
-          <div class="field">
-            {{ form.featured_image.label_tag }}
-            {{ form.featured_image }}
-            {% for error in form.featured_image.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
-          </div>
-          <div class="field">
-            {{ form.document.label_tag }}
-            {{ form.document }}
-            <span class="field__help">Optional PDF or DOCX. Published documents are displayed as watermarked image pages instead of source documents.</span>
-            {% for error in form.document.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+
+        <div class="form-section" style="margin-top:0; padding-top:0; border-top:0;">
+          <h3 class="form-section__heading">Post content</h3>
+          <div class="form-grid">
+            {% include "content/_form_field.html" with field=form.title wide=True required=True %}
+            {% include "content/_form_field.html" with field=form.body wide=True required=True %}
           </div>
         </div>
+
+        <div class="form-section">
+          <h3 class="form-section__heading">Course and unit <span class="form-section__optional">(optional)</span></h3>
+          <p class="form-section__intro">Link the post to a qualification so readers can find it by course. Leave as a general post if it covers several.</p>
+          <div class="form-grid">
+            {% include "orders/_course_unit_picker.html" with picker_catalogue_id="blog-course-unit-catalogue" %}
+          </div>
+        </div>
+
+        <div class="form-section">
+          <h3 class="form-section__heading">Image and document <span class="form-section__optional">(optional)</span></h3>
+          <div class="form-grid">
+            {% include "content/_form_field.html" with field=form.featured_image %}
+            {% include "content/_form_field.html" with field=form.document %}
+          </div>
+        </div>
+
+        <div class="form-section">
+          <h3 class="form-section__heading">Publishing</h3>
+          <div class="form-grid">
+            {% include "content/_form_field.html" with field=form.status %}
+            {% include "content/_form_field.html" with field=form.slug %}
+          </div>
+        </div>
+
         {{ form.course_unit_picker_data|json_script:"blog-course-unit-catalogue" }}
         <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:20px;">
-          <a class="btn" href="{{ blog_list_url }}">Cancel</a>
+          <a class="btn" href="{{ admin_blog_list_url }}">Cancel</a>
           <button class="btn btn--primary" type="submit"><i data-lucide="save"></i>{% if is_edit %}Save changes{% else %}Save blog post{% endif %}</button>
         </div>
       </form>

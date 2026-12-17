@@ -414,8 +414,8 @@ class OrderStatusForm(forms.Form):
             return {
                 Order.Status.ASSIGNED: {Order.Status.IN_PROGRESS},
             }.get(order.status, set())
-        if self.actor.role == UserRole.CLIENT and order.client_id == self.actor.pk:
-            return {Order.Status.CANCELLED} if order.status in {Order.Status.DRAFT, Order.Status.PAYMENT_PENDING} else set()
+        # Learners cancel through the dedicated cancellation flow, which asks
+        # for a reason, checks for an open checkout and notifies the team.
         return set()
 
     def clean_status(self):

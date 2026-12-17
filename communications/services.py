@@ -959,3 +959,266 @@ def notify_message_recipients(message: Message, *, dashboard_url: str) -> None:
                 extra={"message_id": message.pk, "recipient_id": recipient.pk},
                 exc_info=True,
             )
+
+
+def notify_client_review_submitted(review) -> dict[str, int]:
+    """Tell the writer (and administrators) that a learner reviewed an order.
+
+    The writer's notice invites them to rate the learner back. Administrators
+    are told so they can check the published review against the review policy.
+    """
+
+    order = review.order
+    if order is None:
+        return {"notifications_created": 0, "emails_sent": 0}
+    order_link = reverse("orders:detail", kwargs={"order_number": order.order_number}) + "#order-reviews"
+    event_key = f"review-{review.pk}"
+    created_count = 0
+    if review.writer_id:
+        _, created = AppNotification.objects.get_or_create(
+            recipient_id=review.writer_id,
+            order=order,
+            kind=AppNotification.Kind.CLIENT_REVIEW,
+            event_key=event_key,
+            defaults={
+                "title": f"New {review.rating}-star review for order {order.order_number}",
+                "body": "The learner reviewed your work. You can now rate the learner and leave feedback.",
+                "link": order_link,
+            },
+        )
+        created_count += int(created)
+    User = get_user_model()
+    administrators = User.objects.filter(Q(role=UserRole.ADMIN) | Q(is_superuser=True), is_active=True).distinct()
+    admin_link = reverse("content:admin_reviews")
+    for administrator in administrators:
+        _, created = AppNotification.objects.get_or_create(
+            recipient=administrator,
+            order=order,
+            kind=AppNotification.Kind.CLIENT_REVIEW,
+            event_key=event_key,
+            defaults={
+                "title": f"New {review.rating}-star review published for order {order.order_number}",
+                "body": "A learner review was published on the website. Check it against the review policy.",
+                "link": admin_link,
+            },
+        )
+        created_count += int(created)
+    return {"notifications_created": created_count, "emails_sent": 0}
+
+
+def notify_writer_feedback_submitted(feedback) -> dict[str, int]:
+    """Tell the learner that their writer has rated them back."""
+
+    order = feedback.order
+    if order is None or not feedback.client_id:
+        return {"notifications_created": 0, "emails_sent": 0}
+    _, created = AppNotification.objects.get_or_create(
+        recipient_id=feedback.client_id,
+        order=order,
+        kind=AppNotification.Kind.WRITER_FEEDBACK,
+        event_key=f"writer-feedback-{feedback.pk}",
+        defaults={
+            "title": f"Your writer left feedback for order {order.order_number}",
+            "body": "Thank you for your review. Your writer has rated the order experience too.",
+            "link": reverse("orders:detail", kwargs={"order_number": order.order_number}) + "#order-reviews",
+        },
+    )
+    return {"notifications_created": int(created), "emails_sent": 0}
+
+
+def _active_administrators():
+    User = get_user_model()
+    return User.objects.filter(Q(role=UserRole.ADMIN) | Q(is_superuser=True), is_active=True).distinct()
+
+
+def notify_payment_confirmed(payment) -> dict[str, int]:
+    """In-app notices for the learner and administrators after a verified payment."""
+
+    order = payment.order
+    created = 0
+    payment_link = reverse("payments:detail", kwargs={"payment_id": payment.pk})
+    _, made = AppNotification.objects.get_or_create(
+        recipient=payment.client,
+        order=order,
+        kind=AppNotification.Kind.PAYMENT_CONFIRMED,
+        event_key=f"payment-{payment.pk}",
+        defaults={
+            "title": f"Payment received for {order.order_number}",
+            "body": (
+                f"We received {payment.display_amount}. Receipt {payment.receipt_number} is ready to download."
+                if not payment.attention_reason
+                else f"We received {payment.display_amount}. Our team is reviewing it and will contact you."
+            ),
+            "link": payment_link,
+        },
+    )
+    created += int(made)
+    for administrator in _active_administrators():
+        _, made = AppNotification.objects.get_or_create(
+            recipient=administrator,
+            order=order,
+            kind=AppNotification.Kind.PAYMENT_CONFIRMED,
+            event_key=f"payment-{payment.pk}",
+            defaults={
+                "title": f"Payment {payment.display_amount} received for {order.order_number}",
+                "body": (
+                    "The order is paid and ready to be offered to writers."
+                    if not payment.attention_reason
+                    else payment.attention_reason
+                ),
+                "link": payment_link if payment.attention_reason else reverse("orders:detail", kwargs={"order_number": order.order_number}),
+            },
+        )
+        created += int(made)
+    return {"notifications_created": created}
+
+
+def notify_payment_needs_review(payment) -> dict[str, int]:
+    """Alert administrators to verified money that could not be applied automatically."""
+
+    created = 0
+    link = reverse("payments:detail", kwargs={"payment_id": payment.pk})
+    for administrator in _active_administrators():
+        _, made = AppNotification.objects.get_or_create(
+            recipient=administrator,
+            order=payment.order,
+            kind=AppNotification.Kind.PAYMENT_NEEDS_REVIEW,
+            event_key=f"payment-review-{payment.pk}",
+            defaults={
+                "title": f"Payment needs review: {payment.order.order_number}",
+                "body": payment.attention_reason or "A verified payment needs administrator review.",
+                "link": link,
+            },
+        )
+        created += int(made)
+    configured_admin_email = getattr(settings, "ADMIN_EMAIL", "").strip()
+    if configured_admin_email:
+        send_mail(
+            f"Action needed: payment {payment.receipt_number or payment.pk} for {payment.order.order_number}",
+            f"{payment.attention_reason}\n\nAmount: {payment.display_amount}\nProvider reference: {payment.provider_reference}",
+            settings.DEFAULT_FROM_EMAIL,
+            [configured_admin_email],
+            fail_silently=True,
+        )
+    return {"notifications_created": created}
+
+
+def notify_payout_updated(payout) -> dict[str, int]:
+    """Tell a writer when their payout is paid or placed on hold."""
+
+    if payout.status == payout.Status.PAID:
+        title = f"Payout sent for {payout.order.order_number}"
+        body = f"{format_currency(payout.amount, payout.currency)} was paid. Reference {payout.payout_reference}."
+    elif payout.status == payout.Status.ON_HOLD:
+        title = f"Payout on hold for {payout.order.order_number}"
+        body = payout.hold_reason or "An administrator placed this payout on hold."
+    else:
+        title = f"Payout pending for {payout.order.order_number}"
+        body = f"{format_currency(payout.amount, payout.currency)} is waiting to be paid."
+    _, made = AppNotification.objects.get_or_create(
+        recipient=payout.writer,
+        order=payout.order,
+        kind=AppNotification.Kind.PAYOUT_UPDATED,
+        event_key=f"payout-{payout.pk}-{payout.status}-{int(payout.updated_at.timestamp())}",
+        defaults={"title": title, "body": body, "link": reverse("payments:writer_payout_history")},
+    )
+    return {"notifications_created": int(made)}
+
+
+def notify_refund_after_payout(payout) -> dict[str, int]:
+    """A learner was refunded after the writer had already been paid."""
+
+    created = 0
+    for administrator in _active_administrators():
+        _, made = AppNotification.objects.get_or_create(
+            recipient=administrator,
+            order=payout.order,
+            kind=AppNotification.Kind.PAYMENT_NEEDS_REVIEW,
+            event_key=f"refund-after-payout-{payout.pk}-{timezone.now():%Y%m%d%H%M%S}",
+            defaults={
+                "title": f"Refund after writer payout: {payout.order.order_number}",
+                "body": "A learner refund was recorded after this writer had been paid. Review the payout.",
+                "link": reverse("payments:writer_payout_manage", kwargs={"payout_id": payout.pk}),
+            },
+        )
+        created += int(made)
+    return {"notifications_created": created}
+
+
+def notify_payment_notice_submitted(claim) -> dict[str, int]:
+    """Ask administrators to verify a payment the learner made outside the website."""
+
+    order = claim.order
+    link = reverse("payments:payment_notice_detail", kwargs={"claim_id": claim.pk})
+    created = 0
+    for administrator in _active_administrators():
+        _, made = AppNotification.objects.get_or_create(
+            recipient=administrator,
+            order=order,
+            kind=AppNotification.Kind.PAYMENT_NOTICE,
+            event_key=f"payment-notice-{claim.pk}",
+            defaults={
+                "title": f"Verify an outside payment for {order.order_number}",
+                "body": (
+                    f"{claim.payer_name} reports paying {claim.display_amount} by "
+                    f"{claim.get_method_display().lower()}, reference {claim.transaction_reference}. "
+                    "Find it in the account before confirming."
+                ),
+                "link": link,
+            },
+        )
+        created += int(made)
+    configured_admin_email = getattr(settings, "ADMIN_EMAIL", "").strip()
+    if configured_admin_email:
+        send_mail(
+            f"Verify payment for {order.order_number}: {claim.display_amount}",
+            (
+                f"A learner reports paying order {order.order_number} outside the website.\n\n"
+                f"Method: {claim.get_method_display()}\n"
+                f"Amount: {claim.display_amount} (order price {claim.display_amount_due})\n"
+                f"Paid on: {claim.paid_on:%d %b %Y}\n"
+                f"Payer name: {claim.payer_name}\n"
+                f"Reference: {claim.transaction_reference}\n"
+                f"Paid to: {claim.paid_to or 'Not given'}\n\n"
+                "Check the business account or provider dashboard, then confirm or decline the notice "
+                f"in the payments area: {link}"
+            ),
+            settings.DEFAULT_FROM_EMAIL,
+            [configured_admin_email],
+            fail_silently=True,
+        )
+    return {"notifications_created": created}
+
+
+def notify_payment_notice_rejected(claim) -> dict[str, int]:
+    """Tell the learner their outside payment could not be confirmed, and why."""
+
+    order = claim.order
+    link = reverse("payments:payment_notice_detail", kwargs={"claim_id": claim.pk})
+    _, made = AppNotification.objects.get_or_create(
+        recipient=claim.client,
+        order=order,
+        kind=AppNotification.Kind.PAYMENT_NOTICE,
+        event_key=f"payment-notice-{claim.pk}-rejected",
+        defaults={
+            "title": f"We could not confirm your payment for {order.order_number}",
+            "body": claim.review_note,
+            "link": link,
+        },
+    )
+    if claim.client.email:
+        send_mail(
+            f"Payment for {order.order_number} not confirmed yet",
+            (
+                f"Hello {claim.client.full_name or claim.client.email},\n\n"
+                f"We could not confirm the {claim.display_amount} payment you reported for order "
+                f"{order.order_number} (reference {claim.transaction_reference}).\n\n"
+                f"Reason: {claim.review_note}\n\n"
+                "Your order is saved. You can send corrected payment details or pay online from your "
+                "order page. Reply to support if you need help."
+            ),
+            settings.DEFAULT_FROM_EMAIL,
+            [claim.client.email],
+            fail_silently=True,
+        )
+    return {"notifications_created": int(made)}

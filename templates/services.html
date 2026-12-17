@@ -5,6 +5,9 @@
 {% block meta_description %}Explore assignment writing, unit-aware briefing, referencing, revision and secure file support for CIPD, CMI and CIPS learners.{% endblock %}
 {% block nav_services %}active{% endblock %}
 
+{% block extra_head %}
+  {% include "partials/_page_schema.html" with schema_type="WebPage" page_name="CIPD, CMI and CIPS Assignment Support Services" page_description="Assignment writing, unit-aware briefing, referencing, revision and secure file support for CIPD, CMI and CIPS learners." crumb="Services" %}
+{% endblock %}
 {% block content %}
 <section class="page-hero">
   <div class="container">

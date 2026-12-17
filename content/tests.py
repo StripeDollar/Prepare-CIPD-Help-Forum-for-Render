@@ -17,7 +17,7 @@ from catalog.models import CourseLevel, CourseUnit
 from orders.models import Order
 
 from .context_processors import site_context
-from .models import BlogPost, FAQ, PortfolioItem, PublicationStatus, Review, SiteSettings
+from .models import BlogPost, FAQ, PortfolioItem, PublicationStatus, Review, SiteSettings, WriterFeedback
 
 
 def make_pdf_upload(name="sample.pdf", text="Published document preview"):
@@ -615,7 +615,7 @@ class ClientReviewWorkflowTests(TestCase):
         self.assertRedirects(response, reverse("orders:detail", args=[self.completed_order.order_number]), fetch_redirect_response=False)
         review = Review.objects.get(order=self.completed_order)
         self.assertEqual(review.client, self.client_user)
-        self.assertEqual(review.status, Review.Status.PENDING)
+        self.assertEqual(review.status, Review.Status.APPROVED)
         self.assertEqual(review.feedback_title, "Clear communication")
         self.assertTrue(review.anonymise_client)
 
@@ -654,11 +654,12 @@ class ClientReviewWorkflowTests(TestCase):
         self.assertRedirects(response, reverse("orders:detail", args=[self.completed_order.order_number]), fetch_redirect_response=False)
         self.assertEqual(Review.objects.get(order=self.completed_order).rating, 1)
 
+        Review.objects.filter(order=self.completed_order).delete()
         response = self.client.post(
             review_url,
             {
                 "rating": 5,
-                "feedback_title": "Updated boundary rating",
+                "feedback_title": "Top boundary rating",
                 "body": "Five stars is a valid review rating.",
             },
         )
@@ -844,3 +845,247 @@ class PublicContentTests(TestCase):
             self.assertContains(response, 'class="review-country__date"')
             self.assertContains(response, "Posted 29 August 2026")
         self.assertContains(self.client.get(reverse("reviews")), 'class="stars__empty"', count=2)
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class TwoWayReviewWorkflowTests(TestCase):
+    """Learner reviews publish at once and are permanent; writers rate back afterwards."""
+
+    def setUp(self):
+        cache.clear()
+        self.level = CourseLevel.objects.create(provider="CIPD", level=5)
+        self.unit = CourseUnit.objects.create(course_level=self.level, code="5CO01", name="Organisational performance")
+        self.learner = self.make_user("learner@example.test", "+447700904001", UserRole.CLIENT)
+        self.writer = self.make_user("writer@example.test", "+447700904002", UserRole.WRITER)
+        self.other_writer = self.make_user("other-writer@example.test", "+447700904003", UserRole.WRITER)
+        self.admin = self.make_user("admin@example.test", "+447700904004", UserRole.ADMIN)
+        self.order = self.make_order()
+
+    def make_user(self, email, phone_number, role):
+        return User.objects.create_user(
+            email=email,
+            password="Strong!Pass123",
+            first_name="Test",
+            last_name=role.label,
+            phone_number=phone_number,
+            country=Country.UNITED_KINGDOM,
+            role=role,
+            is_email_verified=True,
+            is_staff=role == UserRole.ADMIN,
+        )
+
+    def make_order(self, *, status=Order.Status.COMPLETED, writer=None):
+        writer = writer or self.writer
+        return Order.objects.create(
+            client=self.learner,
+            assigned_writer=writer,
+            course_level=self.level,
+            unit=self.unit,
+            assignment_title="Performance report",
+            assignment_description="A detailed assessment brief.",
+            word_count=275,
+            referencing_style="Harvard",
+            deadline=timezone.now() + timedelta(days=5),
+            payment_status=Order.PaymentStatus.PAID,
+            status=status,
+            completed_at=timezone.now() if status == Order.Status.COMPLETED else None,
+        )
+
+    def submit_review(self, order=None, rating=5):
+        order = order or self.order
+        self.client.force_login(self.learner)
+        return self.client.post(
+            reverse("content:submit_review", args=[order.order_number]),
+            {"rating": rating, "feedback_title": "Excellent work", "body": "Clear, well referenced and on time."},
+        )
+
+    def test_learner_review_publishes_immediately_and_names_the_writer(self):
+        response = self.submit_review()
+
+        self.assertRedirects(response, reverse("orders:detail", args=[self.order.order_number]), fetch_redirect_response=False)
+        review = Review.objects.get(order=self.order)
+        self.assertEqual(review.status, Review.Status.APPROVED)
+        self.assertEqual(review.writer, self.writer)
+        self.client.logout()
+        public = self.client.get(reverse("reviews"))
+        self.assertContains(public, "Clear, well referenced and on time.")
+
+    def test_learner_cannot_change_a_submitted_review(self):
+        self.submit_review(rating=5)
+        review_url = reverse("content:submit_review", args=[self.order.order_number])
+
+        page = self.client.get(review_url)
+        repeat = self.client.post(review_url, {"rating": 1, "feedback_title": "Changed", "body": "Trying to change it."})
+
+        self.assertEqual(page.status_code, 200)
+        self.assertNotContains(page, 'name="rating"')
+        self.assertRedirects(repeat, review_url, fetch_redirect_response=False)
+        review = Review.objects.get(order=self.order)
+        self.assertEqual(review.rating, 5)
+        self.assertEqual(review.feedback_title, "Excellent work")
+        self.assertEqual(Review.objects.filter(order=self.order).count(), 1)
+
+    def test_review_is_kept_when_the_learner_later_asks_for_a_revision(self):
+        self.submit_review(rating=4)
+        Order.objects.filter(pk=self.order.pk).update(status=Order.Status.REVISION)
+
+        self.client.post(
+            reverse("content:submit_review", args=[self.order.order_number]),
+            {"rating": 1, "feedback_title": "Changed", "body": "Trying to change it."},
+        )
+
+        review = Review.objects.get(order=self.order)
+        self.assertEqual(review.rating, 4)
+        review.full_clean()
+
+    def test_writer_cannot_rate_the_learner_before_the_learner_review(self):
+        self.client.force_login(self.writer)
+        url = reverse("content:writer_feedback", args=[self.order.order_number])
+
+        response = self.client.post(url, {"rating": 5, "body": "Great learner."})
+
+        self.assertRedirects(response, reverse("orders:detail", args=[self.order.order_number]), fetch_redirect_response=False)
+        self.assertFalse(WriterFeedback.objects.exists())
+
+    def test_learner_review_notifies_the_writer_who_then_rates_the_learner_once(self):
+        from communications.models import AppNotification
+
+        self.submit_review()
+        self.assertTrue(
+            AppNotification.objects.filter(recipient=self.writer, kind=AppNotification.Kind.CLIENT_REVIEW).exists()
+        )
+
+        self.client.force_login(self.writer)
+        url = reverse("content:writer_feedback", args=[self.order.order_number])
+        form_page = self.client.get(url)
+        self.assertContains(form_page, "data-star-rating")
+        response = self.client.post(url, {"rating": 4, "body": "Clear brief and quick replies."})
+
+        self.assertRedirects(response, reverse("orders:detail", args=[self.order.order_number]), fetch_redirect_response=False)
+        feedback = WriterFeedback.objects.get(order=self.order)
+        self.assertEqual((feedback.writer, feedback.client, feedback.rating), (self.writer, self.learner, 4))
+        self.assertTrue(
+            AppNotification.objects.filter(recipient=self.learner, kind=AppNotification.Kind.WRITER_FEEDBACK).exists()
+        )
+
+        self.client.post(url, {"rating": 1, "body": "Changed my mind."})
+        feedback.refresh_from_db()
+        self.assertEqual(feedback.rating, 4)
+        self.assertEqual(WriterFeedback.objects.count(), 1)
+
+    def test_writer_feedback_is_private_to_the_order_and_admins(self):
+        self.submit_review()
+        WriterFeedback.objects.create(order=self.order, writer=self.writer, client=self.learner, rating=5, body="Private note for the learner.")
+
+        self.client.logout()
+        self.assertNotContains(self.client.get(reverse("reviews")), "Private note for the learner.")
+        self.client.force_login(self.learner)
+        self.assertContains(self.client.get(reverse("orders:detail", args=[self.order.order_number])), "Private note for the learner.")
+
+    def test_only_the_delivering_writer_can_rate_the_learner(self):
+        self.submit_review()
+        self.client.force_login(self.other_writer)
+
+        response = self.client.get(reverse("content:writer_feedback", args=[self.order.order_number]))
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_admin_can_edit_and_remove_reviews_without_changing_the_order(self):
+        self.submit_review(rating=5)
+        review = Review.objects.get(order=self.order)
+        self.client.force_login(self.admin)
+
+        edit = self.client.post(
+            reverse("content:admin_review_edit", args=[review.pk]),
+            {
+                "client_name": "Learner",
+                "country": Country.UNITED_KINGDOM,
+                "rating": 3,
+                "feedback_title": "Edited by admin",
+                "body": "Edited for a policy reason.",
+                "status": Review.Status.APPROVED,
+            },
+        )
+        self.assertEqual(edit.status_code, 302)
+        review.refresh_from_db()
+        self.assertEqual(review.rating, 3)
+
+        self.client.post(reverse("content:admin_review_delete", args=[review.pk]))
+
+        self.assertFalse(Review.objects.filter(pk=review.pk).exists())
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.COMPLETED)
+
+    def test_learner_without_a_country_sees_a_form_error_not_a_server_error(self):
+        User.objects.filter(pk=self.learner.pk).update(country="")
+
+        response = self.submit_review()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Add your country in Profile settings")
+        self.assertFalse(Review.objects.filter(order=self.order).exists())
+
+    def test_completed_order_stays_completed_without_a_review(self):
+        self.assertFalse(Review.objects.filter(order=self.order).exists())
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.COMPLETED)
+
+
+class WriterRatingTests(TestCase):
+    def setUp(self):
+        helper = TwoWayReviewWorkflowTests()
+        helper.setUp()
+        self.helper = helper
+
+    def review(self, order, rating):
+        return Review.objects.create(
+            order=order, client=self.helper.learner, writer=self.helper.writer,
+            country=Country.UNITED_KINGDOM, rating=rating, body="Review.", status=Review.Status.APPROVED,
+        )
+
+    def test_new_writer_has_no_rating_rather_than_zero(self):
+        from .ratings import writer_rating
+
+        rating = writer_rating(self.helper.writer)
+
+        self.assertIsNone(rating.score)
+        self.assertEqual(rating.display, "No rating yet")
+
+    def test_five_stars_with_no_revisions_or_cancellations_is_one_hundred_percent(self):
+        from .ratings import writer_rating
+
+        self.review(self.helper.order, 5)
+
+        self.assertEqual(writer_rating(self.helper.writer).score, 100)
+
+    def test_revisions_cancellations_and_lower_stars_reduce_the_rating(self):
+        from orders.models import RevisionRequest
+
+        from .ratings import writer_rating
+
+        second = self.helper.make_order()
+        self.review(self.helper.order, 5)
+        self.review(second, 4)
+        RevisionRequest.objects.create(order=second, requested_by=self.helper.learner, details="Please expand section 2.")
+        self.helper.make_order(status=Order.Status.CANCELLED)
+
+        rating = writer_rating(self.helper.writer)
+
+        # Satisfaction 4.5/5 = 90%; right first time 1/2 = 50%; completion 2/3 = 66.7%.
+        self.assertEqual(rating.satisfaction_percent, 90)
+        self.assertEqual(rating.first_time_percent, 50)
+        self.assertEqual(rating.completion_percent, 67)
+        self.assertEqual(rating.score, round(0.7 * 90 + 0.15 * 50 + 0.15 * (200 / 3)))
+
+    def test_declined_revision_requests_do_not_count_against_the_writer(self):
+        from orders.models import RevisionRequest
+
+        from .ratings import writer_rating
+
+        self.review(self.helper.order, 5)
+        RevisionRequest.objects.create(
+            order=self.helper.order, requested_by=self.helper.learner, details="Not needed.",
+            status=RevisionRequest.Status.DECLINED,
+        )
+
+        self.assertEqual(writer_rating(self.helper.writer).score, 100)

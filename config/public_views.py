@@ -701,10 +701,10 @@ def learning_centres(request):
 
     page_url = reverse("learning_centres")
     page = {
-        "title": "CIPD, CMI and CIPS Course Providers in the UK and Middle East | CIPD Help Forum",
+        "title": "CIPD, CMI and CIPS Course Providers: UK and Middle East",
         "meta_description": (
-            "Find CIPD, CMI and CIPS course providers and study centres in the United Kingdom, UAE, "
-            "Saudi Arabia, Qatar, Bahrain and Oman, with links to each awarding body's official finder."
+            "Find CIPD, CMI and CIPS study centres in the UK, UAE, Saudi Arabia, Qatar, Bahrain "
+            "and Oman, with links to each awarding body's official finder."
         ),
         "heading": "Find a CIPD, CMI or CIPS course provider.",
         "lead": (
@@ -749,12 +749,84 @@ def robots(request):
         (
             "# Public pages and linked assets are available to search crawlers.\n"
             "# Private and transactional routes carry noindex response headers.\n"
+            f"# A plain-text site guide for AI answer engines: {_public_absolute_url(request, reverse('llms_txt'))}\n"
             "User-agent: *\n"
             "Allow: /\n"
             f"Sitemap: {sitemap_url}\n"
         ),
         content_type="text/plain; charset=utf-8",
     )
+    response["Cache-Control"] = "public, max-age=3600"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+def llms_txt(request):
+    """A plain-text guide to the public site for AI answer engines (llmstxt.org format)."""
+
+    from orders.models import PricingConfiguration
+
+    pricing = PricingConfiguration.current()
+    site = _site_context()
+    support_email = site.get("support_email") or "support@cipdhelpforum.com"
+
+    def link(name, route, note, **kwargs):
+        return f"- [{name}]({_public_absolute_url(request, reverse(route, kwargs=kwargs or None))}): {note}"
+
+    lines = [
+        "# CIPD Help Forum",
+        "",
+        "> Independent academic writing support for learners studying CIPD (Level 3, 5 and 7), "
+        "CMI (Level 2 to 8) and CIPS (Level 2 to 6) qualifications. Learners request a quote, "
+        "place an order with their brief, pay on a secure hosted checkout, and receive work "
+        "checked by the team before delivery.",
+        "",
+        "CIPD Help Forum is not affiliated with, approved by or endorsed by CIPD, CMI or CIPS.",
+        "",
+        "## Pricing",
+        "",
+        f"- One page is {pricing.words_per_page} words.",
+        f"- Rates per page: \u00a3{pricing.gbp_price_per_page} (GBP), \u20ac{pricing.eur_price_per_page} (EUR), "
+        f"${pricing.usd_price_per_page} (USD). The price is fixed on the order when it is placed.",
+        "",
+        "## How ordering and payment work",
+        "",
+        "1. Get a price from the quote calculator, then place an order with the brief and files.",
+        "2. Pay on a secure checkout hosted by Stripe or Paystack. Card details never reach this site.",
+        "3. The order is confirmed only after the payment provider verifies the payment; a receipt is issued.",
+        "   Learners who pay another way arranged with support (for example a bank transfer) report the payment "
+        "from their order page; the order is confirmed once the team finds the money in its account.",
+        "4. A subject writer completes the work, the team checks it, and it is delivered to the order page.",
+        "5. Learners can request a revision, then leave a review once the order is complete.",
+        "",
+        "## Key pages",
+        "",
+        link("Services", "services", "what support is offered"),
+        link("CIPD assignment support", "cipd_assignment_support", "CIPD Level 3, 5 and 7"),
+        link("CMI assignment support", "cmi_assignment_support", "CMI Level 2 to 8"),
+        link("CIPS assignment support", "cips_assignment_support", "CIPS Level 2 to 6"),
+        link("International learners", "international_assignment_support", "support for learners outside the UK"),
+        link("Assessment unit guides", "what_we_do", "unit-by-unit guides for each awarding body"),
+        link("Course directory", "courses", "active levels and units"),
+        link("Find a study centre", "learning_centres", "course providers in the UK and Middle East"),
+        link("Quote calculator", "orders:quote", "instant price estimate"),
+        link("FAQs", "faq", "quotes, orders, payment, refunds and accounts"),
+        link("Learner reviews", "reviews", "published learner feedback"),
+        link("About", "about", "who runs the service and how it works"),
+        link("Contact", "contact", "support for questions and existing orders"),
+        "",
+        "## Policies",
+        "",
+        link("Refund policy", "refund_policy", "how refund requests are reviewed"),
+        link("Terms and conditions", "terms_and_conditions", "terms of service"),
+        link("Privacy policy", "privacy_policy", "how personal data is handled"),
+        "",
+        "## Contact",
+        "",
+        f"- Email: {support_email}",
+        "",
+    ]
+    response = HttpResponse("\n".join(lines), content_type="text/plain; charset=utf-8")
     response["Cache-Control"] = "public, max-age=3600"
     response["X-Content-Type-Options"] = "nosniff"
     return response

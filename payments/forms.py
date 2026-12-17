@@ -2,13 +2,16 @@ from decimal import Decimal
 
 from django import forms
 from django.forms import inlineformset_factory
+from django.utils import timezone
 
 from .models import (
+    ExternalPaymentClaim,
     Invoice,
     InvoiceBusinessProfile,
     InvoiceLineItem,
     Payment,
     WriterPayout,
+    amount_due_in_currency,
     validate_invoice_logo,
     validate_invoice_signature,
 )
@@ -45,8 +48,16 @@ class CheckoutForm(forms.Form):
         initial="GBP",
     )
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, available_providers=None, **kwargs):
         super().__init__(*args, **kwargs)
+        if available_providers is not None:
+            # Offer only providers whose credentials are configured, so a
+            # learner never picks a method that fails after they click Pay.
+            self.fields["provider"].choices = [
+                choice for choice in self.fields["provider"].choices if choice[0] in available_providers
+            ]
+            if self.fields["provider"].choices:
+                self.fields["provider"].initial = self.fields["provider"].choices[0][0]
         self.fields["provider"].widget.attrs["data-checkout-provider"] = ""
         self.fields["currency"].widget.attrs["data-checkout-currency"] = ""
         self.fields["currency"].widget.attrs["aria-describedby"] = "checkout-currency-help"
@@ -66,8 +77,8 @@ class CheckoutForm(forms.Form):
 
 
 class DateRangeFilterForm(forms.Form):
-    date_from = forms.DateField(required=False, widget=forms.DateInput(attrs={"type": "date"}))
-    date_to = forms.DateField(required=False, widget=forms.DateInput(attrs={"type": "date"}))
+    date_from = forms.DateField(required=False, widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"))
+    date_to = forms.DateField(required=False, widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"))
 
     def clean(self):
         cleaned = super().clean()
@@ -297,9 +308,9 @@ class InvoiceForm(forms.ModelForm):
         )
         widgets = {
             "payment_instructions": forms.Textarea(attrs={"rows": 3}),
-            "issue_date": forms.DateInput(attrs={"type": "date"}),
-            "due_date": forms.DateInput(attrs={"type": "date"}),
-            "service_date": forms.DateInput(attrs={"type": "date"}),
+            "issue_date": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+            "due_date": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+            "service_date": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
             "discount_amount": forms.NumberInput(attrs={"min": "0", "step": "0.01"}),
             "tax_rate": forms.NumberInput(attrs={"min": "0", "max": "100", "step": "0.01"}),
             "notes": forms.Textarea(attrs={"rows": 3}),
@@ -441,3 +452,155 @@ InvoiceLineItemFormSet = inlineformset_factory(
     min_num=1,
     validate_min=True,
 )
+
+
+class PaymentNoticeForm(forms.ModelForm):
+    """What a learner tells us after paying an order outside the website.
+
+    Every field is something support can match against the business account:
+    the amount, currency, date, the payer's name as the bank shows it and the
+    transaction reference. The receipt helps support find the payment; it is
+    not treated as proof on its own.
+    """
+
+    class Meta:
+        model = ExternalPaymentClaim
+        fields = [
+            "method",
+            "amount",
+            "currency",
+            "paid_on",
+            "payer_name",
+            "transaction_reference",
+            "paid_to",
+            "proof",
+            "note",
+        ]
+        labels = {
+            "method": "How did you pay?",
+            "amount": "Amount you sent",
+            "currency": "Currency",
+            "paid_on": "Date you paid",
+            "payer_name": "Name on the paying account",
+            "transaction_reference": "Transaction reference",
+            "paid_to": "Who or which account you paid",
+            "proof": "Receipt or confirmation",
+            "note": "Anything else we should know",
+        }
+        help_texts = {
+            "amount": "Enter the amount exactly as it left your account, before any fees.",
+            "paid_on": "The date shown on your receipt.",
+            "payer_name": "The account holder's name as your bank or app shows it. It may be different from your name.",
+            "transaction_reference": "The reference, transaction ID or receipt number from your bank, app or receipt.",
+            "paid_to": "For example the last 4 digits of the account, the PayPal email or the mobile money number you paid.",
+            "proof": "PDF or image of the receipt, bank confirmation or app screen, up to 10 MB.",
+            "note": "Optional. For example, if you paid in two parts or added the order number to the payment reference.",
+        }
+        widgets = {
+            "paid_on": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+            "amount": forms.NumberInput(attrs={"step": "0.01", "min": "0.01", "inputmode": "decimal"}),
+            "note": forms.Textarea(attrs={"rows": 3}),
+            "proof": forms.ClearableFileInput(attrs={"accept": ".pdf,.jpg,.jpeg,.png,.webp,.heic"}),
+        }
+
+    def __init__(self, *args, order=None, **kwargs):
+        self.order = order
+        super().__init__(*args, **kwargs)
+        self.fields["proof"].required = True
+        self.fields["method"].choices = [("", "Choose how you paid")] + list(ExternalPaymentClaim.Method.choices)
+        self.fields["paid_on"].widget.attrs["max"] = timezone.localdate().isoformat()
+        if order is not None and not self.is_bound:
+            self.fields["currency"].initial = order.currency
+            self.fields["amount"].initial = order.total_price
+            self.fields["paid_on"].initial = timezone.localdate()
+
+    def clean_paid_on(self):
+        paid_on = self.cleaned_data["paid_on"]
+        if paid_on > timezone.localdate():
+            raise forms.ValidationError("The payment date cannot be in the future.")
+        return paid_on
+
+    def clean_transaction_reference(self):
+        reference = self.cleaned_data["transaction_reference"].strip()
+        if len(reference) < 4:
+            raise forms.ValidationError("Enter the full reference from your receipt.")
+        return reference
+
+    def clean_payer_name(self):
+        return self.cleaned_data["payer_name"].strip()
+
+
+class PaymentNoticeConfirmForm(forms.Form):
+    """An administrator's record of finding the learner's money in the account."""
+
+    currency = forms.ChoiceField(choices=Payment.Currency.choices, label="Currency received")
+    amount_received = forms.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        min_value=Decimal("0.01"),
+        label="Amount received",
+        widget=forms.NumberInput(attrs={"step": "0.01", "inputmode": "decimal"}),
+    )
+    reference = forms.CharField(
+        max_length=255,
+        label="Reference in our records",
+        help_text="As it appears in the bank statement or provider dashboard. It must not have been used before.",
+    )
+    note = forms.CharField(
+        max_length=1000,
+        label="How you verified it",
+        widget=forms.Textarea(attrs={"rows": 3}),
+        help_text="For example: found in the business bank statement on 12 Dec, sender name matches.",
+    )
+    accept_difference = forms.BooleanField(
+        required=False,
+        label="Accept a different amount (for example a bank fee the business will absorb).",
+    )
+    found_in_account = forms.BooleanField(
+        required=True,
+        label="I found this payment in our bank or payment-provider account myself. I did not rely on the screenshot alone.",
+    )
+
+    def __init__(self, *args, claim=None, **kwargs):
+        self.claim = claim
+        super().__init__(*args, **kwargs)
+        if claim is not None and not self.is_bound:
+            self.fields["currency"].initial = claim.currency
+            self.fields["amount_received"].initial = claim.amount
+            self.fields["reference"].initial = claim.transaction_reference
+
+    def clean_reference(self):
+        return self.cleaned_data["reference"].strip()
+
+    def clean_note(self):
+        return self.cleaned_data["note"].strip()
+
+    def clean(self):
+        cleaned = super().clean()
+        currency = cleaned.get("currency")
+        received = cleaned.get("amount_received")
+        if self.claim is None or not currency or received is None:
+            return cleaned
+        due = amount_due_in_currency(self.claim.order, currency)
+        cleaned["amount_due"] = due
+        if received != due and not cleaned.get("accept_difference"):
+            self.add_error(
+                "amount_received",
+                (
+                    f"The order costs {currency} {due:.2f} but {currency} {received:.2f} was received. "
+                    "Ask the learner to pay the balance, decline the notice, or tick the box to accept the difference."
+                ),
+            )
+        return cleaned
+
+
+class PaymentNoticeRejectForm(forms.Form):
+    reason = forms.CharField(
+        max_length=1000,
+        label="Reason the learner will see",
+        widget=forms.Textarea(attrs={"rows": 3}),
+        help_text="Say what is missing, for example: no payment with this reference has reached our account yet.",
+    )
+
+    def clean_reason(self):
+        return self.cleaned_data["reason"].strip()

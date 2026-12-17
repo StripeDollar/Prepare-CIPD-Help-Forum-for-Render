@@ -69,3 +69,74 @@ class CanonicalHostRedirectTests(TestCase):
         response = self.client.get(reverse("home"), HTTP_HOST="cipdhelpforum.com")
 
         self.assertEqual(response.status_code, 200)
+
+
+@override_settings(SECURE_SSL_REDIRECT=False, PUBLIC_SITE_URL="https://cipdhelpforum.com")
+class AnswerEngineMetadataTests(TestCase):
+    """Link previews, structured data and the llms.txt guide for answer engines."""
+
+    def _json_ld(self, response):
+        import json
+        import re
+
+        blocks = re.findall(
+            r'<script type="application/ld\+json">(.*?)</script>',
+            response.content.decode(),
+            re.S,
+        )
+        return [json.loads(block) for block in blocks]
+
+    def test_every_public_page_gets_a_preview_image_and_title(self):
+        for route in ("about", "services", "contact", "faq", "refund_policy", "courses", "learning_centres"):
+            with self.subTest(route=route):
+                response = self.client.get(reverse(route))
+                self.assertEqual(response.status_code, 200)
+                html = response.content.decode()
+                self.assertEqual(html.count('property="og:title"'), 1)
+                self.assertEqual(html.count('property="og:image"'), 1)
+                self.assertIn('name="twitter:card"', html)
+
+    def test_private_pages_do_not_receive_social_tags(self):
+        response = self.client.get(reverse("login"))
+        self.assertNotContains(response, 'property="og:title"')
+
+    def test_public_pages_publish_linked_structured_data(self):
+        for route, schema_type in (
+            ("about", "AboutPage"),
+            ("contact", "ContactPage"),
+            ("services", "WebPage"),
+            ("courses", "CollectionPage"),
+            ("refund_policy", "WebPage"),
+        ):
+            with self.subTest(route=route):
+                graph = self._json_ld(self.client.get(reverse(route)))[0]["@graph"]
+                types = [node["@type"] for node in graph]
+                self.assertIn(schema_type, types)
+                self.assertIn("BreadcrumbList", types)
+                self.assertEqual(graph[0]["isPartOf"]["@id"], "https://cipdhelpforum.com/#website")
+
+    def test_faq_page_marks_up_default_answers_with_live_pricing(self):
+        from orders.models import PricingConfiguration
+
+        pricing = PricingConfiguration.current()
+        pricing.gbp_price_per_page = "13.50"
+        pricing.save()
+
+        response = self.client.get(reverse("faq"))
+        faq_page = self._json_ld(response)[0]
+        self.assertEqual(faq_page["@type"], "FAQPage")
+        questions = {item["name"]: item["acceptedAnswer"]["text"] for item in faq_page["mainEntity"]}
+        self.assertIn("How do I pay, and is payment secure?", questions)
+        self.assertIn("\u00a313.50", questions["How is the price calculated?"])
+        self.assertContains(response, "What happens if I close the checkout before paying?")
+
+    def test_llms_txt_summarises_the_public_site(self):
+        response = self.client.get(reverse("llms_txt"))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "text/plain; charset=utf-8")
+        self.assertNotIn("X-Robots-Tag", response.headers)
+        body = response.content.decode()
+        self.assertTrue(body.startswith("# CIPD Help Forum"))
+        self.assertIn("https://cipdhelpforum.com/faq/", body)
+        self.assertIn("not affiliated", body)
+        self.assertIn("llms.txt", self.client.get(reverse("robots")).content.decode())

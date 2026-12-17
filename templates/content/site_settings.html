@@ -11,36 +11,48 @@
   </div>
   <section class="dashboard-panel" style="max-width:920px;">
     <div class="dashboard-panel__body">
-      <form method="post">
+      <form class="form-guided" method="post">
         {% csrf_token %}
         {% if form.non_field_errors %}<div class="alert alert--error">{{ form.non_field_errors }}</div>{% endif %}
+        <p class="settings-intro">Each box shows an example of what to type. Fields left blank keep the wording or details the website already uses.</p>
         <div class="form-section" style="margin-top:0; padding-top:0; border-top:0;">
           <h3 class="form-section__heading">Website identity</h3>
-          <div class="form-grid"><div class="field field--span-all">{{ form.business_name.label_tag }}{{ form.business_name }}{% for error in form.business_name.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div></div>
+          <div class="form-grid">
+            {% include "content/_form_field.html" with field=form.business_name wide=True %}
+          </div>
         </div>
         <div class="form-section">
           <h3 class="form-section__heading">Homepage hero</h3>
+          <p class="form-section__intro">The first thing visitors read on the home page.</p>
           <div class="form-grid">
-            <div class="field field--span-all">{{ form.homepage_hero_title.label_tag }}{{ form.homepage_hero_title }}{% for error in form.homepage_hero_title.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>
-            <div class="field field--span-all">{{ form.homepage_hero_copy.label_tag }}{{ form.homepage_hero_copy }}{% for error in form.homepage_hero_copy.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>
+            {% include "content/_form_field.html" with field=form.homepage_hero_title wide=True %}
+            {% include "content/_form_field.html" with field=form.homepage_hero_copy wide=True %}
           </div>
         </div>
         <div class="form-section">
           <h3 class="form-section__heading">Services introduction</h3>
+          <p class="form-section__intro">The heading and opening paragraph of the Services page.</p>
           <div class="form-grid">
-            <div class="field field--span-all">{{ form.services_intro_title.label_tag }}{{ form.services_intro_title }}{% for error in form.services_intro_title.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>
-            <div class="field field--span-all">{{ form.services_intro_copy.label_tag }}{{ form.services_intro_copy }}{% for error in form.services_intro_copy.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>
+            {% include "content/_form_field.html" with field=form.services_intro_title wide=True %}
+            {% include "content/_form_field.html" with field=form.services_intro_copy wide=True %}
           </div>
         </div>
         <div class="form-section">
-          <h3 class="form-section__heading">Contact and social links</h3>
+          <h3 class="form-section__heading">Contact details</h3>
+          <p class="form-section__intro">How visitors reach you. Shown in the header, footer, Contact page and WhatsApp buttons.</p>
           <div class="form-grid">
-            <div class="field">{{ form.contact_email.label_tag }}{{ form.contact_email }}{% for error in form.contact_email.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>
-            <div class="field">{{ form.phone_number.label_tag }}{{ form.phone_number }}{% for error in form.phone_number.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>
-            <div class="field">{{ form.whatsapp_number.label_tag }}{{ form.whatsapp_number }}{% for error in form.whatsapp_number.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>
-            <div class="field">{{ form.facebook_url.label_tag }}{{ form.facebook_url }}{% for error in form.facebook_url.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>
-            <div class="field">{{ form.linkedin_url.label_tag }}{{ form.linkedin_url }}{% for error in form.linkedin_url.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>
-            <div class="field">{{ form.x_url.label_tag }}{{ form.x_url }}{% for error in form.x_url.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>
+            {% include "content/_form_field.html" with field=form.contact_email %}
+            {% include "content/_form_field.html" with field=form.phone_number %}
+            {% include "content/_form_field.html" with field=form.whatsapp_number %}
+          </div>
+        </div>
+        <div class="form-section">
+          <h3 class="form-section__heading">Social media links</h3>
+          <p class="form-section__intro">The social icons in the website footer open these pages in a new tab.</p>
+          <div class="form-grid">
+            {% include "content/_form_field.html" with field=form.facebook_url %}
+            {% include "content/_form_field.html" with field=form.linkedin_url %}
+            {% include "content/_form_field.html" with field=form.x_url %}
           </div>
         </div>
         <div style="display:flex; justify-content:flex-end; margin-top:20px;"><button class="btn btn--primary" type="submit"><i data-lucide="save"></i>Save website settings</button></div>

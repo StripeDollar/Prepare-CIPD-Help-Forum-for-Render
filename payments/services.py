@@ -31,6 +31,16 @@ class PaymentVerificationError(PaymentProviderError):
     """A provider response does not prove the local payment was settled."""
 
 
+class PaymentReferenceNotFound(PaymentVerificationError):
+    """The provider has no transaction for this reference, so nothing was charged."""
+
+
+# Outcomes of ``release_checkout``.
+CHECKOUT_PAID = "paid"
+CHECKOUT_CANCELLED = "cancelled"
+CHECKOUT_STILL_OPEN = "still_open"
+
+
 CLIENT_PAYMENT_PROVIDERS = frozenset({Payment.Provider.STRIPE, Payment.Provider.PAYSTACK})
 # This is deliberately a simple provider-string -> currency-string mapping so
 # checkout forms can reuse the same rule without duplicating it.
@@ -42,6 +52,17 @@ PROVIDER_CURRENCIES = {
     ),
     Payment.Provider.PAYSTACK.value: (Payment.Currency.USD.value,),
 }
+
+
+def configured_providers():
+    """Hosted providers whose server credentials are present, in display order."""
+
+    providers = []
+    if settings.STRIPE_SECRET_KEY:
+        providers.append(Payment.Provider.STRIPE.value)
+    if settings.PAYSTACK_SECRET_KEY:
+        providers.append(Payment.Provider.PAYSTACK.value)
+    return providers
 
 
 def _normalize_currency(currency):
@@ -124,8 +145,15 @@ def create_payment(order, provider, currency=None):
 
 
 def confirm_verified_payment(payment_id, provider_reference, provider_payload=None):
+    """Record a verified settlement and tell the learner and administrators once."""
+
+    from .notifications import send_payment_confirmation_once
+
     payment = Payment.objects.get(pk=payment_id)
-    return payment.mark_succeeded(provider_reference, provider_payload)
+    payment = payment.mark_succeeded(provider_reference, provider_payload)
+    if payment.is_settled:
+        send_payment_confirmation_once(payment)
+    return payment
 
 
 def _stripe_checkout(payment, success_url, cancel_url):
@@ -140,6 +168,9 @@ def _stripe_checkout(payment, success_url, cancel_url):
     stripe.api_key = settings.STRIPE_SECRET_KEY
     try:
         session = stripe.checkout.Session.create(
+            # One provider session per local payment, even if the request is
+            # retried after a network timeout.
+            idempotency_key=f"cipd-payment-{payment.pk}-checkout",
             mode="payment",
             success_url=success_url,
             cancel_url=cancel_url,
@@ -265,6 +296,138 @@ def verify_paystack_transaction(payment, reference):
             "channel": data.get("channel"),
         },
     }
+
+
+def _stripe_module():
+    if not settings.STRIPE_SECRET_KEY:
+        raise PaymentProviderUnavailable("Stripe is not configured.")
+    try:
+        import stripe
+    except ImportError as exc:  # pragma: no cover - dependency is pinned
+        raise ImproperlyConfigured("Install the Stripe SDK to use Stripe checkout.") from exc
+    stripe.api_key = settings.STRIPE_SECRET_KEY
+    return stripe
+
+
+def _session_value(session, key, default=None):
+    try:
+        return session.get(key, default)
+    except AttributeError:
+        return getattr(session, key, default)
+
+
+def retrieve_stripe_session(session_id):
+    stripe = _stripe_module()
+    try:
+        return stripe.checkout.Session.retrieve(session_id)
+    except Exception as exc:
+        raise PaymentProviderUnavailable("Stripe could not be reached.") from exc
+
+
+def fulfill_stripe_session(session):
+    """Settle the local payment for a paid Stripe Checkout Session.
+
+    Shared by the webhook and the learner's return page, as Stripe recommends,
+    and safe to call more than once. Returns ``(payment, newly_settled)``.
+    Raises ``Payment.DoesNotExist`` for a session this site did not create and
+    ``PaymentVerificationError`` when the session does not prove payment.
+    """
+
+    metadata = _session_value(session, "metadata") or {}
+    try:
+        payment_id = int(_session_value(metadata, "payment_id"))
+    except (TypeError, ValueError) as exc:
+        raise Payment.DoesNotExist("The session has no payment reference.") from exc
+    payment = Payment.objects.select_related("order").get(
+        pk=payment_id,
+        provider=Payment.Provider.STRIPE,
+        checkout_reference=_session_value(session, "id"),
+    )
+    amount_matches = _session_value(session, "amount_total") == _minor_units(payment.amount)
+    currency_matches = str(_session_value(session, "currency", "") or "").upper() == payment.currency
+    if _session_value(session, "payment_status") != "paid" or not amount_matches or not currency_matches:
+        raise PaymentVerificationError("Stripe payment verification failed.")
+    was_settled = payment.is_settled
+    provider_reference = _session_value(session, "payment_intent") or _session_value(session, "id")
+    payment = confirm_verified_payment(payment.pk, provider_reference, {"checkout_session": _session_value(session, "id")})
+    return payment, not was_settled
+
+
+def paystack_transaction(payment):
+    """Return Paystack's record for this payment's reference."""
+
+    if not payment.checkout_reference:
+        raise PaymentReferenceNotFound("No Paystack checkout was opened.")
+    try:
+        return _paystack_api_request("GET", f"/transaction/verify/{quote(payment.checkout_reference, safe='')}")
+    except PaymentProviderUnavailable as exc:
+        cause = exc.__cause__
+        if isinstance(cause, HTTPError) and cause.code in (400, 404):
+            raise PaymentReferenceNotFound("Paystack has no transaction for this reference.") from exc
+        raise
+
+
+def release_checkout(payment, *, reason):
+    """Close an open hosted checkout so the learner can pay again.
+
+    The provider is always asked first. A checkout that was in fact paid is
+    settled instead of cancelled, so a payment can never be lost by closing
+    it. Returns CHECKOUT_PAID, CHECKOUT_CANCELLED or CHECKOUT_STILL_OPEN and
+    raises ``PaymentProviderUnavailable`` when the provider cannot be reached.
+    """
+
+    payment.refresh_from_db()
+    if payment.is_settled:
+        return CHECKOUT_PAID
+    if not payment.is_open:
+        return CHECKOUT_CANCELLED
+    if not payment.checkout_reference:
+        # The provider session was never created, so nothing can be charged.
+        payment.mark_cancelled(reason)
+        return CHECKOUT_CANCELLED
+
+    if payment.provider == Payment.Provider.STRIPE:
+        session = retrieve_stripe_session(payment.checkout_reference)
+        status = _session_value(session, "status")
+        if status == "complete":
+            if _session_value(session, "payment_status") == "paid":
+                fulfill_stripe_session(session)
+                return CHECKOUT_PAID
+            # Delayed methods (for example bank debits) finish later by webhook.
+            return CHECKOUT_STILL_OPEN
+        if status == "open":
+            try:
+                _stripe_module().checkout.Session.expire(payment.checkout_reference)
+            except Exception:
+                # It may have been completed in the meantime: re-read it.
+                session = retrieve_stripe_session(payment.checkout_reference)
+                if _session_value(session, "status") == "complete":
+                    if _session_value(session, "payment_status") == "paid":
+                        fulfill_stripe_session(session)
+                        return CHECKOUT_PAID
+                    return CHECKOUT_STILL_OPEN
+                if _session_value(session, "status") != "expired":
+                    raise PaymentProviderUnavailable("Stripe could not close the checkout.")
+        payment.mark_cancelled(reason)
+        return CHECKOUT_CANCELLED
+
+    if payment.provider == Payment.Provider.PAYSTACK:
+        try:
+            data = paystack_transaction(payment)
+        except PaymentReferenceNotFound:
+            payment.mark_cancelled(reason)
+            return CHECKOUT_CANCELLED
+        status = str(data.get("status") or "").lower()
+        if status == "success":
+            verification = verify_paystack_transaction(payment, payment.checkout_reference)
+            confirm_verified_payment(payment.pk, verification["provider_reference"], verification["provider_payload"])
+            return CHECKOUT_PAID
+        if status in {"ongoing", "pending", "processing", "queued"}:
+            return CHECKOUT_STILL_OPEN
+        payment.mark_cancelled(reason)
+        return CHECKOUT_CANCELLED
+
+    raise PaymentProviderError("This checkout cannot be closed online. Contact an administrator.")
 
 
 def create_provider_checkout(payment, success_url, cancel_url):
