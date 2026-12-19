@@ -100,6 +100,7 @@
         <div>
           <p class="qualification-level__label">{{ guide.provider }} Level {{ level.level }}</p>
           <h3>{{ level.title }}</h3>
+          {% if level.page_url %}<a class="text-link qualification-level__page" href="{{ level.page_url }}">Open the <span data-keep-case>{{ guide.provider }} Level {{ level.level }}</span> page <i data-lucide="arrow-right" aria-hidden="true"></i></a>{% endif %}
         </div>
         <span class="qualification-level__count">{{ level.entries|length }} {{ guide.item_label|lower }}{{ level.entries|length|pluralize }}</span>
       </header>

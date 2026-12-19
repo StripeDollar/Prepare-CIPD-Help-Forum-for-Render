@@ -180,6 +180,81 @@ class SocialMetaFallbackMiddleware:
         return response
 
 
+
+class CrawlHintLinkMiddleware:
+    """Mark links to pages that must stay out of search with rel="nofollow".
+
+    Sign-in, registration, order forms, quote forms and filtered views carry a
+    noindex header. Every public page links to some of them (the header, the
+    footer and each unit's "Order Now"), so crawlers kept discovering hundreds
+    of these URLs and listing them in Search Console under "Excluded by
+    'noindex' tag". A nofollow hint asks crawlers not to follow those links
+    while visitors use them exactly as before.
+    """
+
+    _anchor_re = re.compile(r"<a\b[^>]*>", re.I)
+    _href_re = re.compile(r'\shref="([^"]*)"', re.I)
+    _rel_re = re.compile(r'\srel="([^"]*)"', re.I)
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+        self._hosts = {
+            (urlsplit(settings.PUBLIC_SITE_URL).netloc or "").lower(),
+        }
+        canonical = next(iter(self._hosts))
+        if canonical:
+            self._hosts.add(canonical[4:] if canonical.startswith("www.") else f"www.{canonical}")
+
+    @classmethod
+    def is_hidden_target(cls, path, query):
+        """Whether a link target is a page kept out of search results."""
+
+        if PrivateRouteNoIndexMiddleware.should_noindex(path):
+            return True
+        if path == "/blog/" and ("provider=" in query or "unit=" in query):
+            return True  # Learning Hub unit filters (noindex, follow)
+        if path == "/contact/" and query:
+            return True  # Contact topics share the /contact/ canonical
+        return False
+
+    def _hint(self, match):
+        tag = match.group(0)
+        href_match = self._href_re.search(tag)
+        if not href_match:
+            return tag
+        target = urlsplit(html.unescape(href_match.group(1)))
+        if target.scheme not in ("", "http", "https"):
+            return tag
+        if target.netloc and target.netloc.lower() not in self._hosts:
+            return tag
+        if not target.path.startswith("/") or not self.is_hidden_target(target.path, target.query):
+            return tag
+        rel_match = self._rel_re.search(tag)
+        if rel_match:
+            values = rel_match.group(1).split()
+            if "nofollow" in values:
+                return tag
+            return tag[: rel_match.start(1)] + " ".join([*values, "nofollow"]) + tag[rel_match.end(1):]
+        return tag[:2] + ' rel="nofollow"' + tag[2:]
+
+    def __call__(self, request):
+        response = self.get_response(request)
+        if (
+            request.method != "GET"
+            or response.status_code != 200
+            or getattr(response, "streaming", False)
+            or "text/html" not in response.get("Content-Type", "")
+            or PrivateRouteNoIndexMiddleware.should_noindex(request.path_info)
+        ):
+            return response
+        content = response.content.decode(response.charset or "utf-8", errors="replace")
+        updated = self._anchor_re.sub(self._hint, content)
+        if updated != content:
+            response.content = updated.encode(response.charset or "utf-8")
+            if response.has_header("Content-Length"):
+                response["Content-Length"] = str(len(response.content))
+        return response
+
 def public_absolute_url(path):
     """Return a URL on the configured public site, never a proxy host."""
 

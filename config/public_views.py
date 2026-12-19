@@ -16,6 +16,7 @@ from django.urls import reverse
 from accounts.models import UserRole
 from accounts.rate_limit import rate_limit
 from catalog.data import CIPD_UNITS
+from catalog.level_pages import level_has_units
 from catalog.models import CourseLevel, CourseProvider, CourseUnit, VALID_LEVELS
 from communications.forms import ContactRequestForm
 from content.context_processors import site_context
@@ -520,6 +521,7 @@ def course_assignment_support(request, provider):
                     else course_directory_url
                 ),
                 "has_catalogue_record": course_level is not None,
+                "has_units": course_level is not None and level_has_units(course_level),
             }
         )
     context = _site_context()
@@ -617,9 +619,14 @@ def _public_qualification_guide(guide):
     }
     guide_data["anchor"] = guide["provider"].lower()
     guide_data["levels"] = []
+    active_levels = {
+        course_level.level: course_level.get_absolute_url()
+        for course_level in CourseLevel.objects.filter(provider=guide["provider"], is_active=True)
+    }
     for level in guide["levels"]:
         level_data = {key: value for key, value in level.items() if key != "entries"}
         level_data["anchor"] = f"{guide_data['anchor']}-level-{level['level']}"
+        level_data["page_url"] = active_levels.get(level["level"], "")
         level_data["entries"] = []
         for entry in level["entries"]:
             order_query = urlencode(

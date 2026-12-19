@@ -44,9 +44,9 @@
             </div>
             <div class="unit-grid">
               {% for course_level in provider_group.list %}
-                <a class="unit-card" href="{{ course_level.get_absolute_url }}">
+                <a class="unit-card" href="{{ course_level.get_absolute_url }}"{% if not course_level.page_unit_total %} rel="nofollow"{% endif %}>
                   <span class="unit-code">L{{ course_level.level }}</span>
-                  <span><h3>{{ course_level.display_name }}</h3><p>{{ course_level.unit_count }} unit{{ course_level.unit_count|pluralize }} available</p></span>
+                  <span><h3>{{ course_level.display_name }}</h3><p>{% if course_level.page_unit_total %}{{ course_level.page_unit_total }} {{ course_level.page_item_label }}{{ course_level.page_unit_total|pluralize }} listed{% else %}Unit list coming soon{% endif %}</p></span>
                 </a>
               {% endfor %}
             </div>

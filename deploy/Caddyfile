@@ -4,5 +4,23 @@ www.cipdhelpforum.com {
 
 cipdhelpforum.com {
 	encode zstd gzip
-	reverse_proxy web:8000
+	reverse_proxy web:8000 {
+		# While the web container restarts during an update, hold requests
+		# and keep trying for up to 45 seconds instead of failing at once.
+		lb_try_duration 45s
+		lb_try_interval 1s
+	}
+
+	# If the app is still not reachable, answer "503 Service Unavailable" with
+	# Retry-After. Search engines treat that as a short, planned outage and
+	# come back later, instead of recording a 502 server error.
+	handle_errors 502 503 504 {
+		header Retry-After 120
+		header Cache-Control "no-store"
+		header Content-Type "text/html; charset=utf-8"
+		respond <<HTML
+			<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Back in a moment | CIPD Help Forum</title></head>
+			<body style="font-family:system-ui,sans-serif;max-width:560px;margin:15vh auto;padding:0 20px;color:#14213d"><h1>Back in a moment</h1><p>CIPD Help Forum is being updated. Please refresh this page in a minute.</p></body></html>
+			HTML 503
+	}
 }

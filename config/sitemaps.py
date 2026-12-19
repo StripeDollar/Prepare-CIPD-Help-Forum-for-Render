@@ -50,7 +50,7 @@ PAGE_CONTENT_DATES = {
 # The same, for the page templates behind every course provider page
 # (/courses/cipd/) and every course level page (/courses/cipd/level-5/).
 COURSE_PAGE_CONTENT_DATES = {
-    "provider": date(2026, 10, 7),
+    "provider": date(2026, 12, 19),
     "level": date(2026, 12, 19),
 }
 
@@ -220,21 +220,34 @@ class CourseProviderSitemap(PublicSiteSitemap):
 
 
 class CourseLevelSitemap(PublicSiteSitemap):
+    """Level pages that have a unit list; pages without one are noindex."""
+
     def items(self):
-        return (
-            CourseLevel.objects.filter(is_active=True)
-            .filter(
-                Q(units__is_active=True)
-                | Q(provider__in=(CourseProvider.CMI, CourseProvider.CIPS))
-            )
-            .distinct()
+        from catalog.level_pages import level_has_units
+
+        levels = [
+            level
+            for level in CourseLevel.objects.filter(is_active=True)
             .annotate(units_updated=Max("units__updated_at", filter=Q(units__is_active=True)))
-            .only("pk", "provider", "level", "updated_at")
             .order_by("provider", "level")
-        )
+            if level_has_units(level)
+        ]
+        article_dates = {
+            (provider, number): latest
+            for provider, number, latest in _published_posts()
+            .filter(course_level__isnull=False)
+            .values_list("course_level__provider", "course_level__level")
+            .annotate(latest=Max("updated_at"))
+            .values_list("course_level__provider", "course_level__level", "latest")
+        }
+        for level in levels:
+            level.articles_updated = article_dates.get((level.provider, level.level))
+        return levels
 
     def location(self, item):
         return item.get_absolute_url()
 
     def lastmod(self, item):
-        return _latest(COURSE_PAGE_CONTENT_DATES["level"], item.updated_at, item.units_updated)
+        return _latest(
+            COURSE_PAGE_CONTENT_DATES["level"], item.updated_at, item.units_updated, item.articles_updated
+        )

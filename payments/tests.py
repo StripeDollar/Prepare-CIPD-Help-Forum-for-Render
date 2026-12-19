@@ -671,7 +671,7 @@ class WriterPayoutTests(TestCase):
             is_writer_approved=True,
         )
         self.level = CourseLevel.objects.create(provider="CIPD", level=7)
-        self.unit = CourseUnit.objects.create(course_level=self.level, code="7C001", name="Work and working lives")
+        self.unit = CourseUnit.objects.create(course_level=self.level, code="7CO01", name="Work and working lives")
         self.completed_order = self.make_order("Completed assignment", completed=True)
 
     def make_order(self, title, *, completed=False, writer_rate=Decimal("8.00")):

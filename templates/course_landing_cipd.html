@@ -97,7 +97,7 @@
         <article class="cipd-course-home__level">
           <div><p class="cipd-course-home__level-number">{{ level.route_label }}</p><h3>{{ level.display_name }}</h3></div>
           <p>{{ level.summary }}</p>
-          <a href="{{ level.detail_url }}">{% if level.has_catalogue_record %}View level and units{% else %}Explore CIPD courses{% endif %} <i data-lucide="arrow-right" aria-hidden="true"></i></a>
+          <a href="{{ level.detail_url }}"{% if level.has_catalogue_record and not level.has_units %} rel="nofollow"{% endif %}>{% if level.has_catalogue_record %}View level and units{% else %}Explore CIPD courses{% endif %} <i data-lucide="arrow-right" aria-hidden="true"></i></a>
         </article>
         {% endfor %}
       </div>

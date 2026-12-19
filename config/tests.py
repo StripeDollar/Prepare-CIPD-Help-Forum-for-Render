@@ -683,7 +683,12 @@ class PublicSeoPageTests(TestCase):
         self.assertIn(f"http://testserver{reverse('orders:quote')}", entries)
         self.assertEqual(entries[published_post_url][:10], timezone.localdate(post_updated_at).isoformat())
         self.assertEqual(entries[published_item_url][:10], timezone.localdate(item_updated_at).isoformat())
-        self.assertEqual(entries[provider_url][:10], timezone.localdate(level_six_updated_at).isoformat())
+        from config.sitemaps import COURSE_PAGE_CONTENT_DATES
+
+        self.assertEqual(
+            entries[provider_url][:10],
+            max(timezone.localdate(level_six_updated_at), COURSE_PAGE_CONTENT_DATES["provider"]).isoformat(),
+        )
 
 
 PNG_PIXEL = (
@@ -827,3 +832,64 @@ class PublicDomainConfigurationTests(TestCase):
 
         self.assertContains(sitemap, "https://cipdhelpforum.com/cmi-assignment-support/")
         self.assertContains(robots, "Sitemap: https://cipdhelpforum.com/sitemap.xml")
+
+
+@override_settings(SECURE_SSL_REDIRECT=False, PUBLIC_SITE_URL="https://cipdhelpforum.com")
+class CrawlHintLinkTests(TestCase):
+    """Links to pages kept out of search carry rel="nofollow"; others do not."""
+
+    def hinted(self, body):
+        from django.http import HttpResponse
+        from django.test import RequestFactory
+
+        from config.seo import CrawlHintLinkMiddleware
+
+        middleware = CrawlHintLinkMiddleware(lambda request: HttpResponse(body, content_type="text/html; charset=utf-8"))
+        return middleware(RequestFactory().get("/about/")).content.decode()
+
+    def test_hidden_targets_get_nofollow_and_public_targets_do_not(self):
+        body = (
+            '<a href="/login/">Log in</a>'
+            '<a class="button" href="/place-order/?provider=CIPD&amp;level=5&amp;unit=5CO01">Order</a>'
+            '<a href="/blog/?provider=CIPD&amp;unit=5CO03#articles">Articles</a>'
+            '<a href="/contact/?about=blog-x">Ask</a>'
+            '<a href="https://cipdhelpforum.com/register/">Register</a>'
+            '<a href="/quote/?unit=17">Quote</a>'
+            '<a href="/orders/quote/">Prices</a>'
+            '<a href="/blog/">Hub</a>'
+            '<a href="/contact/">Contact</a>'
+            '<a href="/courses/cipd/level-5/">Level 5</a>'
+            '<a href="https://example.com/login/">Other site</a>'
+            '<a href="/login/" rel="noopener">Merged</a>'
+        )
+        html = self.hinted(body)
+        for target in ("/login/", "/place-order/?provider", "/blog/?provider", "/contact/?about", "https://cipdhelpforum.com/register/", "/quote/?unit=17"):
+            self.assertRegex(html, r'<a rel="nofollow"[^>]*href="' + re.escape(target))
+        for target in ("/orders/quote/", '/blog/"', '/contact/"', "/courses/cipd/level-5/", "https://example.com/login/"):
+            self.assertNotRegex(html, r'<a rel="nofollow"[^>]*href="' + re.escape(target))
+        self.assertIn('href="/login/" rel="noopener nofollow"', html)
+
+    def test_live_public_pages_hint_header_links(self):
+        response = self.client.get(reverse("about"))
+        self.assertEqual(response.status_code, 200)
+        self.assertRegex(response.content.decode(), r'<a rel="nofollow"[^>]*href="/login/')
+        self.assertNotRegex(response.content.decode(), r'<a rel="nofollow"[^>]*href="/blog/"')
+
+
+class DeploymentOutageTests(SimpleTestCase):
+    """Short outages during updates answer 503, and Cloudflare may serve stale pages."""
+
+    def test_caddy_retries_the_app_then_answers_503_with_retry_after(self):
+        caddyfile = (Path(__file__).resolve().parent.parent / "deploy" / "Caddyfile").read_text()
+        self.assertIn("lb_try_duration", caddyfile)
+        self.assertIn("handle_errors 502 503 504", caddyfile)
+        self.assertIn("Retry-After", caddyfile)
+        self.assertRegex(caddyfile, r"HTML 503")
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class PublicStaleIfErrorTests(TestCase):
+    def test_public_pages_allow_stale_copies_on_origin_errors(self):
+        response = self.client.get(reverse("about"))
+        self.assertIn("stale-if-error=86400", response["Cache-Control"])
+        self.assertIn("s-maxage=3600", response["Cache-Control"])

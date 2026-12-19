@@ -158,20 +158,119 @@ class PublicCatalogueTests(TestCase):
         self.assertEqual(detail.status_code, 200)
         self.assertContains(detail, self.active_unit.name)
         self.assertNotContains(detail, self.inactive_unit.name)
-        self.assertContains(detail, f"{reverse('quote')}?unit={self.active_unit.pk}")
+        self.assertContains(
+            detail,
+            f"{reverse('place_order')}?provider=CIPD&amp;level=3&amp;unit=3CO01&amp;unit_name=Business+context",
+        )
+        self.assertNotContains(detail, f"{reverse('quote')}?unit=")
 
-    def test_empty_cmi_and_cips_level_pages_are_indexable_and_in_the_sitemap(self):
+    def test_level_pages_with_a_unit_list_are_indexable_and_empty_ones_are_not(self):
         cips_level = CourseLevel.objects.create(provider="CIPS", level=5, title="Procurement Practice")
+        cmi_level_two = CourseLevel.objects.create(provider="CMI", level=2, title="Team leading")
 
         for level in (self.cmi_level, cips_level):
             with self.subTest(level=level.display_name):
                 response = self.client.get(level.get_absolute_url())
                 self.assertEqual(response.status_code, 200)
                 self.assertNotIn("noindex", response.headers.get("X-Robots-Tag", "").lower())
-                self.assertContains(response, "No unit list is published for this level yet.")
+                self.assertNotContains(response, "No unit list is published for this level yet.")
+                self.assertGreater(response.context["unit_total"], 5)
+
+        empty = self.client.get(cmi_level_two.get_absolute_url())
+        self.assertEqual(empty.status_code, 200)
+        self.assertIn("noindex", empty.headers.get("X-Robots-Tag", ""))
+        self.assertContains(empty, "No unit list is published for this level yet.")
 
         sitemap = self.client.get(reverse("sitemap"))
         self.assertContains(sitemap, self.cmi_level.get_absolute_url())
         self.assertContains(sitemap, cips_level.get_absolute_url())
+        self.assertNotContains(sitemap, cmi_level_two.get_absolute_url())
         self.assertContains(sitemap, reverse("catalog:provider", kwargs={"provider": "cmi"}))
         self.assertContains(sitemap, reverse("catalog:provider", kwargs={"provider": "cips"}))
+
+        listing = self.client.get(reverse("courses"))
+        self.assertContains(listing, f'href="{cmi_level_two.get_absolute_url()}" rel="nofollow"')
+        self.assertNotContains(listing, f'href="{self.cmi_level.get_absolute_url()}" rel="nofollow"')
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class CourseLevelPageContentTests(TestCase):
+    """Level pages are distinct, complete and in step with the catalogue."""
+
+    def setUp(self):
+        self.cipd_five = CourseLevel.objects.create(provider="CIPD", level=5, title="Associate Diploma")
+        self.cipd_seven = CourseLevel.objects.create(provider="CIPD", level=7, title="Advanced Diploma")
+        CourseUnit.objects.create(course_level=self.cipd_seven, code="7CO01", name="Work and working lives")
+
+    def test_each_level_page_has_its_own_title_description_and_summary(self):
+        five = self.client.get(self.cipd_five.get_absolute_url())
+        seven = self.client.get(self.cipd_seven.get_absolute_url())
+        for response in (five, seven):
+            self.assertEqual(response.status_code, 200)
+            self.assertNotIn("X-Robots-Tag", response.headers)
+            self.assertNotContains(response, "Use this unit in your quote request.")
+            self.assertContains(response, '"@type": "FAQPage"')
+            self.assertContains(response, '"@type": "ItemList"')
+        self.assertNotEqual(five.context["course_level_meta_title"], seven.context["course_level_meta_title"])
+        self.assertNotEqual(
+            five.context["course_level_meta_description"], seven.context["course_level_meta_description"]
+        )
+        self.assertEqual(five.context["unit_total"], 16)
+        self.assertContains(five, "5OS03")
+        self.assertIn("3 core", five.context["level_summary"])
+        self.assertIn("organisational L&amp;D pathway", five.content.decode())
+
+    def test_level_seven_shows_the_official_core_unit_codes(self):
+        response = self.client.get(self.cipd_seven.get_absolute_url())
+        for code in ("7CO01", "7CO02", "7CO03", "7CO04"):
+            self.assertContains(response, code)
+        self.assertNotContains(response, "7C001")
+
+    def test_catalogue_names_and_deactivated_units_take_priority(self):
+        CourseUnit.objects.create(course_level=self.cipd_five, code="5CO01", name="Renamed by the admin team")
+        CourseUnit.objects.create(course_level=self.cipd_five, code="5OS07", name="Wellbeing at work", is_active=False)
+        CourseUnit.objects.create(course_level=self.cipd_five, code="5XX01", name="Centre-specific unit")
+        response = self.client.get(self.cipd_five.get_absolute_url())
+        codes = [row["code"] for row in response.context["unit_rows"]]
+        self.assertContains(response, "Renamed by the admin team")
+        self.assertNotIn("5OS07", codes)
+        self.assertIn("5XX01", codes)
+
+    def test_unit_rows_link_to_a_prefilled_order_and_unit_guide_links_back(self):
+        response = self.client.get(self.cipd_five.get_absolute_url())
+        self.assertContains(response, "/place-order/?provider=CIPD&amp;level=5&amp;unit=5CO02")
+        guide = self.client.get(reverse("cipd_assessment_units"))
+        self.assertContains(guide, f'href="{self.cipd_five.get_absolute_url()}"')
+
+
+class CorrectCipdUnitCodesMigrationTests(TestCase):
+    """Migration 0003 renames the Level 7 core codes in place and adds 5OS03."""
+
+    def run_migration(self):
+        from importlib import import_module
+
+        from django.apps import apps
+
+        import_module("catalog.migrations.0003_correct_cipd_unit_codes").correct_codes(apps, None)
+
+    def test_wrong_codes_are_renamed_in_place_and_5os03_is_added(self):
+        seven = CourseLevel.objects.create(provider="CIPD", level=7)
+        five = CourseLevel.objects.create(provider="CIPD", level=5)
+        wrong = CourseUnit.objects.create(course_level=seven, code="7C001", name="Old name")
+        self.run_migration()
+        wrong.refresh_from_db()
+        self.assertEqual(wrong.code, "7CO01")
+        self.assertTrue(wrong.is_active)
+        self.assertTrue(CourseUnit.objects.filter(course_level=five, code="5OS03", is_active=True).exists())
+        self.run_migration()  # running twice changes nothing
+        self.assertEqual(CourseUnit.objects.filter(course_level=five, code="5OS03").count(), 1)
+
+    def test_when_both_codes_exist_the_wrong_one_is_hidden_not_deleted(self):
+        seven = CourseLevel.objects.create(provider="CIPD", level=7)
+        wrong = CourseUnit.objects.create(course_level=seven, code="7C002", name="Wrong")
+        right = CourseUnit.objects.create(course_level=seven, code="7CO02", name="Right", is_active=False)
+        self.run_migration()
+        wrong.refresh_from_db()
+        right.refresh_from_db()
+        self.assertFalse(wrong.is_active)
+        self.assertTrue(right.is_active)

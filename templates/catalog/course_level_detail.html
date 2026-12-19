@@ -18,56 +18,149 @@
         "url": "{{ canonical_url }}",
         "name": "{{ course_level_meta_title|escapejs }}",
         "description": "{{ course_level_meta_description|escapejs }}",
-        "inLanguage": "en-GB"
+        "inLanguage": "en-GB",
+        "breadcrumb": {"@id": "{{ canonical_url }}#breadcrumb"}{% if unit_total %},
+        "mainEntity": {"@id": "{{ canonical_url }}#units"}{% endif %}
       },
       {
         "@type": "BreadcrumbList",
+        "@id": "{{ canonical_url }}#breadcrumb",
         "itemListElement": [
           {"@type": "ListItem", "position": 1, "name": "Home", "item": "{{ home_canonical_url }}"},
           {"@type": "ListItem", "position": 2, "name": "Courses", "item": "{{ courses_canonical_url }}"},
-          {"@type": "ListItem", "position": 3, "name": "{{ course_level.display_name|escapejs }}", "item": "{{ canonical_url }}"}
+          {"@type": "ListItem", "position": 3, "name": "{{ course_level.provider }}", "item": "{{ provider_canonical_url }}"},
+          {"@type": "ListItem", "position": 4, "name": "{{ level_label|escapejs }}", "item": "{{ canonical_url }}"}
         ]
-      }
+      }{% if unit_total %},
+      {
+        "@type": "ItemList",
+        "@id": "{{ canonical_url }}#units",
+        "name": "{{ level_label|escapejs }} {{ item_label_plural|lower }}",
+        "numberOfItems": {{ unit_total }},
+        "itemListElement": [{% for row in unit_rows %}
+          {"@type": "ListItem", "position": {{ forloop.counter }}, "name": "{{ row.code|escapejs }} {{ row.title|escapejs }}"}{% if not forloop.last %},{% endif %}{% endfor %}
+        ]
+      }{% endif %}{% if level_faqs %},
+      {
+        "@type": "FAQPage",
+        "@id": "{{ canonical_url }}#faq",
+        "mainEntity": [{% for faq in level_faqs %}
+          {"@type": "Question", "name": "{{ faq.question|escapejs }}", "acceptedAnswer": {"@type": "Answer", "text": "{{ faq.answer|escapejs }}"}}{% if not forloop.last %},{% endif %}{% endfor %}
+        ]
+      }{% endif %}
     ]
   }
   </script>
 {% endblock %}
 
 {% block content %}
-<section class="page-hero">
+<section class="page-hero level-hero">
   <div class="container">
-    <p class="breadcrumbs"><a href="{% url 'home' %}">Home</a><i data-lucide="chevron-right" aria-hidden="true"></i><a href="{% url 'courses' %}">Courses</a><i data-lucide="chevron-right" aria-hidden="true"></i><span>{{ course_level }}</span></p>
-    <p class="eyebrow">{{ course_level.provider }} &middot; Level {{ course_level.level }}</p>
-    <h1>{{ course_level.display_name }}</h1>
-    <p class="lead">{{ course_level_intro }}</p>
-    <a class="text-link" href="{{ provider_support_url }}">Explore {{ course_level.provider }} support <i data-lucide="arrow-right" aria-hidden="true"></i></a>
+    <p class="breadcrumbs"><a href="{% url 'home' %}">Home</a><i data-lucide="chevron-right" aria-hidden="true"></i><a href="{% url 'courses' %}">Courses</a><i data-lucide="chevron-right" aria-hidden="true"></i><a href="{{ provider_page_url }}" data-keep-case>{{ course_level.provider }}</a><i data-lucide="chevron-right" aria-hidden="true"></i><span data-keep-case>Level {{ course_level.level }}</span></p>
+    <div class="level-hero__head">
+      <div>
+        <p class="eyebrow" data-keep-case>{{ course_level.provider }} &middot; Level {{ course_level.level }}</p>
+        <h1><span data-keep-case>{{ level_label }}</span> {{ item_label_plural }}</h1>
+        {% if qualification_title %}<p class="level-hero__qualification">{{ qualification_title }}</p>{% endif %}
+      </div>
+      <div class="level-hero__intro">
+        <p class="lead">{{ course_level_intro }}</p>
+        {% if unit_total %}
+          <ul class="level-hero__stats" aria-label="{{ level_label }} at a glance">
+            <li><strong>{{ unit_total }}</strong> {{ item_label_plural|lower }}</li>
+            {% if code_range %}<li data-keep-case><strong>{{ code_range }}</strong></li>{% endif %}
+            {% if unit_groups|length > 1 %}<li><strong>{{ unit_groups|length }}</strong> groups</li>{% endif %}
+          </ul>
+        {% endif %}
+        <div class="level-hero__actions">
+          <a class="button button--order" href="{% url 'place_order' %}?provider={{ course_level.provider }}&amp;level={{ course_level.level }}">Order Now <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+          {% if unit_guide_url %}<a class="text-link" href="{{ unit_guide_url }}">See all {{ course_level.provider }} levels in the {{ item_label|lower }} guide <i data-lucide="arrow-right" aria-hidden="true"></i></a>{% endif %}
+        </div>
+      </div>
+    </div>
   </div>
 </section>
 
-<section class="section">
-  <div class="container course-detail-grid">
-    <article class="course-detail-content">
-      <h2>Units</h2>
-      <div class="unit-grid">
-        {% for unit in course_level.units.all %}
-          <a class="unit-card" href="{% url 'quote' %}?unit={{ unit.pk }}">
-            <span class="unit-code">{{ unit.code }}</span>
-            <span><h3>{{ unit.name }}</h3><p>{{ unit.description|default:"Use this unit in your quote request." }}</p></span>
-          </a>
-        {% empty %}
-          <p class="lead">No unit list is published for this level yet. Check your current course materials for the exact unit code, title and assessment criteria, then include them with your support request.</p>
+<section class="section level-body" id="units">
+  <div class="container level-layout">
+    <article class="level-main">
+      {% if unit_total %}
+        {% if level_summary %}<p class="level-summary">{{ level_summary }}</p>{% endif %}
+        {% if unit_groups|length > 1 %}
+          <nav class="level-group-nav" aria-label="{{ item_label }} groups">
+            {% for group in unit_groups %}<a href="#{{ group.anchor }}">{{ group.name }} <span>{{ group.count }}</span></a>{% endfor %}
+          </nav>
+        {% endif %}
+        {% for group in unit_groups %}
+          <section class="level-group" id="{{ group.anchor }}" aria-labelledby="{{ group.anchor }}-title">
+            <h2 id="{{ group.anchor }}-title">{{ group.name }} <span class="level-group__count">{{ group.count }} {{ item_label|lower }}{{ group.count|pluralize }}</span></h2>
+            <ul class="level-units">
+              {% for row in group.entries %}
+                <li class="level-unit">
+                  <span class="level-unit__code" data-keep-case>{{ row.code }}</span>
+                  <h3 class="level-unit__title">{{ row.title }}</h3>
+                  <div class="level-unit__actions">
+                    <a class="level-unit__order" href="{{ row.order_url }}" aria-label="Order help with {{ course_level.provider }} {{ row.code }} {{ row.title }}">Order Now <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+                    {% if row.article_count %}<a class="level-unit__articles" href="{{ row.articles_url }}">{{ row.article_count }} article{{ row.article_count|pluralize }} <i data-lucide="book-open" aria-hidden="true"></i></a>{% endif %}
+                  </div>
+                </li>
+              {% endfor %}
+            </ul>
+          </section>
         {% endfor %}
-      </div>
-      <h2>Prepare your {{ course_level.provider }} Level {{ course_level.level }} request</h2>
-      <p>Unit details and qualification specifications can change. Use your current course materials to confirm the correct title and assessment criteria before requesting a quote.</p>
-      <p>Include the level, unit code, full task, learning outcomes, word count, referencing requirements and deadline so the request can be scoped accurately.</p>
+      {% else %}
+        <h2>{{ item_label_plural }}</h2>
+        <p class="lead">No {{ item_label|lower }} list is published for this level yet. Check your current course materials for the exact {{ item_label|lower }} code, title and assessment criteria, then include them with your support request.</p>
+      {% endif %}
+
+      {% if related_posts %}
+        <section class="level-articles" aria-labelledby="level-articles-title">
+          <h2 id="level-articles-title">Learning Hub articles for <span data-keep-case>{{ level_label }}</span></h2>
+          <ul>
+            {% for post in related_posts %}
+              <li><a href="{{ post.get_absolute_url }}"><strong>{{ post.title }}</strong>{% if post.document_label %}<span data-keep-case>{{ post.document_label }}</span>{% endif %}</a></li>
+            {% endfor %}
+          </ul>
+        </section>
+      {% endif %}
+
+      {% if level_faqs %}
+        <section class="level-faq" aria-labelledby="level-faq-title">
+          <h2 id="level-faq-title">Questions about <span data-keep-case>{{ level_label }}</span></h2>
+          {% for faq in level_faqs %}
+            <details{% if forloop.first %} open{% endif %}>
+              <summary>{{ faq.question }}</summary>
+              <p>{{ faq.answer }}</p>
+            </details>
+          {% endfor %}
+          {% if provider_references %}<p class="level-faq__sources">Official source: {% for reference in provider_references %}<a href="{{ reference.url }}" target="_blank" rel="noopener noreferrer">{{ reference.label }} <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+        </section>
+      {% endif %}
     </article>
-    <aside class="course-detail-aside">
-      <div class="course-summary-card">
+
+    <aside class="level-aside">
+      <div class="course-summary-card level-summary-card">
         <h2>Course summary</h2>
-        <dl><div><dt>Provider</dt><dd>{{ course_level.provider }}</dd></div><div><dt>Level</dt><dd>{{ course_level.level }}</dd></div></dl>
-        <a class="button button-primary button--quote" href="{% url 'quote' %}">Request a quote <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+        <dl>
+          <div><dt>Provider</dt><dd data-keep-case>{{ course_level.provider }}</dd></div>
+          <div><dt>Level</dt><dd>{{ course_level.level }}</dd></div>
+          {% if qualification_title %}<div><dt>Qualification</dt><dd>{{ qualification_title }}</dd></div>{% endif %}
+          {% if unit_total %}<div><dt>{{ item_label_plural }}</dt><dd>{{ unit_total }}</dd></div>{% endif %}
+        </dl>
+        <a class="button button--order" href="{% url 'place_order' %}?provider={{ course_level.provider }}&amp;level={{ course_level.level }}">Order Now <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+        <a class="button button--contact" href="{% url 'contact' %}">Contact for Help <i data-lucide="message-circle" aria-hidden="true"></i></a>
+        <a class="text-link" href="{{ provider_support_url }}">About our <span data-keep-case>{{ course_level.provider }}</span> support <i data-lucide="arrow-right" aria-hidden="true"></i></a>
       </div>
+      {% if sibling_levels|length > 1 %}
+        <nav class="level-siblings" aria-label="Other {{ course_level.provider }} levels">
+          <h2>Other <span data-keep-case>{{ course_level.provider }}</span> levels</h2>
+          <ul>
+            {% for sibling in sibling_levels %}
+              <li>{% if sibling.is_current %}<span aria-current="page" data-keep-case>Level {{ sibling.level }}</span>{% else %}<a href="{{ sibling.url }}"{% if not sibling.has_units %} rel="nofollow"{% endif %} data-keep-case>{{ course_level.provider }} Level {{ sibling.level }}</a>{% endif %}</li>
+            {% endfor %}
+          </ul>
+        </nav>
+      {% endif %}
     </aside>
   </div>
 </section>

@@ -12,6 +12,7 @@ from audit.services import log_event
 from config.seo import THIN_PAGE_NOINDEX_VALUE, public_absolute_url
 
 from .forms import CourseLevelForm, CourseUnitForm
+from .level_pages import level_page_context, level_units
 from .models import CourseLevel, CourseProvider, CourseUnit
 
 
@@ -53,7 +54,11 @@ def _active_course_levels():
 def _public_catalogue_context(selected_provider=None):
     all_levels = _active_course_levels()
     counts = dict(CourseLevel.objects.filter(is_active=True).values_list("provider").annotate(count=Count("pk")))
-    levels = all_levels.filter(provider=selected_provider) if selected_provider else all_levels
+    levels = list(all_levels.filter(provider=selected_provider) if selected_provider else all_levels)
+    for course_level in levels:
+        guide, _, rows = level_units(course_level)
+        course_level.page_unit_total = len(rows)
+        course_level.page_item_label = (guide or {}).get("item_label", "Unit").lower()
     return {
         "course_levels": levels,
         "course_level_count": sum(counts.values()),
@@ -121,41 +126,27 @@ def course_level_by_slug(request, provider, number):
 
 
 def _render_course_level_detail(request, level):
-    subject = {
-        CourseProvider.CIPD: "people practice",
-        CourseProvider.CMI: "management and leadership",
-        CourseProvider.CIPS: "procurement and supply",
-    }[level.provider]
-    context = {
-        "course_level": level,
-        "course_level_meta_title": (
-            f"{level.provider} Level {level.level} Assignment Support | CIPD Help Forum"
-        ),
-        "course_level_meta_description": (
-            f"Independent {level.provider} Level {level.level} assignment support for {subject}. "
-            "Explore the units, share your assessment brief and deadline, and request a clear quote."
-        ),
-        "course_level_intro": (
-            f"Prepare a focused {level.provider} Level {level.level} support request for "
-            f"{subject}. Include the exact unit, assessment task, learning outcomes, word count "
-            "and deadline from your current course materials."
-        ),
-        "provider_support_url": reverse(
-            f"{level.provider.lower()}_assignment_support"
-        ),
-        "canonical_url": public_absolute_url(level.get_absolute_url()),
-        "home_canonical_url": public_absolute_url(reverse("home")),
-        "courses_canonical_url": public_absolute_url(reverse("courses")),
-    }
+    context = level_page_context(level)
+    provider_path = reverse("catalog:provider", kwargs={"provider": level.provider.lower()})
+    context.update(
+        {
+            "course_level": level,
+            "provider_support_url": reverse(f"{level.provider.lower()}_assignment_support"),
+            "provider_page_url": provider_path,
+            "canonical_url": public_absolute_url(level.get_absolute_url()),
+            "home_canonical_url": public_absolute_url(reverse("home")),
+            "courses_canonical_url": public_absolute_url(reverse("courses")),
+            "provider_canonical_url": public_absolute_url(provider_path),
+        }
+    )
     response = render(
         request,
         "catalog/course_level_detail.html",
         context,
     )
-    # Keep active CMI and CIPS level pages discoverable even before their
-    # unit catalogue is populated on a fresh deployment. CIPD level pages
-    # without active units remain noindexed until they have substantive data.
-    if not level.unit_count and level.provider == CourseProvider.CIPD:
+    # A level page without any unit list is thin, so it stays out of search
+    # (and out of the sitemap) until units are published for it.
+    if not context["unit_total"]:
         response["X-Robots-Tag"] = THIN_PAGE_NOINDEX_VALUE
     return response
 

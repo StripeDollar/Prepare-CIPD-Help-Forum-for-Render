@@ -1494,7 +1494,7 @@ class AdminOrderWorkflowTests(TestCase):
         self.writer.is_writer_approved = True
         self.writer.save(update_fields=["is_writer_approved"])
         self.level = CourseLevel.objects.create(provider="CIPD", level=7)
-        self.unit = CourseUnit.objects.create(course_level=self.level, code="7C001", name="Work and working lives")
+        self.unit = CourseUnit.objects.create(course_level=self.level, code="7CO01", name="Work and working lives")
         self.deadline = timezone.now() + timedelta(days=7)
 
     def create_user(self, email, role):
@@ -1815,7 +1815,7 @@ class ClientOrderLifecycleTests(TestCase):
         self.client_user = self.create_user("client-lifecycle@example.test", "+447700901001")
         self.other_client = self.create_user("other-lifecycle@example.test", "+447700901002")
         self.level = CourseLevel.objects.create(provider="CIPD", level=7)
-        self.unit = CourseUnit.objects.create(course_level=self.level, code="7C001", name="Work and working lives")
+        self.unit = CourseUnit.objects.create(course_level=self.level, code="7CO01", name="Work and working lives")
         self.order = self.make_order(self.client_user, "Initial brief")
 
     def create_user(self, email, phone_number):

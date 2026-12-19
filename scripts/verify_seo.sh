@@ -84,17 +84,8 @@ for row in "${LEVELS[@]}"; do
 
   robots="$(header_value "$path" 'x-robots-tag')"
   cache_control="$(header_value "$path" 'cache-control')"
-  provider="${path#/courses/}"
-  provider="${provider%%/*}"
-  if [[ "$provider" == "cmi" || "$provider" == "cips" ]]; then
-    if [[ "${robots,,}" == *noindex* ]]; then
-      fail "$path must remain indexable for CMI/CIPS course discovery"
-    else
-      pass "$path is indexable as a CMI/CIPS course page"
-    fi
-    if [[ "$sitemap" == *"$path"* ]]; then pass "$path is listed in the sitemap"; else fail "$path is missing from the sitemap"; fi
-  elif [[ "${robots,,}" == *noindex* ]]; then
-    pass "$path is noindex because it has no active units"
+  if [[ "${robots,,}" == *noindex* ]]; then
+    pass "$path is noindex because it has no unit list"
     if [[ "${cache_control,,}" == *private* && "${cache_control,,}" == *no-store* ]]; then pass "$path is not edge cached while noindex"; else fail "$path should be private, no-store while noindex"; fi
     if [[ "$sitemap" != *"$path"* ]]; then pass "$path is omitted from the sitemap while noindex"; else fail "$path is listed in the sitemap while noindex"; fi
   else
@@ -131,6 +122,10 @@ for path in /blog/ /portfolio/ /reviews/; do
 done
 home_robots="$(header_value / 'x-robots-tag')"
 if [[ "${home_robots,,}" != *noindex* ]]; then pass 'homepage remains indexable'; else fail 'homepage is unexpectedly noindex'; fi
+
+printf '\n== Unit codes ==\n'
+cipd7="$(curl --silent --show-error --max-time 20 "$BASE/courses/cipd/level-7/" 2>/dev/null || true)"
+if [[ "$cipd7" == *'7CO01'* && "$cipd7" != *'7C001'* ]]; then pass 'CIPD Level 7 shows the official 7CO01-7CO04 codes'; else fail 'CIPD Level 7 still shows 7C001-style codes'; fi
 
 printf '\n== Sitemap ==\n'
 if [[ -n "$sitemap" ]]; then

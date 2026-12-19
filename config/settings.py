@@ -83,6 +83,7 @@ MIDDLEWARE = [
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "config.seo.PrivateRouteNoIndexMiddleware",
     "config.seo.SocialMetaFallbackMiddleware",
+    "config.seo.CrawlHintLinkMiddleware",
     "audit.middleware.AuditMiddleware",
 ]
 

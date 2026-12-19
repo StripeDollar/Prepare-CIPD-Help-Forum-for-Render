@@ -53,6 +53,7 @@ class PublicCacheMiddleware:
     def __init__(self, get_response):
         self.get_response = get_response
         self.edge_ttl = int(getattr(settings, "PUBLIC_CACHE_EDGE_TTL", 3600))
+        self.stale_if_error = int(getattr(settings, "PUBLIC_CACHE_STALE_IF_ERROR", 86400))
 
     def __call__(self, request):
         response = self.get_response(request)
@@ -70,7 +71,16 @@ class PublicCacheMiddleware:
         if response.has_header("Cache-Control"):
             return response
 
-        patch_cache_control(response, public=True, max_age=0, s_maxage=self.edge_ttl)
+        # stale-if-error lets Cloudflare keep serving its last good copy if
+        # the server is briefly unreachable (for example during an update),
+        # so visitors and crawlers see the page instead of a 5xx error.
+        patch_cache_control(
+            response,
+            public=True,
+            max_age=0,
+            s_maxage=self.edge_ttl,
+            stale_if_error=self.stale_if_error,
+        )
         _remove_vary_cookie(response)
         return response
 
