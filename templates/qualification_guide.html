@@ -60,13 +60,19 @@
 <section class="page-hero">
   <div class="container">
     <p class="breadcrumbs"><a href="{% url 'home' %}">Home</a><i data-lucide="chevron-right" aria-hidden="true"></i><a href="{% url 'what_we_do' %}">What we do</a><i data-lucide="chevron-right" aria-hidden="true"></i><span>{{ guide.label }}</span></p>
-    <p class="eyebrow">{{ guide.provider }} {{ guide.item_label|lower }} guide</p>
-    <h1>{{ guide.label }}</h1>
-    <p class="lead">{{ page.lead }}</p>
-    <div class="hero-actions what-we-do-hero-actions">
-      <a class="button button-primary button--order" href="{% url 'place_order' %}">Place order now <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
-      <a class="button button-secondary button--account" href="{% url 'register' %}">Create account <i data-lucide="user-plus" aria-hidden="true"></i></a>
-      <a class="login-link" href="{% url 'login' %}"><i data-lucide="log-in" aria-hidden="true"></i>Log in</a>
+    <div class="split-head page-hero__head">
+      <div class="split-head__title">
+        <p class="eyebrow">{{ guide.provider }} {{ guide.item_label|lower }} guide</p>
+        <h1>{{ guide.label }}</h1>
+      </div>
+      <div class="split-head__body">
+        <p class="lead">{{ page.lead }}</p>
+        <div class="hero-actions what-we-do-hero-actions">
+          <a class="button button-primary button--order" href="{% url 'place_order' %}">Place order now <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+          <a class="button button-secondary button--account" href="{% url 'register' %}">Create account <i data-lucide="user-plus" aria-hidden="true"></i></a>
+          <a class="login-link" href="{% url 'login' %}"><i data-lucide="log-in" aria-hidden="true"></i>Log in</a>
+        </div>
+      </div>
     </div>
   </div>
 </section>
@@ -169,16 +175,18 @@
 </section>
 
 <section class="section">
-  <div class="container cta-panel">
-    <div>
+  <div class="container cta-panel split-head">
+    <div class="split-head__title">
       <p class="eyebrow">Your next step</p>
       <h2>Use your current {{ guide.provider }} brief to start a request.</h2>
-      <p class="lead">Add the exact level, {{ guide.item_label|lower }}, deadline and permitted supporting files to the public order form. New learners can create an account after saving the brief.</p>
     </div>
-    <div class="cta-actions">
-      <a class="button button-primary button--order" href="{% url 'place_order' %}">Place order now <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
-      <a class="button button-secondary button--account" href="{% url 'register' %}">Register <i data-lucide="user-plus" aria-hidden="true"></i></a>
-      <a class="text-link" href="{% url 'login' %}">Already registered? Log in <i data-lucide="log-in" aria-hidden="true"></i></a>
+    <div class="split-head__body">
+      <p class="lead">Add the exact level, {{ guide.item_label|lower }}, deadline and permitted supporting files to the public order form. New learners can create an account after saving the brief.</p>
+      <div class="cta-actions">
+        <a class="button button-primary button--order" href="{% url 'place_order' %}">Place order now <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+        <a class="button button-secondary button--account" href="{% url 'register' %}">Register <i data-lucide="user-plus" aria-hidden="true"></i></a>
+        <a class="text-link" href="{% url 'login' %}">Already registered? Log in <i data-lucide="log-in" aria-hidden="true"></i></a>
+      </div>
     </div>
   </div>
 </section>

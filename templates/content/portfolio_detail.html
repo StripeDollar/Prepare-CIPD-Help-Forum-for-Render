@@ -14,16 +14,22 @@
       <i data-lucide="chevron-right" aria-hidden="true"></i>
       <span>Published example</span>
     </p>
-    <p class="eyebrow">{{ portfolio_item.course_level.provider }}, Level {{ portfolio_item.course_level.level }}</p>
-    <h1>{{ portfolio_item.assignment_title }}</h1>
-    <p class="lead">{{ portfolio_item.description|truncatechars:280 }}</p>
-    <ul class="help-hero__facts" aria-label="Example details">
-      {% if portfolio_item.unit_display %}<li><i data-lucide="book-marked" aria-hidden="true"></i><span data-title-case>{{ portfolio_item.unit_display }}</span></li>{% endif %}
-      {% if portfolio_item.published_at %}<li><i data-lucide="calendar-days" aria-hidden="true"></i><time datetime="{{ portfolio_item.published_at|date:'c' }}">{{ portfolio_item.published_at|date:"j F Y" }}</time></li>{% endif %}
-      {% if portfolio_preview_pages %}<li><a href="#document-preview"><i data-lucide="file-text" aria-hidden="true"></i>{{ portfolio_preview_pages|length }} page document</a></li>{% endif %}
-      <li><i data-lucide="shield-check" aria-hidden="true"></i>Anonymised</li>
-    </ul>
-    {% include "content/_help_actions.html" with item=portfolio_item variant="hero" kind="example" %}
+    <div class="split-head page-hero__head">
+      <div class="split-head__title">
+        <p class="eyebrow">{{ portfolio_item.course_level.provider }}, Level {{ portfolio_item.course_level.level }}</p>
+        <h1>{{ portfolio_item.assignment_title }}</h1>
+      </div>
+      <div class="split-head__body">
+        <p class="lead">{{ portfolio_item.description|truncatechars:280 }}</p>
+        <ul class="help-hero__facts" aria-label="Example details">
+          {% if portfolio_item.unit_display %}<li><i data-lucide="book-marked" aria-hidden="true"></i><span data-title-case>{{ portfolio_item.unit_display }}</span></li>{% endif %}
+          {% if portfolio_item.published_at %}<li><i data-lucide="calendar-days" aria-hidden="true"></i><time datetime="{{ portfolio_item.published_at|date:'c' }}">{{ portfolio_item.published_at|date:"j F Y" }}</time></li>{% endif %}
+          {% if portfolio_preview_pages %}<li><a href="#document-preview"><i data-lucide="file-text" aria-hidden="true"></i>{{ portfolio_preview_pages|length }} page document</a></li>{% endif %}
+          <li><i data-lucide="shield-check" aria-hidden="true"></i>Anonymised</li>
+        </ul>
+        {% include "content/_help_actions.html" with item=portfolio_item variant="hero" kind="example" %}
+      </div>
+    </div>
   </div>
 </section>
 

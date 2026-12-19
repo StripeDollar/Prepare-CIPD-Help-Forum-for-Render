@@ -46,14 +46,20 @@
 <section class="page-hero">
   <div class="container">
     <p class="breadcrumbs"><a href="{% url 'home' %}">Home</a><i data-lucide="chevron-right" aria-hidden="true"></i><span>International learner support</span></p>
-    <p class="eyebrow">Online support across regions</p>
-    <h1>{{ page.heading }}</h1>
-    <p class="lead">{{ page.lead }}</p>
-    <div class="hero-actions">
-      <a class="button button-primary button--quote" href="{% url 'quote' %}">Request a quote <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
-      <a class="button button-secondary button--explore" href="{% url 'courses' %}">Browse courses <i data-lucide="book-open" aria-hidden="true"></i></a>
+    <div class="split-head page-hero__head">
+      <div class="split-head__title">
+        <p class="eyebrow">Online support across regions</p>
+        <h1>{{ page.heading }}</h1>
+      </div>
+      <div class="split-head__body">
+        <p class="lead">{{ page.lead }}</p>
+        <div class="hero-actions">
+          <a class="button button-primary button--quote" href="{% url 'quote' %}">Request a quote <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+          <a class="button button-secondary button--explore" href="{% url 'courses' %}">Browse courses <i data-lucide="book-open" aria-hidden="true"></i></a>
+        </div>
+        <p class="independent-note">CIPD Help Forum operates online and is independent of CIPD, CMI and CIPS. This page describes online availability and does not represent local offices or affiliation with those organisations.</p>
+      </div>
     </div>
-    <p class="independent-note">CIPD Help Forum operates online and is independent of CIPD, CMI and CIPS. This page describes online availability and does not represent local offices or affiliation with those organisations.</p>
   </div>
 </section>
 

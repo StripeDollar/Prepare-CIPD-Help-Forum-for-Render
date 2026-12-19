@@ -7,9 +7,15 @@
 <section class="page-hero">
   <div class="container">
     <p class="breadcrumbs"><a href="{{ home_url|default:'/' }}">Home</a><i data-lucide="chevron-right" aria-hidden="true"></i><span>{% block legal_breadcrumb %}Legal information{% endblock %}</span></p>
-    <p class="eyebrow">Legal information</p>
-    <h1>{% block legal_heading %}Legal information{% endblock %}</h1>
-    <p class="lead">{% block legal_intro %}Please read the information below before using the website or placing an order.{% endblock %}</p>
+    <div class="split-head page-hero__head">
+      <div class="split-head__title">
+        <p class="eyebrow">Legal information</p>
+        <h1>{% block legal_heading %}Legal information{% endblock %}</h1>
+      </div>
+      <div class="split-head__body">
+        <p class="lead">{% block legal_intro %}Please read the information below before using the website or placing an order.{% endblock %}</p>
+      </div>
+    </div>
   </div>
 </section>
 <section class="section">

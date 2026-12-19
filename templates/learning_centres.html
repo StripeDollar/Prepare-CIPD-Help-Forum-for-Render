@@ -38,14 +38,20 @@
 <section class="page-hero centres-hero">
   <div class="container">
     <p class="breadcrumbs"><a href="{{ home_url|default:'/' }}">Home</a><i data-lucide="chevron-right" aria-hidden="true"></i><span>Course providers</span></p>
-    <p class="eyebrow">Learning centres</p>
-    <h1>{{ page.heading }}</h1>
-    <p class="lead">{{ page.lead }}</p>
-    <ul class="centres-hero__stats">
-      {% for body in bodies %}
-        <li class="centres-hero__stat centres-hero__stat--{{ body.key }}"><a href="#{{ body.key }}"><strong>{{ body.centre_count }}</strong><span>{{ body.code }} providers</span></a></li>
-      {% endfor %}
-    </ul>
+    <div class="split-head page-hero__head">
+      <div class="split-head__title">
+        <p class="eyebrow">Learning centres</p>
+        <h1>{{ page.heading }}</h1>
+      </div>
+      <div class="split-head__body">
+        <p class="lead">{{ page.lead }}</p>
+        <ul class="centres-hero__stats">
+          {% for body in bodies %}
+            <li class="centres-hero__stat centres-hero__stat--{{ body.key }}"><a href="#{{ body.key }}"><strong>{{ body.centre_count }}</strong><span>{{ body.code }} providers</span></a></li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
   </div>
 </section>
 

@@ -33,16 +33,22 @@
 <section class="page-hero help-hero">
   <div class="container">
     <p class="breadcrumbs"><a href="{{ home_url|default:'/' }}">Home</a><i data-lucide="chevron-right" aria-hidden="true"></i><a href="{{ blog_url|default:'/blog/' }}">Learning hub</a><i data-lucide="chevron-right" aria-hidden="true"></i><span>Article</span></p>
-    <p class="eyebrow">{{ post.course_level.provider|default:"Study guidance" }}{% if post.course_level %} &middot; Level {{ post.course_level.level }}{% endif %}</p>
-    <h1>{{ post.title|default:"How to prepare a clear assignment brief" }}</h1>
-    <p class="lead">{{ post.excerpt|default:"The details you collect before requesting help make it easier to receive a precise, useful quote." }}</p>
-    <ul class="help-hero__facts" aria-label="Article details">
-      {% if post.unit_display %}<li><i data-lucide="book-marked" aria-hidden="true"></i><span data-title-case>{{ post.unit_display }}</span></li>{% endif %}
-      {% if post.published_at %}<li><i data-lucide="calendar-days" aria-hidden="true"></i><time datetime="{{ post.published_at|date:'c' }}">{{ post.published_at|date:"j F Y" }}</time></li>{% endif %}
-      {% if reading_minutes %}<li><i data-lucide="clock-3" aria-hidden="true"></i>{{ reading_minutes }} min read</li>{% endif %}
-      {% if blog_preview_pages %}<li><a href="#document-preview"><i data-lucide="file-text" aria-hidden="true"></i>{{ blog_preview_pages|length }} page document</a></li>{% endif %}
-    </ul>
-    {% include "content/_help_actions.html" with item=post variant="hero" kind="article" %}
+    <div class="split-head page-hero__head">
+      <div class="split-head__title">
+        <p class="eyebrow">{{ post.course_level.provider|default:"Study guidance" }}{% if post.course_level %} &middot; Level {{ post.course_level.level }}{% endif %}</p>
+        <h1>{{ post.title|default:"How to prepare a clear assignment brief" }}</h1>
+      </div>
+      <div class="split-head__body">
+        <p class="lead">{{ post.excerpt|default:"The details you collect before requesting help make it easier to receive a precise, useful quote." }}</p>
+        <ul class="help-hero__facts" aria-label="Article details">
+          {% if post.unit_display %}<li><i data-lucide="book-marked" aria-hidden="true"></i><span data-title-case>{{ post.unit_display }}</span></li>{% endif %}
+          {% if post.published_at %}<li><i data-lucide="calendar-days" aria-hidden="true"></i><time datetime="{{ post.published_at|date:'c' }}">{{ post.published_at|date:"j F Y" }}</time></li>{% endif %}
+          {% if reading_minutes %}<li><i data-lucide="clock-3" aria-hidden="true"></i>{{ reading_minutes }} min read</li>{% endif %}
+          {% if blog_preview_pages %}<li><a href="#document-preview"><i data-lucide="file-text" aria-hidden="true"></i>{{ blog_preview_pages|length }} page document</a></li>{% endif %}
+        </ul>
+        {% include "content/_help_actions.html" with item=post variant="hero" kind="article" %}
+      </div>
+    </div>
   </div>
 </section>
 

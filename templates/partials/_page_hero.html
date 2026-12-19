@@ -1,7 +1,13 @@
 <section class="page-hero {% block hero_class %}{% endblock %}">
   <div class="container">
-    <p class="eyebrow">{% block hero_eyebrow %}CIPD Help Forum{% endblock %}</p>
-    <h1>{% block hero_title %}Academic support, built around your course.{% endblock %}</h1>
-    {% block hero_text %}{% endblock %}
+    <div class="split-head page-hero__head">
+      <div class="split-head__title">
+        <p class="eyebrow">{% block hero_eyebrow %}CIPD Help Forum{% endblock %}</p>
+        <h1>{% block hero_title %}Academic support, built around your course.{% endblock %}</h1>
+      </div>
+      <div class="split-head__body">
+        {% block hero_text %}{% endblock %}
+      </div>
+    </div>
   </div>
 </section>

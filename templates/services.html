@@ -12,9 +12,15 @@
 <section class="page-hero">
   <div class="container">
     <p class="breadcrumbs"><a href="{{ home_url|default:'/' }}">Home</a><i data-lucide="chevron-right" aria-hidden="true"></i><span>Services</span></p>
-    <p class="eyebrow">Writing service</p>
-    <h1>{{ services_intro_title|default:"Course-aware writing support, from quotation to delivery." }}</h1>
-    <p class="lead">{{ services_intro_copy|default:"A practical service for CIPD, CMI and CIPS learners who need an organised, confidential way to scope and manage academic work." }}</p>
+    <div class="split-head page-hero__head">
+      <div class="split-head__title">
+        <p class="eyebrow">Writing service</p>
+        <h1>{{ services_intro_title|default:"Course-aware writing support, from quotation to delivery." }}</h1>
+      </div>
+      <div class="split-head__body">
+        <p class="lead">{{ services_intro_copy|default:"A practical service for CIPD, CMI and CIPS learners who need an organised, confidential way to scope and manage academic work." }}</p>
+      </div>
+    </div>
   </div>
 </section>
 

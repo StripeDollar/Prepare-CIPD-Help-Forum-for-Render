@@ -15,9 +15,15 @@
 <section class="page-hero">
   <div class="container">
     <p class="breadcrumbs"><a href="{% url 'home' %}">Home</a><i data-lucide="chevron-right" aria-hidden="true"></i><span>Courses</span></p>
-    <p class="eyebrow">Course directory</p>
-    <h1>{% if selected_provider %}{{ selected_provider }} course levels{% else %}Start with your course, level and unit.{% endif %}</h1>
-    <p class="lead">{% if selected_provider_label %}Browse the active {{ selected_provider_label }} levels and choose the one that matches your assignment brief.{% else %}Browse the qualification routes we support, then choose the level and unit that matches your assignment brief.{% endif %}</p>
+    <div class="split-head page-hero__head">
+      <div class="split-head__title">
+        <p class="eyebrow">Course directory</p>
+        <h1>{% if selected_provider %}{{ selected_provider }} course levels{% else %}Start with your course, level and unit.{% endif %}</h1>
+      </div>
+      <div class="split-head__body">
+        <p class="lead">{% if selected_provider_label %}Browse the active {{ selected_provider_label }} levels and choose the one that matches your assignment brief.{% else %}Browse the qualification routes we support, then choose the level and unit that matches your assignment brief.{% endif %}</p>
+      </div>
+    </div>
   </div>
 </section>
 

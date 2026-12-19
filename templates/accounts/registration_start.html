@@ -7,15 +7,25 @@
 <section class="page-hero account-choice-hero">
   <div class="container">
     <p class="breadcrumbs"><a href="{% url 'home' %}">Home</a><i data-lucide="chevron-right" aria-hidden="true"></i><span>Create account</span></p>
-    {% if order_resume %}
-      <p class="eyebrow">Order brief saved</p>
-      <h1>Continue with your learner account.</h1>
-      <p class="lead">Your order details are saved in this browser. Log in if you already have a learner account, or create one to continue securely.</p>
-    {% else %}
-      <p class="eyebrow">Account registration</p>
-      <h1>Choose how you want to use CIPD Help Forum.</h1>
-      <p class="lead">Learners and writers use separate account journeys, so you always start in the right workspace.</p>
-    {% endif %}
+    <div class="split-head page-hero__head">
+      {% if order_resume %}
+        <div class="split-head__title">
+          <p class="eyebrow">Order brief saved</p>
+          <h1>Continue with your learner account.</h1>
+        </div>
+        <div class="split-head__body">
+          <p class="lead">Your order details are saved in this browser. Log in if you already have a learner account, or create one to continue securely.</p>
+        </div>
+      {% else %}
+        <div class="split-head__title">
+          <p class="eyebrow">Account registration</p>
+          <h1>Choose how you want to use CIPD Help Forum.</h1>
+        </div>
+        <div class="split-head__body">
+          <p class="lead">Learners and writers use separate account journeys, so you always start in the right workspace.</p>
+        </div>
+      {% endif %}
+    </div>
   </div>
 </section>
 

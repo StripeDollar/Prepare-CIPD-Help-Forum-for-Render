@@ -31,9 +31,9 @@
   .cmi-course-home__purpose-item p { margin: 0; color: #eadad1; font-size: .84rem; line-height: 1.55; }
   .cmi-course-home__section { padding: 76px 0; }
   .cmi-course-home__section--map { background: #f8eee4; }
-  .cmi-course-home__section-heading { display: flex; align-items: end; justify-content: space-between; gap: 30px; margin-bottom: 29px; }
-  .cmi-course-home__section-heading h2 { max-width: 620px; margin: 0; font-size: 2rem; }
-  .cmi-course-home__section-heading p { max-width: 410px; margin: 0; color: var(--cmi-muted); line-height: 1.65; }
+  .cmi-course-home__section-heading { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: end; gap: 14px clamp(32px, 5vw, 72px); margin-bottom: 29px; }
+  .cmi-course-home__section-heading h2 { margin: 0; font-size: 2rem; }
+  .cmi-course-home__section-heading p { margin: 0; color: var(--cmi-muted); line-height: 1.65; }
   .cmi-course-home__level-map { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
   .cmi-course-home__level { display: flex; min-height: 230px; flex-direction: column; padding: 20px; background: var(--cmi-paper); border: 1px solid var(--cmi-line); border-radius: 5px; }
   .cmi-course-home__level:nth-child(2n) { background: #fff8ec; }
@@ -71,7 +71,7 @@
   [data-theme="dark"] .cmi-course-home__level:nth-child(2n) { background: #30231e; }
   [data-theme="dark"] .cmi-course-home__faq { background: #3d291e; }
   @media (max-width: 980px) { .cmi-course-home__level-map { grid-template-columns: repeat(3, 1fr); } }
-  @media (max-width: 800px) { .cmi-course-home__hero-layout, .cmi-course-home__brief, .cmi-course-home__faq-grid { grid-template-columns: 1fr; } .cmi-course-home__route-menu { grid-template-columns: repeat(4, 1fr); } .cmi-course-home__route-menu p { grid-column: 1 / -1; } .cmi-course-home__purpose-grid { grid-template-columns: 1fr; } .cmi-course-home__section-heading { display: grid; } }
+  @media (max-width: 800px) { .cmi-course-home__hero-layout, .cmi-course-home__brief, .cmi-course-home__faq-grid { grid-template-columns: 1fr; } .cmi-course-home__route-menu { grid-template-columns: repeat(4, 1fr); } .cmi-course-home__route-menu p { grid-column: 1 / -1; } .cmi-course-home__purpose-grid { grid-template-columns: 1fr; } .cmi-course-home__section-heading { grid-template-columns: 1fr; } }
   @media (max-width: 620px) { .cmi-course-home__hero h1 { font-size: 2.25rem; } .cmi-course-home__route-menu { grid-template-columns: repeat(2, 1fr); } .cmi-course-home__level-map { grid-template-columns: 1fr; } .cmi-course-home__section { padding: 44px 0; } .cmi-course-home__closing-inner { align-items: flex-start; flex-direction: column; } .cmi-course-home__closing .button { width: 100%; justify-content: center; } }
 </style>
 {% endblock %}

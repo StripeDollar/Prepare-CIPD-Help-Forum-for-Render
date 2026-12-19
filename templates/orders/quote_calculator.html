@@ -16,9 +16,15 @@
 <section class="page-hero">
   <div class="container">
     <p class="breadcrumbs"><a href="{% url 'home' %}">Home</a><i data-lucide="chevron-right" aria-hidden="true"></i><span>Quote calculator</span></p>
-    <p class="eyebrow">Price estimate</p>
-    <h1>Calculate an assignment starting estimate.</h1>
-    <p class="lead">Estimates use {{ pricing.words_per_page }} words per page. Choose GBP, EUR, or USD to see the matching per-page rate.</p>
+    <div class="split-head page-hero__head">
+      <div class="split-head__title">
+        <p class="eyebrow">Price estimate</p>
+        <h1>Calculate an assignment starting estimate.</h1>
+      </div>
+      <div class="split-head__body">
+        <p class="lead">Estimates use {{ pricing.words_per_page }} words per page. Choose GBP, EUR, or USD to see the matching per-page rate.</p>
+      </div>
+    </div>
   </div>
 </section>
 <section class="section canvas">
