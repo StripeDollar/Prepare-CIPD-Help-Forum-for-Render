@@ -438,9 +438,9 @@ class OrderBid(models.Model):
     """A writer's request for an administrator to allocate an open order."""
 
     class Status(models.TextChoices):
-        PENDING = "pending", "Pending review"
-        SELECTED = "selected", "Selected"
-        NOT_SELECTED = "not_selected", "Not selected"
+        PENDING = "pending", "Awaiting review"
+        SELECTED = "selected", "Approved"
+        NOT_SELECTED = "not_selected", "Not approved"
         WITHDRAWN = "withdrawn", "Withdrawn"
 
     order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="bids")
@@ -452,6 +452,8 @@ class OrderBid(models.Model):
     )
     message = models.TextField(blank=True, max_length=1000)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
+    # Optional reason an administrator gives when declining; shown to the writer.
+    review_note = models.CharField(max_length=500, blank=True)
     submitted_at = models.DateTimeField(auto_now_add=True)
     reviewed_at = models.DateTimeField(null=True, blank=True)
 
@@ -503,10 +505,51 @@ class OrderBid(models.Model):
             bid.status = cls.Status.PENDING
             bid.submitted_at = timezone.now()
             bid.reviewed_at = None
-            bid.save(update_fields=["message", "status", "submitted_at", "reviewed_at"])
+            bid.review_note = ""
+            bid.save(update_fields=["message", "status", "submitted_at", "reviewed_at", "review_note"])
             return bid, True
 
         return cls.objects.create(order=order, writer=writer, message=(message or "").strip()), True
+
+    @classmethod
+    @transaction.atomic
+    def decline(cls, *, bid_id, reason=""):
+        """An administrator turns down one pending bid; the order stays open to others."""
+
+        bid = cls.objects.select_for_update().select_related("order").get(pk=bid_id)
+        if bid.status != cls.Status.PENDING:
+            raise ValueError("Only a bid awaiting review can be declined.")
+        bid.status = cls.Status.NOT_SELECTED
+        bid.reviewed_at = timezone.now()
+        bid.review_note = (reason or "").strip()[:500]
+        bid.save(update_fields=["status", "reviewed_at", "review_note"])
+        cls._settle_queue_alert(bid)
+        return bid
+
+    @classmethod
+    @transaction.atomic
+    def withdraw(cls, *, bid_id, writer):
+        """The writer takes back a bid that the administrator has not reviewed yet."""
+
+        bid = cls.objects.select_for_update().select_related("order").get(pk=bid_id, writer=writer)
+        if bid.status != cls.Status.PENDING:
+            raise ValueError("Only a bid awaiting review can be withdrawn.")
+        bid.status = cls.Status.WITHDRAWN
+        bid.reviewed_at = timezone.now()
+        bid.save(update_fields=["status", "reviewed_at"])
+        cls._settle_queue_alert(bid)
+        return bid
+
+    @staticmethod
+    def _settle_queue_alert(bid):
+        from communications.models import AppNotification
+
+        AppNotification.objects.filter(
+            order=bid.order,
+            kind=AppNotification.Kind.WRITER_BID,
+            event_key=f"bid-{bid.pk}",
+            read_at__isnull=True,
+        ).update(read_at=timezone.now())
 
     @classmethod
     def resolve_for_assignment(cls, *, order, writer):

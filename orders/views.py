@@ -7,6 +7,7 @@ from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.http import FileResponse, Http404
 from django.db import transaction
+from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -864,7 +865,18 @@ def confirm_external_payment(request, order_number):
 @require_http_methods(["GET", "POST"])
 def assign_order(request, order_number):
     order = get_object_or_404(Order, order_number=order_number)
-    form = OrderAssignmentForm(request.POST or None, instance=order)
+    initial = {}
+    approving_bid = None
+    bid_id = request.GET.get("bid", "")
+    if request.method == "GET" and bid_id.isdigit():
+        approving_bid = (
+            OrderBid.objects.select_related("writer")
+            .filter(pk=int(bid_id), order=order, status=OrderBid.Status.PENDING)
+            .first()
+        )
+        if approving_bid is not None:
+            initial["assigned_writer"] = approving_bid.writer_id
+    form = OrderAssignmentForm(request.POST or None, instance=order, initial=initial)
     if request.method == "POST" and form.is_valid():
         assigned_writer_id = form.cleaned_data["assigned_writer"].pk
         try:
@@ -886,11 +898,166 @@ def assign_order(request, order_number):
             form.add_error(None, str(exc))
             order.refresh_from_db()
         else:
-            log_event(request, "order.assigned", order, {"writer_id": order.assigned_writer_id})
-            messages.success(request, "Writer assigned.")
+            _schedule_bids_settled_alert(order.pk)
+            approved_bid = OrderBid.objects.filter(
+                order=order, writer_id=order.assigned_writer_id, status=OrderBid.Status.SELECTED
+            ).exists()
+            log_event(request, "order.assigned", order, {"writer_id": order.assigned_writer_id, "bid_approved": approved_bid})
+            messages.success(
+                request,
+                "Bid approved. The writer has been notified and can now start work."
+                if approved_bid
+                else "Writer assigned.",
+            )
             return redirect("orders:detail", order_number=order.order_number)
     pending_bids = OrderBid.objects.filter(order=order, status=OrderBid.Status.PENDING).select_related("writer")
-    return render(request, "orders/order_assign.html", {"form": form, "order": order, "pending_bids": pending_bids})
+    return render(
+        request,
+        "orders/order_assign.html",
+        {"form": form, "order": order, "pending_bids": pending_bids, "approving_bid": approving_bid},
+    )
+
+
+def _schedule_writer_declined_alert(order_id, writer_id):
+    """Tell administrators a writer turned down an assigned order, so it can be reassigned."""
+
+    def send():
+        try:
+            from communications.services import notify_writer_declined_order
+
+            notify_writer_declined_order(Order.objects.get(pk=order_id), writer_id)
+        except Exception:
+            logger.exception("Unable to send writer-declined alert", extra={"order_id": order_id})
+
+    transaction.on_commit(send)
+
+
+def _schedule_bids_settled_alert(order_id):
+    """Once an assignment commits, tell writers whose bids were not chosen."""
+
+    def send():
+        try:
+            from communications.services import notify_bids_settled
+
+            notify_bids_settled(Order.objects.get(pk=order_id))
+        except Exception:
+            logger.exception("Unable to send bid outcome alerts", extra={"order_id": order_id})
+
+    transaction.on_commit(send)
+
+
+_BID_TABS = [
+    ("pending", "Awaiting review"),
+    ("selected", "Approved"),
+    ("not_selected", "Not approved"),
+    ("withdrawn", "Withdrawn"),
+]
+
+
+def _bid_tab_counts(bids):
+    counts = {value: 0 for value, _ in _BID_TABS}
+    for row in bids.values("status").annotate(total=Count("id")):
+        counts[row["status"]] = row["total"]
+    counts["all"] = sum(counts.values())
+    return counts
+
+
+@role_required(UserRole.ADMIN)
+def bid_admin_list(request):
+    """Every writer bid in one place, newest first, with approve and decline actions."""
+
+    status = request.GET.get("status", "pending")
+    all_bids = OrderBid.objects.all()
+    counts = _bid_tab_counts(all_bids)
+    bids = all_bids.select_related("order", "order__course_level", "writer", "order__assigned_writer").annotate(
+        bids_on_order=Count("order__bids", filter=Q(order__bids__status=OrderBid.Status.PENDING), distinct=True)
+    )
+    if status in OrderBid.Status.values:
+        bids = bids.filter(status=status)
+    else:
+        status = "all"
+    pending = all_bids.filter(status=OrderBid.Status.PENDING)
+    summary = {
+        "pending": counts["pending"],
+        "writers": pending.values("writer").distinct().count(),
+        "orders": pending.values("order").distinct().count(),
+    }
+    from content.ratings import writer_rating
+
+    bids = list(bids)
+    ratings = {}
+    for bid in bids:
+        if bid.writer_id not in ratings:
+            ratings[bid.writer_id] = writer_rating(bid.writer)
+        bid.writer_record = ratings[bid.writer_id]
+    return render(
+        request,
+        "orders/bid_admin_list.html",
+        {
+            "bids": bids,
+            "status": status,
+            "tabs": _BID_TABS,
+            "counts": counts,
+            "summary": summary,
+        },
+    )
+
+
+@role_required(UserRole.ADMIN)
+@require_POST
+def bid_decline(request, bid_id):
+    try:
+        bid = OrderBid.decline(bid_id=bid_id, reason=request.POST.get("reason", ""))
+    except OrderBid.DoesNotExist:
+        raise Http404("Bid not found.")
+    except ValueError as exc:
+        messages.error(request, str(exc))
+    else:
+        from communications.services import notify_bid_not_approved
+
+        transaction.on_commit(lambda: notify_bid_not_approved(bid))
+        log_event(request, "order.bid_declined", bid.order, {"bid_id": bid.pk, "writer_id": bid.writer_id})
+        messages.success(request, "Bid declined. The writer has been told, and the order stays open.")
+    next_url = request.POST.get("next", "")
+    if next_url.startswith("/") and not next_url.startswith("//"):
+        return redirect(next_url)
+    return redirect("orders:bids")
+
+
+@role_required(UserRole.WRITER)
+def my_bids(request):
+    """A writer's own bids: awaiting review, approved, not approved and withdrawn."""
+
+    if request.user.role != UserRole.WRITER:
+        raise PermissionDenied("Only writer accounts have bids.")
+    status = request.GET.get("status", "pending")
+    own = OrderBid.objects.filter(writer=request.user)
+    counts = _bid_tab_counts(own)
+    bids = own.select_related("order", "order__course_level", "order__assigned_writer")
+    if status in OrderBid.Status.values:
+        bids = bids.filter(status=status)
+    else:
+        status = "all"
+    return render(
+        request,
+        "orders/my_bids.html",
+        {"bids": bids, "status": status, "tabs": _BID_TABS, "counts": counts},
+    )
+
+
+@role_required(UserRole.WRITER)
+@require_POST
+def bid_withdraw(request, bid_id):
+    try:
+        bid = OrderBid.withdraw(bid_id=bid_id, writer=request.user)
+    except OrderBid.DoesNotExist:
+        raise Http404("Bid not found.")
+    except ValueError as exc:
+        messages.error(request, str(exc))
+    else:
+        log_event(request, "order.bid_withdrawn", bid.order, {"bid_id": bid.pk})
+        messages.success(request, f"Your bid for order {bid.order.order_number} was withdrawn.")
+    return redirect(reverse("orders:my_bids") + "?status=withdrawn")
 
 
 @role_required(UserRole.WRITER)
@@ -924,10 +1091,13 @@ def submit_order_bid(request, order_number):
         else:
             if submitted:
                 log_event(request, "order.bid_submitted", bid.order, {"bid_id": bid.pk, "writer_id": request.user.pk})
-                messages.success(request, "Your request has been sent to the administrator for assignment review.")
+                messages.success(
+                    request,
+                    "Your bid was sent to the administrator for review. Follow it under My bids.",
+                )
             else:
-                messages.info(request, "You already have a pending request for this order.")
-            return redirect("orders:detail", order_number=order.order_number)
+                messages.info(request, "You already have a bid awaiting review for this order.")
+            return redirect("orders:my_bids")
     return render(request, "orders/order_bid.html", {"form": form, "order": order, "existing_bid": existing_bid})
 
 
@@ -948,6 +1118,7 @@ def take_order(request, order_number):
                 reverse("orders:detail", kwargs={"order_number": order.order_number})
             ),
         )
+        _schedule_bids_settled_alert(order.pk)
         log_event(request, "order.taken", order, {"writer_id": request.user.pk})
         messages.success(request, "Order accepted.")
     return redirect("orders:detail", order_number=order.order_number)
@@ -966,6 +1137,11 @@ def decline_order(request, order_number):
         order.assigned_at = None
         order.status = Order.Status.AVAILABLE
         order.save(update_fields=["assigned_writer", "assigned_at", "status", "updated_at"])
+        # An approved bid the writer turns down is closed, so the admin can choose again.
+        OrderBid.objects.filter(order=order, writer=request.user, status=OrderBid.Status.SELECTED).update(
+            status=OrderBid.Status.WITHDRAWN, reviewed_at=timezone.now()
+        )
+        _schedule_writer_declined_alert(order.pk, request.user.pk)
     log_event(request, "order.declined", order, {"writer_id": request.user.pk})
     messages.success(request, "Order declined and returned to the available queue.")
     return redirect("orders:list")

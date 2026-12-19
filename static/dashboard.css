@@ -1664,3 +1664,21 @@ body.admin-dashboard {
   .notice-tabs__item { flex: 0 0 auto; }
   .payment-proof { max-height: 300px; }
 }
+
+/* Bids: summary figures, decline reason pop-down and action row. */
+.bid-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.bid-summary__item { display: grid; gap: 2px; padding: 14px 16px; background: var(--dash-surface, #ffffff); border: 1px solid var(--dash-line); border-radius: 12px; }
+.bid-summary__item strong { font-size: 24px; line-height: 1.1; }
+.bid-summary__item span { color: var(--dash-muted); font-size: 13px; }
+.bid-actions { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: flex-end; gap: 6px; }
+.bid-actions form { margin: 0; }
+.bid-decline > summary { list-style: none; cursor: pointer; }
+.bid-decline > summary::-webkit-details-marker { display: none; }
+.bid-decline[open] > form { display: grid; gap: 6px; width: min(260px, 70vw); margin-top: 6px; padding: 10px; background: #ffffff; border: 1px solid var(--dash-line); border-radius: 10px; box-shadow: 0 10px 24px rgba(15, 23, 42, 0.12); }
+.bid-decline label { font-size: 12px; font-weight: 700; }
+.bid-decline textarea { width: 100%; font: inherit; font-size: 13px; }
+.bid-note { display: block; max-width: 34ch; color: var(--dash-ink); font-size: 13px; white-space: normal; }
+@media (max-width: 680px) {
+  .bid-summary { grid-template-columns: 1fr; }
+  .bid-actions { justify-content: flex-start; }
+}

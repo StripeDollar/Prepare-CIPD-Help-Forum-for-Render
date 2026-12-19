@@ -1,0 +1,1 @@
+<span class="status-badge status-badge--{% if bid.status == 'pending' %}pending{% elif bid.status == 'selected' %}active{% elif bid.status == 'not_selected' %}cancelled{% else %}draft{% endif %}">{{ bid.get_status_display }}</span>

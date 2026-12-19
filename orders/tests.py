@@ -2266,7 +2266,7 @@ class OrderBidWorkflowTests(TestCase):
         self.assertContains(list_response, self.order.order_number)
         self.assertEqual(detail_response.status_code, 200)
         self.assertContains(detail_response, "Submit bid")
-        self.assertRedirects(bid_response, reverse("orders:detail", args=[self.order.order_number]), fetch_redirect_response=False)
+        self.assertRedirects(bid_response, reverse("orders:my_bids"), fetch_redirect_response=False)
         bid = OrderBid.objects.get(order=self.order, writer=self.writer)
         self.assertEqual(bid.status, OrderBid.Status.PENDING)
         self.assertIn("available to complete", bid.message)
@@ -2379,7 +2379,7 @@ class OrderBidWorkflowTests(TestCase):
         self.assertContains(detail_response, self.writer.full_name)
         self.assertContains(detail_response, "assign a writer who has not submitted a bid")
         self.assertEqual(assign_response.status_code, 200)
-        self.assertContains(assign_response, "Writer bid requests")
+        self.assertContains(assign_response, "Writer bids on this order")
         self.assertContains(assign_response, self.writer.full_name)
 
 

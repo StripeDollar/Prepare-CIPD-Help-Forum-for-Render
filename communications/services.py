@@ -424,18 +424,34 @@ def notify_order_assigned(
         return {"notifications_created": 0, "emails_sent": 0}
     is_reassignment = bool(previous_writer_id and previous_writer_id != order.assigned_writer_id)
     writer_details = _assignment_message_details(order)
+    bid_approved = OrderBid.objects.filter(
+        order=order, writer_id=order.assigned_writer_id, status=OrderBid.Status.SELECTED
+    ).exists()
+    if bid_approved:
+        writer_title = f"Your bid for order {order.order_number} was approved"
+        writer_body = (
+            "The administrator approved your bid and assigned the order to you. "
+            f"Open the order and press Start work to begin. The order {_due_timing(order)[0]}."
+        )
+        writer_details = (
+            f"Good news: your bid for order {order.order_number} was approved.\n"
+            "Open the order and press Start work to accept it and begin.\n\n" + writer_details
+        )
+    else:
+        writer_title = f"New order assignment: {order.order_number}"
+        writer_body = (
+            f"You have been assigned this {order.get_priority_display().lower()} priority order. "
+            f"{_due_timing(order)[0].capitalize()}."
+        )
     results = [
         _notify_order_recipient(
             order=order,
             recipient=order.assigned_writer,
-            kind=AppNotification.Kind.ORDER_ASSIGNED,
+            kind=AppNotification.Kind.BID_APPROVED if bid_approved else AppNotification.Kind.ORDER_ASSIGNED,
             event_key=event_key,
-            title=f"New order assignment: {order.order_number}",
-            notification_body=(
-                f"You have been assigned this {order.get_priority_display().lower()} priority order. "
-                f"{_due_timing(order)[0].capitalize()}."
-            ),
-            email_subject=f"New order assignment: {order.order_number}",
+            title=writer_title,
+            notification_body=writer_body,
+            email_subject=writer_title,
             email_body=writer_details,
             order_url=order_url,
         ),
@@ -1357,5 +1373,55 @@ def notify_writer_application(writer) -> dict[str, int]:
         title=f"New writer application: {writer.full_name or writer.email}",
         body="A writer created an account. Check their profile, then approve them once their email is verified.",
         link=reverse("accounts:user_detail", kwargs={"user_id": writer.pk}),
+    )
+    return {"notifications_created": created}
+
+
+def notify_bid_not_approved(bid) -> dict[str, int]:
+    """Tell a writer their bid was turned down or the order went to someone else."""
+
+    order = bid.order
+    stamp = bid.reviewed_at or timezone.now()
+    _, made = AppNotification.objects.get_or_create(
+        recipient=bid.writer,
+        order=order,
+        kind=AppNotification.Kind.BID_DECLINED,
+        event_key=f"bid-{bid.pk}-declined-{int(stamp.timestamp())}",
+        defaults={
+            "title": f"Your bid for order {order.order_number} was not approved",
+            "body": (
+                (f"Reason: {bid.review_note} " if bid.review_note else "The administrator chose another option for this order. ")
+                + "Keep an eye on Available orders for new work you can bid on."
+            ),
+            "link": reverse("orders:my_bids") + "?status=not_selected",
+        },
+    )
+    return {"notifications_created": int(made)}
+
+
+def notify_bids_settled(order) -> dict[str, int]:
+    """After an assignment, tell every writer whose bid on the order was not chosen."""
+
+    created = 0
+    for bid in OrderBid.objects.filter(order=order, status=OrderBid.Status.NOT_SELECTED).select_related("writer", "order"):
+        if order.assigned_writer_id and bid.writer_id == order.assigned_writer_id:
+            continue
+        created += notify_bid_not_approved(bid)["notifications_created"]
+    return {"notifications_created": created}
+
+
+def notify_writer_declined_order(order, writer_id) -> dict[str, int]:
+    """Tell administrators an assigned writer turned the order down; it is open again."""
+
+    User = get_user_model()
+    writer = User.objects.filter(pk=writer_id).first()
+    name = (writer.full_name or writer.email) if writer else "The writer"
+    created = _notify_administrators(
+        kind=AppNotification.Kind.BID_DECLINED,
+        order=order,
+        event_key=f"writer-declined-{writer_id}-{int(order.updated_at.timestamp())}",
+        title=f"{name} declined order {order.order_number}",
+        body="The order is back in Available orders. Approve another bid or assign a different writer.",
+        link=reverse("orders:bids") + "?status=pending",
     )
     return {"notifications_created": created}

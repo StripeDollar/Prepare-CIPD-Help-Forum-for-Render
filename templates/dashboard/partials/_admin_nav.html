@@ -38,6 +38,7 @@
       {% include "dashboard/partials/_admin_nav_item.html" with key="orders" href=nav_orders_url icon="clipboard-list" label="All orders" %}
       {% include "dashboard/partials/_admin_nav_item.html" with key="drafts" href=drafts_href icon="wallet-cards" label="Unpaid drafts" count=admin_nav.counts.drafts tone="attention" suffix="need action" %}
       {% include "dashboard/partials/_admin_nav_item.html" with key="available" href=available_href icon="inbox" label="Available orders" count=admin_nav.counts.available tone="attention" suffix="need action" %}
+      {% url 'orders:bids' as nav_bids_url %}{% include "dashboard/partials/_admin_nav_item.html" with key="bids" live="bids" href=nav_bids_url icon="hand" label="Bids" count=admin_nav.counts.bids tone="attention" suffix="awaiting review" %}
       {% include "dashboard/partials/_admin_nav_item.html" with key="review" href=review_href icon="badge-check" label="Review queue" count=admin_nav.counts.review tone="attention" suffix="need action" %}
       {% include "dashboard/partials/_admin_nav_item.html" with key="revisions" href=revisions_href icon="rotate-ccw" label="Revisions" count=admin_nav.counts.revisions tone="attention" suffix="need action" %}
     {% endwith %}

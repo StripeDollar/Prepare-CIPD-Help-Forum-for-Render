@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from django import forms
-from django.core.exceptions import ValidationError
+from django.core.exceptions import NON_FIELD_ERRORS, ValidationError
 from django.db import transaction
 from django.utils import timezone
 
@@ -316,7 +316,29 @@ class AdminOrderEditForm(CourseUnitSelectionForm):
         return cleaned
 
 
-class OrderAssignmentForm(forms.ModelForm):
+class OwnFieldErrorsMixin:
+    """Keep model checks on fields this form does not edit from crashing it.
+
+    Order.clean() also checks fields such as the course unit. A form that edits
+    only a few fields cannot show those errors, and Django would raise
+    ValueError instead of showing a message. Errors on fields outside the form
+    are left out; the model's own save logic still guards those fields.
+    """
+
+    def _update_errors(self, errors):
+        if hasattr(errors, "error_dict"):
+            kept = {
+                field: messages
+                for field, messages in errors.error_dict.items()
+                if field in self.fields or field == NON_FIELD_ERRORS
+            }
+            if not kept:
+                return
+            errors = ValidationError(kept)
+        super()._update_errors(errors)
+
+
+class OrderAssignmentForm(OwnFieldErrorsMixin, forms.ModelForm):
     class Meta:
         model = Order
         fields = ["assigned_writer", "writer_rate_per_page", "admin_notes"]

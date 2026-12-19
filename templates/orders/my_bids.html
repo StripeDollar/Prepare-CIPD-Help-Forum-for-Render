@@ -1,0 +1,63 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}My Bids{% endblock %}
+{% block dashboard_heading %}My Bids{% endblock %}
+{% block dashboard_subheading %}Orders you asked to work on, and what the administrator decided.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'orders:my_bids' as list_url %}
+  {% url 'orders:list' as orders_url %}
+  <div class="dashboard-page-heading">
+    <div>
+      <h2>My Bids</h2>
+      <p>{% if status == 'pending' %}These bids are waiting for the administrator. You will get a notification as soon as one is approved.{% elif status == 'selected' %}Approved bids. Press Start work to accept the order and move it to In progress.{% elif status == 'not_selected' %}Bids the administrator did not approve, with the reason when one was given.{% elif status == 'withdrawn' %}Bids you took back or orders you declined after approval.{% else %}Every bid you have placed.{% endif %}</p>
+    </div>
+    <a class="btn" href="{{ orders_url }}?status=available"><i data-lucide="inbox" aria-hidden="true"></i>Find orders to bid on</a>
+  </div>
+
+  <nav class="notice-tabs" aria-label="Filter my bids">
+    {% for value, label in tabs %}
+      <a class="notice-tabs__item{% if status == value %} is-active{% endif %}" href="{{ list_url }}?status={{ value }}"{% if status == value %} aria-current="page"{% endif %}>{{ label }}<span class="notice-tabs__count">{% if value == 'pending' %}{{ counts.pending }}{% elif value == 'selected' %}{{ counts.selected }}{% elif value == 'not_selected' %}{{ counts.not_selected }}{% else %}{{ counts.withdrawn }}{% endif %}</span></a>
+    {% endfor %}
+    <a class="notice-tabs__item{% if status == 'all' %} is-active{% endif %}" href="{{ list_url }}?status=all"{% if status == 'all' %} aria-current="page"{% endif %}>All<span class="notice-tabs__count">{{ counts.all }}</span></a>
+  </nav>
+
+  <section class="dashboard-panel">
+    <div class="table-wrap">
+      <table class="dashboard-table dashboard-table--stack">
+        <thead><tr><th>Order</th><th>Deadline</th><th>Submitted</th><th>Status</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+        <tbody>
+          {% for bid in bids %}
+            {% url 'orders:detail' bid.order.order_number as order_url %}
+            <tr>
+              <td><a class="dashboard-table__title" href="{{ order_url }}">{{ bid.order.order_number }}</a><span class="dashboard-table__meta">{{ bid.order.assignment_title|truncatechars:56 }}</span><span class="dashboard-table__meta"><span data-title-case>{{ bid.order.course_level|default:'Course' }}</span> · {{ bid.order.page_count }} pages</span></td>
+              <td data-label="Deadline"><time datetime="{{ bid.order.deadline|date:'c' }}">{{ bid.order.deadline|date:'d M Y, H:i' }}</time></td>
+              <td data-label="Submitted">{{ bid.submitted_at|date:'d M Y, H:i' }}</td>
+              <td data-label="Status">
+                {% include "orders/_bid_status.html" %}
+                {% if bid.status == 'selected' %}
+                  {% if bid.order.assigned_writer_id == user.pk %}<span class="dashboard-table__meta">Order: {{ bid.order.get_status_display }}</span>{% endif %}
+                {% elif bid.status == 'not_selected' and bid.review_note %}<span class="dashboard-table__meta">Reason: {{ bid.review_note }}</span>{% endif %}
+              </td>
+              <td>
+                <div class="bid-actions">
+                  {% if bid.status == 'pending' %}
+                    {% url 'orders:bid_withdraw' bid.pk as withdraw_url %}
+                    <form method="post" action="{{ withdraw_url }}" data-confirm="Withdraw your bid for order {{ bid.order.order_number }}?">{% csrf_token %}<button class="btn btn--sm" type="submit">Withdraw</button></form>
+                  {% elif bid.status == 'selected' and bid.order.assigned_writer_id == user.pk and bid.order.status == 'assigned' %}
+                    {% url 'orders:accept_assignment' bid.order.order_number as accept_url %}{% url 'orders:decline' bid.order.order_number as decline_url %}
+                    <form method="post" action="{{ accept_url }}">{% csrf_token %}<button class="btn btn--sm btn--primary" type="submit"><i data-lucide="play" aria-hidden="true"></i>Start work</button></form>
+                    <form method="post" action="{{ decline_url }}" data-confirm="Decline order {{ bid.order.order_number }}? It goes back to the administrator.">{% csrf_token %}<button class="btn btn--sm btn--text" type="submit">Decline</button></form>
+                  {% endif %}
+                  <a class="btn btn--sm" href="{{ order_url }}">Open</a>
+                </div>
+              </td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="5"><div class="empty-state"><div><span class="empty-state__icon"><i data-lucide="hand"></i></span><h3>No bids here</h3><p>Open an available order and press Submit bid to ask the administrator for it.</p><a class="btn btn--primary" href="{{ orders_url }}?status=available">Browse available orders</a></div></div></td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+{% endblock %}

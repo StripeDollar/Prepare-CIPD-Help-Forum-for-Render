@@ -52,7 +52,7 @@
       {% if user.role == 'client' %}<a class="btn btn--warning" href="{{ complaint_url|default:'#' }}"><i data-lucide="message-square-warning"></i>Raise complaint</a>{% endif %}
       {% if user.role == 'writer' and order.status == 'available' %}
         {% if writer_bid and writer_bid.status == 'pending' %}
-          <span class="status-badge status-badge--assigned" title="Your request is awaiting an administrator decision">Bid submitted</span>
+          {% url 'orders:my_bids' as my_bids_url %}<a class="status-badge status-badge--assigned" href="{{ my_bids_url }}" title="Your bid is awaiting the administrator's decision">Bid awaiting review</a>
         {% else %}
           <a class="btn btn--primary" href="{{ submit_bid_url|default:'#' }}"><i data-lucide="send"></i>{% if writer_bid %}Submit new bid{% else %}Submit bid{% endif %}</a>
         {% endif %}

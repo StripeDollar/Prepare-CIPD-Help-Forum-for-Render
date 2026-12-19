@@ -94,7 +94,7 @@ def area_alert_counts(request):
     cached = getattr(request, "_area_alert_counts", None)
     if cached is not None:
         return cached
-    counts = {"complaints": 0, "payment_notices": 0, "payments": 0, "payouts": 0}
+    counts = {"complaints": 0, "payment_notices": 0, "payments": 0, "payouts": 0, "bids": 0}
     user = getattr(request, "user", None)
     if user is not None and user.is_authenticated:
         try:
@@ -108,7 +108,14 @@ def area_alert_counts(request):
                 counts["payment_notices"] = ExternalPaymentClaim.objects.filter(
                     status=ExternalPaymentClaim.Status.SUBMITTED
                 ).count()
+                from orders.models import OrderBid
+
+                counts["bids"] = OrderBid.objects.filter(status=OrderBid.Status.PENDING).count()
             else:
+                if user.role == UserRole.WRITER:
+                    from orders.models import OrderBid
+
+                    counts["bids"] = OrderBid.objects.filter(writer=user, status=OrderBid.Status.PENDING).count()
                 areas = AREA_NOTIFICATION_KINDS.get(user.role, {})
                 if areas:
                     unread = user.app_notifications.filter(read_at__isnull=True)
@@ -160,6 +167,7 @@ def mark_area_alerts_read(request, area):
 # administration page highlights the same, single navigation entry.
 _ADMIN_NAV_ROUTES = {
     "dashboard:admin": "overview",
+    "orders:bids": "bids",
     "orders:admin_create": "orders",
     "orders:detail": "orders",
     "orders:edit": "orders",
@@ -232,7 +240,7 @@ _ORDER_STATUS_ITEMS = {
 # Which collapsible sidebar group each item lives in, so the group holding
 # the current page is always rendered open.
 _ADMIN_NAV_GROUPS = {
-    "orders": "orders", "drafts": "orders", "available": "orders", "review": "orders", "revisions": "orders",
+    "orders": "orders", "drafts": "orders", "available": "orders", "bids": "orders", "review": "orders", "revisions": "orders",
     "messages": "inbox", "notifications": "inbox", "quotes": "inbox", "contacts": "inbox", "complaints": "inbox",
     "clients": "people", "writers": "people", "writers_pending": "people",
     "payments": "finance", "payment_notices": "finance", "invoices": "finance", "payouts": "finance", "reports": "finance",
@@ -270,7 +278,7 @@ def admin_navigation(request):
     active = _admin_nav_active(request)
     counts = {
         "drafts": 0, "available": 0, "review": 0, "revisions": 0,
-        "complaints": 0, "payment_notices": 0, "clients": 0, "writers": 0, "writers_pending": 0,
+        "complaints": 0, "payment_notices": 0, "clients": 0, "writers": 0, "writers_pending": 0, "bids": 0,
     }
     try:
         from orders.models import Order
@@ -286,6 +294,7 @@ def admin_navigation(request):
         area = area_alert_counts(request)
         counts["payment_notices"] = area["payment_notices"]
         counts["complaints"] = area["complaints"]
+        counts["bids"] = area["bids"]
         from .models import User
 
         people = User.objects.filter(role__in=[UserRole.CLIENT, UserRole.WRITER]).aggregate(
@@ -318,6 +327,7 @@ _WRITER_ORDER_STATUS_ITEMS = {
 }
 _WRITER_NAV_ROUTES = {
     "dashboard:writer": "overview",
+    "orders:my_bids": "bids",
     "communications:list": "messages",
     "communications:detail": "messages",
     "communications:start": "messages",
@@ -333,7 +343,7 @@ _WRITER_NAV_ROUTES = {
     "accounts:writer_security": "security",
 }
 _WRITER_NAV_GROUPS = {
-    "orders": "work", "available": "work", "assigned": "work", "in_progress": "work",
+    "orders": "work", "available": "work", "bids": "work", "assigned": "work", "in_progress": "work",
     "revisions": "work", "under_review": "work", "completed": "work",
     "messages": "inbox", "notifications": "inbox",
     "earnings": "earnings",

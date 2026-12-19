@@ -93,6 +93,8 @@ class AppNotification(models.Model):
         COMPLAINT_SUBMITTED = "complaint_submitted", "Complaint submitted"
         COMPLAINT_UPDATED = "complaint_updated", "Complaint updated"
         WRITER_APPLICATION = "writer_application", "New writer application"
+        BID_APPROVED = "bid_approved", "Bid approved"
+        BID_DECLINED = "bid_declined", "Bid not approved"
 
     recipient = models.ForeignKey(
         settings.AUTH_USER_MODEL,

@@ -617,7 +617,7 @@
     // their sidebar badge, because each of those updates also arrives as a
     // notification and would otherwise be announced twice.
     var INBOX_KINDS = ['messages', 'notifications', 'quotes', 'contacts'];
-    var KINDS = INBOX_KINDS.concat(['complaints', 'payment_notices', 'payments', 'payouts']);
+    var KINDS = INBOX_KINDS.concat(['complaints', 'payment_notices', 'payments', 'payouts', 'bids']);
     var WORDS = {
       messages: ['new message', 'new messages'],
       notifications: ['new notification', 'new notifications'],
