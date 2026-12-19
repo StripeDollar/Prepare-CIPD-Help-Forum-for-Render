@@ -63,7 +63,8 @@
               </div>
               <div class="field">
                 <label for="deadline">Deadline</label>
-                <input id="deadline" name="deadline" type="datetime-local" value="{{ form.deadline.value|default:'' }}" required>
+                <input id="deadline" name="deadline" type="datetime-local" value="{{ form.deadline.value|default:'' }}" required data-min-hours="12" aria-describedby="deadline-help">
+                <span class="field__help" id="deadline-help">At least 12 hours from now, so a writer has time to do the work well.</span>
                 {% if form.deadline.errors %}<span class="field__help text-danger">{{ form.deadline.errors|striptags }}</span>{% endif %}
               </div>
               <div class="field">

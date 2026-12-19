@@ -1,0 +1,36 @@
+{% comment %}Request for more time on the order page. Context: order, open_time_request, can_request_more_time, user.{% endcomment %}
+{% url 'orders:detail' order.order_number as this_order_url %}
+{% if open_time_request %}
+  {% with tr=open_time_request %}
+  <div class="time-request" role="region" aria-label="Request for more time">
+    {% if user.is_administrator %}
+      <p><strong>{{ tr.requested_by.full_name|default:tr.requested_by.email }} asks for more time.</strong> Writer deadline from <time datetime="{{ tr.previous_writer_deadline|date:'c' }}" data-local-time>{{ tr.previous_writer_deadline|date:'d M Y, H:i T' }}</time> to <time datetime="{{ tr.requested_deadline|date:'c' }}" data-local-time>{{ tr.requested_deadline|date:'d M Y, H:i T' }}</time>.</p>
+      <p class="text-muted">Reason: {{ tr.reason }}</p>
+      {% if tr.status == 'pending' %}
+        {% if tr.needs_client %}<p>This passes what the client is waiting for, so the client must agree. Proposed new client deadline below.</p>{% endif %}
+        <form method="post" action="{% url 'orders:time_request_decide' tr.pk %}" class="time-request__actions">
+          {% csrf_token %}<input type="hidden" name="next" value="{{ this_order_url }}">
+          {% if tr.needs_client %}<div class="field"><label for="tr-client-{{ tr.pk }}">New client deadline</label><input id="tr-client-{{ tr.pk }}" type="datetime-local" name="proposed_client_deadline" value="{{ tr.proposed_client_deadline|date:'Y-m-d\TH:i' }}"></div>{% endif %}
+          <div class="field"><label for="tr-note-{{ tr.pk }}">Note to the writer (optional)</label><input id="tr-note-{{ tr.pk }}" type="text" name="note" maxlength="500"></div>
+          <button class="btn btn--primary" type="submit" name="decision" value="approve"><i data-lucide="check" aria-hidden="true"></i>{% if tr.needs_client %}Approve and ask client{% else %}Approve{% endif %}</button>
+          <button class="btn" type="submit" name="decision" value="decline">Decline</button>
+        </form>
+      {% else %}
+        <p>Waiting for the client to agree to the new delivery time <time datetime="{{ tr.proposed_client_deadline|date:'c' }}" data-local-time>{{ tr.proposed_client_deadline|date:'d M Y, H:i T' }}</time>.</p>
+      {% endif %}
+    {% elif user.role == 'client' %}
+      <p><strong>The writer needs more time.</strong> New delivery time: <time datetime="{{ tr.proposed_client_deadline|date:'c' }}" data-local-time>{{ tr.proposed_client_deadline|date:'d M Y, H:i T' }}</time> (currently <time datetime="{{ tr.previous_client_deadline|date:'c' }}" data-local-time>{{ tr.previous_client_deadline|date:'d M Y, H:i T' }}</time>). Nothing changes unless you agree.</p>
+      <form method="post" action="{% url 'orders:time_request_answer' tr.pk %}" class="time-request__actions">
+        {% csrf_token %}
+        <div class="field"><label for="tr-msg-{{ tr.pk }}">Message (optional)</label><input id="tr-msg-{{ tr.pk }}" type="text" name="note" maxlength="500"></div>
+        <button class="btn btn--primary" type="submit" name="decision" value="approve"><i data-lucide="check" aria-hidden="true"></i>Agree</button>
+        <button class="btn" type="submit" name="decision" value="decline">Decline</button>
+      </form>
+    {% else %}
+      <p><strong>You asked for more time</strong> until <time datetime="{{ tr.requested_deadline|date:'c' }}" data-local-time>{{ tr.requested_deadline|date:'d M Y, H:i T' }}</time>. {% if tr.status == 'awaiting_client' %}The administrator approved it and is waiting for the client to agree.{% else %}Waiting for the administrator.{% endif %} Your current deadline applies until it is approved.</p>
+    {% endif %}
+  </div>
+  {% endwith %}
+{% elif can_request_more_time %}
+  <div class="deadline-card__actions"><a class="btn btn--sm" href="{% url 'orders:request_extension' order.order_number %}"><i data-lucide="timer-reset" aria-hidden="true"></i>Request more time</a></div>
+{% endif %}

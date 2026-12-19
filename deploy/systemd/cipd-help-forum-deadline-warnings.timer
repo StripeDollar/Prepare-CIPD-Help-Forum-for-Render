@@ -1,8 +1,8 @@
 [Unit]
-Description=Run CIPD Help Forum order deadline warnings hourly
+Description=Run CIPD Help Forum order deadline reminders every 15 minutes
 
 [Timer]
-OnCalendar=hourly
+OnCalendar=*:0/15
 Persistent=true
 
 [Install]

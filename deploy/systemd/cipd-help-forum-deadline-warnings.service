@@ -1,5 +1,5 @@
 [Unit]
-Description=Send hourly CIPD Help Forum order deadline warnings
+Description=Send CIPD Help Forum order deadline reminders and late alerts
 Requires=docker.service
 After=docker.service
 

@@ -168,6 +168,7 @@ def mark_area_alerts_read(request, area):
 _ADMIN_NAV_ROUTES = {
     "dashboard:admin": "overview",
     "orders:bids": "bids",
+    "orders:time_requests": "time_requests",
     "orders:admin_create": "orders",
     "orders:detail": "orders",
     "orders:edit": "orders",
@@ -241,6 +242,7 @@ _ORDER_STATUS_ITEMS = {
 # the current page is always rendered open.
 _ADMIN_NAV_GROUPS = {
     "orders": "orders", "drafts": "orders", "available": "orders", "bids": "orders", "review": "orders", "revisions": "orders",
+    "time_requests": "orders", "late": "orders",
     "messages": "inbox", "notifications": "inbox", "quotes": "inbox", "contacts": "inbox", "complaints": "inbox",
     "clients": "people", "writers": "people", "writers_pending": "people",
     "payments": "finance", "payment_notices": "finance", "invoices": "finance", "payouts": "finance", "reports": "finance",
@@ -255,6 +257,8 @@ def _admin_nav_active(request):
         return ""
     route = f"{match.namespace}:{match.url_name}" if match.namespace else (match.url_name or "")
     if route == "orders:list":
+        if request.GET.get("timing") == "late":
+            return "late"
         return _ORDER_STATUS_ITEMS.get(request.GET.get("status", ""), "orders")
     if route == "accounts:writer_list" and request.GET.get("approval") == "pending":
         return "writers_pending"
@@ -279,16 +283,22 @@ def admin_navigation(request):
     counts = {
         "drafts": 0, "available": 0, "review": 0, "revisions": 0,
         "complaints": 0, "payment_notices": 0, "clients": 0, "writers": 0, "writers_pending": 0, "bids": 0,
+        "time_requests": 0, "late": 0,
     }
     try:
-        from orders.models import Order
+        from orders.deadlines import overdue_filter
+        from orders.models import DeadlineExtensionRequest, Order
 
         order_counts = Order.objects.aggregate(
             drafts=Count("id", filter=Q(status=Order.Status.DRAFT, payment_status=Order.PaymentStatus.PENDING)),
             review=Count("id", filter=Q(status=Order.Status.AWAITING_REVIEW)),
             revisions=Count("id", filter=Q(status=Order.Status.REVISION)),
+            late=Count("id", filter=overdue_filter()),
         )
         counts.update(order_counts)
+        counts["time_requests"] = DeadlineExtensionRequest.objects.filter(
+            status=DeadlineExtensionRequest.Status.PENDING
+        ).count()
         # Matches the writer marketplace and the overview metric exactly.
         counts["available"] = Order.objects.available_to_writers().count()
         area = area_alert_counts(request)

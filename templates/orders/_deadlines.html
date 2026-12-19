@@ -1,0 +1,1 @@
+{% load order_deadlines %}{% order_deadlines order as deadline_list %}<div class="deadlines{% if compact %} deadlines--compact{% endif %}">{% for entry in deadline_list %}{% include "orders/_deadline.html" with entry=entry compact=compact announce=announce %}{% endfor %}</div>

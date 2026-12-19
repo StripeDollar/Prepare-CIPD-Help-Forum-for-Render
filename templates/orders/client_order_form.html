@@ -27,7 +27,7 @@
             <div class="field field--span-all">{{ form.assignment_description.label_tag }}{{ form.assignment_description }}{% for error in form.assignment_description.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>
             <div class="field">{{ form.word_count.label_tag }}{{ form.word_count }}{% for error in form.word_count.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>
             <div class="field">{{ form.referencing_style.label_tag }}{{ form.referencing_style }}{% for error in form.referencing_style.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>
-            <div class="field">{{ form.deadline.label_tag }}{{ form.deadline }}{% for error in form.deadline.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>
+            <div class="field">{{ form.deadline.label_tag }}{{ form.deadline }}<span class="field__help">{{ form.deadline.help_text }}</span>{% for error in form.deadline.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>
             <div class="field">{{ form.priority.label_tag }}{{ form.priority }}{% for error in form.priority.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>
             <div class="field field--span-all">{{ form.attachments.label_tag }}{{ form.attachments }}<span class="field__help">New files are added to the existing brief documents.</span>{% for error in form.attachments.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}</div>
           </div>

@@ -13,6 +13,13 @@ from .models import Order, OrderAttachment, OrderBid, PricingConfiguration, Revi
 from .validators import validate_uploaded_file
 
 
+DATETIME_LOCAL_FORMAT = "%Y-%m-%dT%H:%M"
+
+
+def datetime_local_widget(**attrs):
+    return forms.DateTimeInput(attrs={"type": "datetime-local", **attrs}, format=DATETIME_LOCAL_FORMAT)
+
+
 class MultipleFileInput(forms.ClearableFileInput):
     allow_multiple_selected = True
 
@@ -78,17 +85,24 @@ class OrderForm(CourseUnitSelectionForm):
             "deadline",
             "priority",
         ]
-        widgets = {"deadline": forms.DateTimeInput(attrs={"type": "datetime-local"})}
+        widgets = {"deadline": forms.DateTimeInput(attrs={"type": "datetime-local", "data-min-hours": "12"})}
 
     def __init__(self, *args, client, **kwargs):
         self.client = client
         self.pricing = PricingConfiguration.current()
         super().__init__(*args, **kwargs)
+        self.fields["deadline"].help_text = "Choose a time at least 12 hours from now, so a writer has time to do the work well."
 
     def clean_deadline(self):
+        from .deadlines import CLIENT_MINIMUM_NOTICE
+
         deadline = self.cleaned_data["deadline"]
         if deadline <= timezone.now():
             raise ValidationError("Choose a future deadline.")
+        # An unchanged deadline on an existing order is kept as it is.
+        if not self.instance.pk or "deadline" in self.changed_data:
+            if deadline < timezone.now() + CLIENT_MINIMUM_NOTICE:
+                raise ValidationError("Choose a deadline at least 12 hours from now.")
         return deadline
 
     def clean(self):
@@ -287,18 +301,31 @@ class AdminOrderEditForm(CourseUnitSelectionForm):
             "priority",
             "writer_rate_per_page",
             "delivery_workflow",
+            "writer_deadline",
             "admin_notes",
         ]
-        widgets = {"deadline": forms.DateTimeInput(attrs={"type": "datetime-local"})}
+        labels = {"deadline": "Client deadline", "writer_deadline": "Writer deadline"}
+        widgets = {"deadline": datetime_local_widget(), "writer_deadline": datetime_local_widget()}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields["writer_deadline"].help_text = (
+            "When the writer must submit. Leave empty until a writer is assigned. "
+            "The client and writer are told when you change their deadline."
+        )
 
     def clean_deadline(self):
         deadline = self.cleaned_data["deadline"]
-        if deadline <= timezone.now():
+        # An unchanged deadline may already have passed on a late order.
+        if "deadline" in self.changed_data and deadline <= timezone.now():
             raise ValidationError("Choose a future deadline.")
         return deadline
+
+    def clean_writer_deadline(self):
+        writer_deadline = self.cleaned_data.get("writer_deadline")
+        if writer_deadline and "writer_deadline" in self.changed_data and writer_deadline <= timezone.now():
+            raise ValidationError("Choose a future writer deadline.")
+        return writer_deadline
 
     def clean(self):
         cleaned = super().clean()
@@ -313,6 +340,15 @@ class AdminOrderEditForm(CourseUnitSelectionForm):
             rate = cleaned.get("writer_rate_per_page")
             if rate is None or rate <= 0:
                 self.add_error("writer_rate_per_page", "Active writer work requires a positive per-page writer rate.")
+        writer_deadline = cleaned.get("writer_deadline")
+        deadline = cleaned.get("deadline")
+        if (
+            writer_deadline
+            and deadline
+            and writer_deadline > deadline
+            and self.instance.status != Order.Status.REVISION
+        ):
+            self.add_error("writer_deadline", "The writer deadline cannot be later than the client deadline.")
         return cleaned
 
 
@@ -341,11 +377,27 @@ class OwnFieldErrorsMixin:
 class OrderAssignmentForm(OwnFieldErrorsMixin, forms.ModelForm):
     class Meta:
         model = Order
-        fields = ["assigned_writer", "writer_rate_per_page", "admin_notes"]
+        fields = ["assigned_writer", "writer_rate_per_page", "writer_deadline", "admin_notes"]
+        labels = {"writer_deadline": "Writer deadline"}
+        widgets = {"writer_deadline": datetime_local_widget()}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.previous_writer_id = None
+        from .deadlines import suggest_writer_deadline
+
+        field = self.fields["writer_deadline"]
+        field.required = False
+        field.help_text = (
+            "The writer works to this time so you can check the work before the client deadline. "
+            "Suggested: 20% of the time left, at least 3 hours and at most 24 hours before the client deadline. "
+            "Leave empty to use the suggestion."
+        )
+        if self.instance.pk and not self.is_bound and self.instance.deadline:
+            current = self.instance.writer_deadline
+            if not current or current <= timezone.now():
+                current = suggest_writer_deadline(self.instance.deadline)
+            self.initial["writer_deadline"] = timezone.localtime(current)
         self.fields["assigned_writer"].queryset = User.objects.filter(
             role=UserRole.WRITER,
             is_active=True,
@@ -363,6 +415,12 @@ class OrderAssignmentForm(OwnFieldErrorsMixin, forms.ModelForm):
         rate = cleaned.get("writer_rate_per_page")
         if rate is None or rate <= 0:
             self.add_error("writer_rate_per_page", "Set a positive writer rate before assigning an order.")
+        writer_deadline = cleaned.get("writer_deadline")
+        if writer_deadline:
+            if writer_deadline <= timezone.now():
+                self.add_error("writer_deadline", "Choose a writer deadline in the future.")
+            elif self.instance.deadline and writer_deadline > self.instance.deadline:
+                self.add_error("writer_deadline", "The writer deadline cannot be later than the client deadline.")
         return cleaned
 
     def save(self, commit=True):
@@ -377,6 +435,7 @@ class OrderAssignmentForm(OwnFieldErrorsMixin, forms.ModelForm):
                 writer,
                 writer_rate_per_page=self.cleaned_data.get("writer_rate_per_page"),
                 admin_notes=self.cleaned_data.get("admin_notes", ""),
+                writer_deadline=self.cleaned_data.get("writer_deadline"),
             )
         return order
 
@@ -540,6 +599,19 @@ class RevisionProcessForm(forms.Form):
         ]
     )
     note = forms.CharField(required=False, max_length=3000, widget=forms.Textarea(attrs={"rows": 4}))
+    due_at = forms.DateTimeField(
+        required=False,
+        label="Revision deadline",
+        widget=datetime_local_widget(),
+        help_text="When the revised work is due. Used when sending the revision to the writer; the client and writer both see it.",
+    )
+
+    def clean(self):
+        cleaned = super().clean()
+        due_at = cleaned.get("due_at")
+        if cleaned.get("action") == "in_progress" and due_at and due_at <= timezone.now():
+            self.add_error("due_at", "Choose a revision deadline in the future.")
+        return cleaned
 
 
 class PricingConfigurationForm(forms.ModelForm):
@@ -566,9 +638,49 @@ class PricingConfigurationForm(forms.ModelForm):
 
 class OrderSearchForm(forms.Form):
     order_number = forms.CharField(required=False, max_length=16)
+    timing = forms.ChoiceField(required=False, choices=[("", "Any timing"), ("late", "Late")])
     status = forms.ChoiceField(required=False, choices=[("", "All statuses")] + list(Order.Status.choices))
     course_type = forms.ChoiceField(required=False, choices=[("", "All courses")] + list(CourseProvider.choices))
     payment = forms.ChoiceField(
         required=False,
         choices=[("", "Any payment state"), (Order.PaymentStatus.PAID, "Paid"), (Order.PaymentStatus.PENDING, "Pending")],
     )
+
+
+class ExtensionRequestForm(forms.Form):
+    """A writer asking for a later deadline."""
+
+    requested_deadline = forms.DateTimeField(label="New deadline you need", widget=datetime_local_widget())
+    reason = forms.CharField(
+        label="Why you need more time",
+        max_length=1000,
+        widget=forms.Textarea(attrs={"rows": 4, "placeholder": "For example, the brief needs sources I am waiting for."}),
+    )
+
+    def __init__(self, *args, current_deadline=None, **kwargs):
+        self.current_deadline = current_deadline
+        super().__init__(*args, **kwargs)
+
+    def clean_requested_deadline(self):
+        value = self.cleaned_data["requested_deadline"]
+        floor = max(self.current_deadline or timezone.now(), timezone.now())
+        if value <= floor:
+            raise ValidationError("Choose a time later than your current deadline.")
+        return value
+
+
+class ExtensionDecisionForm(forms.Form):
+    """An administrator approving or declining a request for more time."""
+
+    decision = forms.ChoiceField(choices=[("approve", "Approve"), ("decline", "Decline")])
+    note = forms.CharField(required=False, max_length=500, label="Note to the writer")
+    proposed_client_deadline = forms.DateTimeField(
+        required=False,
+        label="New client deadline to propose",
+        widget=datetime_local_widget(),
+    )
+
+
+class ExtensionClientAnswerForm(forms.Form):
+    decision = forms.ChoiceField(choices=[("approve", "Agree"), ("decline", "Decline")])
+    note = forms.CharField(required=False, max_length=500, label="Message (optional)")

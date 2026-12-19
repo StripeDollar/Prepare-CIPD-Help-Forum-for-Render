@@ -31,7 +31,7 @@
             {% url 'orders:detail' bid.order.order_number as order_url %}
             <tr>
               <td><a class="dashboard-table__title" href="{{ order_url }}">{{ bid.order.order_number }}</a><span class="dashboard-table__meta">{{ bid.order.assignment_title|truncatechars:56 }}</span><span class="dashboard-table__meta"><span data-title-case>{{ bid.order.course_level|default:'Course' }}</span> · {{ bid.order.page_count }} pages</span></td>
-              <td data-label="Deadline"><time datetime="{{ bid.order.deadline|date:'c' }}">{{ bid.order.deadline|date:'d M Y, H:i' }}</time></td>
+              <td data-label="Deadline">{% include "orders/_deadlines.html" with order=bid.order compact=True %}</td>
               <td data-label="Submitted">{{ bid.submitted_at|date:'d M Y, H:i' }}</td>
               <td data-label="Status">
                 {% include "orders/_bid_status.html" %}

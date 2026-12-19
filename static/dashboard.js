@@ -576,34 +576,161 @@
     });
   }
 
+  // Deadline countdowns.  Times come from the server's clock, not the
+  // visitor's device: the page carries the server time it was rendered at,
+  // and every live-count response (its Date header) refreshes the offset.
+  // Each tick recomputes from the fixed deadline, so a sleeping phone or a
+  // background tab shows the right time as soon as it wakes.
+  // Stage thresholds match orders/deadlines.py.
+  var DEADLINE_STAGES = [
+    { key: 'overdue', label: 'Overdue', below: 0 },
+    { key: 'urgent', label: 'Urgent', below: 6 * 3600 },
+    { key: 'soon', label: 'Due soon', below: 24 * 3600 },
+    { key: 'ok', label: 'On track', below: Infinity }
+  ];
+  var MILESTONES = [24 * 3600, 3600, 0];
+
+  window.CIPDClock = window.CIPDClock || {
+    offset: 0,
+    now: function () { return Date.now() + this.offset; },
+    syncFrom: function (serverMs) {
+      if (Number.isFinite(serverMs)) this.offset = serverMs - Date.now();
+    }
+  };
+
+  function initServerClock() {
+    var holder = document.querySelector('[data-server-now]');
+    if (holder) window.CIPDClock.syncFrom(parseInt(holder.getAttribute('data-server-now'), 10) * 1000 + 500);
+  }
+
+  function deadlineStage(seconds) {
+    for (var i = 0; i < DEADLINE_STAGES.length; i++) {
+      if (seconds < DEADLINE_STAGES[i].below) return DEADLINE_STAGES[i];
+    }
+    return DEADLINE_STAGES[DEADLINE_STAGES.length - 1];
+  }
+
+  function pad2(value) { return String(value).padStart(2, '0'); }
+
+  function formatRemaining(seconds) {
+    var overdue = seconds < 0;
+    var total = Math.abs(seconds);
+    var days = Math.floor(total / 86400);
+    var hours = Math.floor((total % 86400) / 3600);
+    var minutes = Math.floor((total % 3600) / 60);
+    var secs = total % 60;
+    var text;
+    if (overdue) {
+      text = days ? days + 'd ' + hours + 'h' : (hours ? hours + 'h ' + pad2(minutes) + 'm' : Math.max(minutes, 1) + 'm');
+      return 'Overdue by ' + text;
+    }
+    if (days) text = days + 'd ' + pad2(hours) + 'h ' + pad2(minutes) + 'm';
+    else text = pad2(hours) + 'h ' + pad2(minutes) + 'm ' + pad2(secs) + 's';
+    return text + ' left';
+  }
+
+  function deadlineAnnouncer() {
+    var region = document.getElementById('deadline-announcer');
+    if (!region) {
+      region = document.createElement('div');
+      region.id = 'deadline-announcer';
+      region.className = 'visually-hidden';
+      region.setAttribute('aria-live', 'polite');
+      region.setAttribute('aria-atomic', 'true');
+      document.body.appendChild(region);
+    }
+    return region;
+  }
+
+  function milestoneText(name, milestone) {
+    if (milestone === 0) return name + ': the deadline has passed.';
+    if (milestone === 3600) return name + ': less than 1 hour left.';
+    return name + ': less than 24 hours left.';
+  }
+
   function initDeadlineCountdowns() {
+    var timers = [];
     document.querySelectorAll('[data-deadline-countdown]').forEach(function (element) {
-      var deadline = Date.parse(element.dataset.deadlineCountdown || '');
-      if (!Number.isFinite(deadline)) {
-        element.textContent = 'Countdown unavailable';
+      var deadline = Date.parse(element.getAttribute('data-deadline-countdown') || '');
+      var text = element.querySelector('[data-countdown-text]');
+      var stageText = element.querySelector('[data-countdown-stage]');
+      var box = element.closest('.deadline');
+      if (!Number.isFinite(deadline) || !text) return;
+      timers.push({
+        deadline: deadline,
+        text: text,
+        stageText: stageText,
+        box: box,
+        name: element.getAttribute('data-deadline-name') || 'Deadline',
+        announce: element.hasAttribute('data-deadline-announce'),
+        last: null
+      });
+    });
+    if (!timers.length) return;
+
+    function update() {
+      var now = window.CIPDClock.now();
+      timers.forEach(function (timer) {
+        var seconds = Math.floor((timer.deadline - now) / 1000);
+        var stage = deadlineStage(seconds);
+        var label = formatRemaining(seconds);
+        if (timer.text.textContent !== label) timer.text.textContent = label;
+        if (timer.stageText && timer.stageText.textContent !== stage.label) timer.stageText.textContent = stage.label;
+        if (timer.box) {
+          DEADLINE_STAGES.forEach(function (item) {
+            timer.box.classList.toggle('deadline--' + item.key, item.key === stage.key);
+          });
+        }
+        // Speak only when a milestone is crossed while the page is open,
+        // never every second.
+        if (timer.announce && timer.last !== null) {
+          MILESTONES.forEach(function (milestone) {
+            if (timer.last >= milestone && seconds < milestone) {
+              deadlineAnnouncer().textContent = milestoneText(timer.name, milestone);
+            }
+          });
+        }
+        timer.last = seconds;
+      });
+    }
+
+    update();
+    window.setInterval(update, 1000);
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) update();
+    });
+  }
+
+  // Show deadline dates in the visitor's own time zone, keeping the UK time
+  // the site works in on hover.
+  function initLocalTimes() {
+    if (!window.Intl || !Intl.DateTimeFormat) return;
+    var zone;
+    try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (error) { return; }
+    var format = new Intl.DateTimeFormat(undefined, {
+      day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false, timeZoneName: 'short'
+    });
+    document.querySelectorAll('time[data-local-time]').forEach(function (element) {
+      var when = Date.parse(element.getAttribute('datetime') || '');
+      if (!Number.isFinite(when)) return;
+      var original = element.textContent.trim();
+      if (zone === 'Europe/London') {
+        element.title = 'UK time';
         return;
       }
+      element.textContent = format.format(new Date(when));
+      element.title = 'UK time: ' + original;
+    });
+  }
 
-      function pad(value) {
-        return String(value).padStart(2, '0');
-      }
-
-      function update() {
-        var secondsRemaining = Math.floor((deadline - Date.now()) / 1000);
-        var overdue = secondsRemaining < 0;
-        var seconds = Math.abs(secondsRemaining);
-        var days = Math.floor(seconds / 86400);
-        var hours = Math.floor((seconds % 86400) / 3600);
-        var minutes = Math.floor((seconds % 3600) / 60);
-        var remainder = seconds % 60;
-        element.textContent = (overdue ? 'Overdue by ' : 'Time Remaining: ') +
-          pad(days) + 'd ' + pad(hours) + 'h ' + pad(minutes) + 'm ' + pad(remainder) + 's';
-        element.classList.toggle('deadline-countdown--overdue', overdue);
-        element.classList.toggle('deadline-countdown--urgent', !overdue && secondsRemaining <= 86400);
-      }
-
-      update();
-      window.setInterval(update, 1000);
+  // Deadline inputs that need notice: block times sooner than allowed.
+  function initMinimumDeadlines() {
+    document.querySelectorAll('input[type="datetime-local"][data-min-hours]').forEach(function (input) {
+      var hours = parseFloat(input.getAttribute('data-min-hours'));
+      if (!Number.isFinite(hours)) return;
+      var earliest = new Date(Date.now() + hours * 3600 * 1000);
+      var local = new Date(earliest.getTime() - earliest.getTimezoneOffset() * 60000);
+      input.min = local.toISOString().slice(0, 16);
     });
   }
 
@@ -857,6 +984,13 @@
         cache: 'no-store',
         headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
       }).then(function (response) {
+        // Keep countdowns on the server's clock.  The Date header is whole
+        // seconds, so only a clear drift (over 2s) moves the offset.
+        var serverDate = Date.parse(response.headers.get('Date') || '');
+        if (Number.isFinite(serverDate) && window.CIPDClock) {
+          var offset = serverDate + 500 - Date.now();
+          if (Math.abs(offset - window.CIPDClock.offset) > 2000) window.CIPDClock.offset = offset;
+        }
         var type = response.headers.get('Content-Type') || '';
         // Signed out (redirected to a login page) or no longer allowed: stop quietly.
         if (response.redirected || response.status === 401 || response.status === 403 || type.indexOf('application/json') === -1) {
@@ -930,6 +1064,9 @@
     initStarRatings();
     initMessages();
     initFilterReset();
+    initServerClock();
+    initLocalTimes();
+    initMinimumDeadlines();
     initDeadlineCountdowns();
     initLiveAlerts();
     initCollapsibleFilters();

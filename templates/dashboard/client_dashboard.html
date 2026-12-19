@@ -112,7 +112,7 @@
                 <span class="cd-order__body">
                   <a class="wd-task__title" href="{{ order_url|default:'#' }}">{{ order.assignment_title|default:'Assignment' }}</a>
                   <span class="wd-task__meta">{{ order.order_number }} · <span data-title-case>{{ order.course_level|default:'Course' }}</span>{% if order.unit_code %} · {{ order.unit_code }}{% endif %}</span>
-                  <span class="wd-task__due"><span><i data-lucide="calendar-clock" aria-hidden="true"></i> Due <time datetime="{{ order.deadline|date:'c' }}">{{ order.deadline|date:'d M Y, H:i T'|default:'Not set' }}</time></span>{% if order.status == 'in_progress' %}<small class="deadline-countdown" data-deadline-countdown="{{ order.deadline|date:'c' }}" role="timer" aria-live="off">Countdown loading</small>{% endif %}</span>
+                  <span class="wd-task__due">{% include "orders/_deadlines.html" with order=order compact=True %}</span>
                 </span>
                 <span class="cd-order__side">
                   {% include "dashboard/partials/_client_status.html" %}

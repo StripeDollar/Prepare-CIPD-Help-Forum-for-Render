@@ -67,15 +67,11 @@
           {% for order in active_orders %}
             {% url 'orders:detail' order.order_number as order_url %}
             <li class="wd-task{% if order.is_overdue %} wd-task--overdue{% elif order.is_due_soon %} wd-task--soon{% endif %}">
-              <span class="wd-task__date" aria-hidden="true"><strong>{{ order.deadline|date:'d' }}</strong>{{ order.deadline|date:'M' }}</span>
+              <span class="wd-task__date" aria-hidden="true"><strong>{{ order.writer_due|date:'d' }}</strong>{{ order.writer_due|date:'M' }}</span>
               <span class="wd-task__body">
                 <a class="wd-task__title" href="{{ order_url|default:'#' }}">{{ order.assignment_title|default:'Assignment' }}</a>
                 <span class="wd-task__meta">{{ order.order_number|default:order.pk }} · <span data-title-case>{{ order.course_level|default:'Course' }}</span>{% if order.unit_code %} · {{ order.unit_code }}{% endif %}</span>
-                <span class="wd-task__due">
-                  {% if order.is_overdue %}<span class="wd-flag wd-flag--late"><i data-lucide="triangle-alert" aria-hidden="true"></i>Overdue</span>{% elif order.is_due_soon %}<span class="wd-flag"><i data-lucide="alarm-clock" aria-hidden="true"></i>Due within 24 hours</span>{% endif %}
-                  <time datetime="{{ order.deadline|date:'c' }}">Due {{ order.deadline|date:'d M Y, H:i T'|default:'not set' }}</time>
-                  {% if order.status == 'in_progress' or order.status == 'revision' %}<small class="deadline-countdown" data-deadline-countdown="{{ order.deadline|date:'c' }}" role="timer" aria-live="off">Countdown loading</small>{% endif %}
-                </span>
+                <span class="wd-task__due">{% include "orders/_deadlines.html" with order=order compact=True %}</span>
               </span>
               <span class="wd-task__side">
                 <span class="status-badge status-badge--{{ order.status|default:'progress'|lower }}">{{ order.get_status_display|default:order.status }}</span>
@@ -101,7 +97,8 @@
                 <li class="wd-offer">
                   <span class="wd-offer__body">
                     <a class="wd-task__title" href="{{ order_url|default:'#' }}">{{ order.assignment_title|default:'Assignment brief' }}</a>
-                    <span class="wd-task__meta"><span data-title-case>{{ order.course_level|default:'Course' }}</span> · {{ order.page_count|default:'-' }} pages · Due {{ order.deadline|date:'d M, H:i'|default:'not set' }}</span>
+                    <span class="wd-task__meta"><span data-title-case>{{ order.course_level|default:'Course' }}</span> · {{ order.page_count|default:'-' }} pages</span>
+                    {% include "orders/_deadlines.html" with order=order compact=True %}
                   </span>
                   <a class="btn btn--sm" href="{{ order_url|default:'#' }}">Review<span class="visually-hidden"> {{ order.assignment_title }}</span></a>
                 </li>

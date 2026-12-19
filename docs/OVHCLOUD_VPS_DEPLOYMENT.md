@@ -334,7 +334,7 @@ Keep the old Render site available only until the fresh VPS site passes these ch
 
 **Why:** Render's old hourly reminder job does not move with the application. The systemd timers preserve that scheduled task and create regular database/media backups on the new server.
 
-The old Render setup included an hourly `send_order_deadline_warnings` job. Install the supplied systemd units so that behaviour continues and the app-aware backup runs daily:
+The `send_order_deadline_warnings` job runs every 15 minutes. It reminds writers 24 hours and 1 hour before their deadline, tells writers and administrators when a writer deadline passes, and warns administrators when a client deadline is under 12 hours away and the work has not reached the client. Each notice is sent once per deadline, so running it often never repeats a reminder. Install the supplied systemd units so it runs, and so the app-aware backup runs daily:
 
 ```sh
 cd /opt/cipdhelpforum
@@ -350,6 +350,17 @@ sudo systemctl enable --now cipd-help-forum-deadline-warnings.timer
 sudo systemctl enable --now cipd-help-forum-backup.timer
 sudo systemctl enable --now cipd-help-forum-media-backup.timer
 sudo systemctl list-timers --all | grep cipd-help-forum
+```
+
+**Updating from the hourly reminder timer:** servers set up before deadlines and countdowns were added run the reminder hourly. Copy the new timer file over the old one and reload, so the 1-hour reminder arrives on time:
+
+```sh
+cd /opt/cipdhelpforum
+sudo cp deploy/systemd/cipd-help-forum-deadline-warnings.timer /etc/systemd/system/
+sudo cp deploy/systemd/cipd-help-forum-deadline-warnings.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl restart cipd-help-forum-deadline-warnings.timer
+sudo systemctl list-timers --all | grep deadline-warnings
 ```
 
 The app-aware jobs store compressed PostgreSQL dumps daily (14 days retained) and one weekly uploaded-files archive under `/var/backups/cipdhelpforum`. A new weekly media archive replaces the previous one after it is written. Check free disk space before the first archive; a weekly archive temporarily requires space for the previous archive and the new one. Also copy backups to encrypted off-server storage and retain a protected copy of `.env`; local backups alone do not protect against VPS loss. OVHcloud provides its own VPS backup and restore option, but that is a machine-level safety net and does not replace independent database/media backups. Check whether automated backup is included for the selected region and whether it excludes any additional disk. [OVHcloud: VPS automated backups](https://docs.ovhcloud.com/en/guides/bare-metal-cloud/virtual-private-servers/using-automated-backups-on-a-vps)

@@ -19,9 +19,10 @@
     </div>
   </div>
 
+  {% if request.GET.timing == 'late' %}<div class="alert alert--warning"><i data-lucide="triangle-alert" aria-hidden="true"></i><span>Showing orders past the writer's deadline with no work submitted. Contact the writer, extend the deadline, or reassign the order. <a href="{{ orders_url }}">Show all orders</a></span></div>{% endif %}
   <section class="dashboard-panel">
     <button class="filters-toggle" type="button" aria-expanded="false" aria-controls="order-filters" data-filters-toggle><i data-lucide="sliders-horizontal" aria-hidden="true"></i><span>Search and filter</span>{% if request.GET.order_number or request.GET.course_type or request.GET.payment %}<span class="filters-toggle__count">Filters on</span>{% endif %}<i class="filters-toggle__chevron" data-lucide="chevron-down" aria-hidden="true"></i></button>
-    <form class="filters" id="order-filters" method="get" action="{{ orders_url|default:'' }}" data-collapsible-filters{% if request.GET.order_number or request.GET.course_type or request.GET.payment %} data-filters-active{% endif %}>
+    <form class="filters" id="order-filters" method="get" action="{{ orders_url|default:'' }}" data-collapsible-filters{% if request.GET.order_number or request.GET.course_type or request.GET.payment %} data-filters-active{% endif %}>{% if request.GET.timing %}<input type="hidden" name="timing" value="{{ request.GET.timing }}">{% endif %}
       <div class="field">
         <label for="order-search">Order number or title</label>
         <div class="input-with-icon"><i data-lucide="search"></i><input id="order-search" name="order_number" value="{{ request.GET.order_number|default:'' }}" placeholder="e.g. #000241"></div>
@@ -63,7 +64,7 @@
               <td><a class="dashboard-table__title" href="{{ order_url|default:'#' }}">{{ order.order_number|default:order.pk }}</a><span class="dashboard-table__meta"><span data-title-case>{{ order.course_level|default:'Course' }}</span>{% if order.unit_code %} | {{ order.unit_code }}{% endif %}</span></td>
               {% if user.is_administrator %}<td data-label="Client">{{ order.client.full_name|default:order.client.email|default:'Not assigned' }}</td>{% endif %}
               {% if user.is_administrator or user.role == 'client' %}<td data-label="Writer">{% if order.assigned_writer %}{{ order.assigned_writer.full_name|default:order.assigned_writer.email }}{% else %}<span class="text-muted">Unassigned</span>{% endif %}</td>{% endif %}
-              <td data-label="Deadline"><time datetime="{{ order.deadline|date:'c' }}">{{ order.deadline|date:'d M Y, H:i T'|default:'Not set' }}</time>{% if order.status == 'in_progress' %}<small class="deadline-countdown" data-deadline-countdown="{{ order.deadline|date:'c' }}" role="timer" aria-live="off">Countdown loading</small>{% endif %}</td>
+              <td data-label="Deadline">{% include "orders/_deadlines.html" with order=order compact=True %}</td>
               <td data-label="Status">{% if user.role == 'client' %}{% include "dashboard/partials/_client_status.html" %}{% else %}<span class="status-badge status-badge--{{ order.status|default:'pending'|lower }}">{{ order.get_status_display|default:order.status|default:'Pending' }}</span>{% endif %}</td>
               {% if user.role == 'writer' %}<td class="text-right" data-label="Your pay">{% if order.assigned_writer_id == user.pk and order.writer_total %}GBP {{ order.writer_total }}{% else %}<span class="text-muted" title="Shown once the order is assigned to you">--</span>{% endif %}</td>{% else %}<td data-label="Payment"><span class="status-badge status-badge--{{ order.payment_status|default:'pending'|lower }}">{{ order.get_payment_status_display|default:order.payment_status|default:'Pending' }}</span></td>
               <td class="text-right" data-label="Total">{{ order.display_total }}</td>{% endif %}

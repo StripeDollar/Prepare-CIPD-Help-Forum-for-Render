@@ -27,7 +27,7 @@ The development site is available at `http://127.0.0.1:8000/`. For local develop
 
 ## OVHcloud VPS deployment
 
-The VPS deployment uses Docker Compose. It keeps PostgreSQL and the Django service on a private Compose network, exposes only HTTP/HTTPS through Caddy, persists database and uploaded-file data, and includes systemd timers for hourly order-deadline reminders and daily application backups.
+The VPS deployment uses Docker Compose. It keeps PostgreSQL and the Django service on a private Compose network, exposes only HTTP/HTTPS through Caddy, persists database and uploaded-file data, and includes systemd timers for order-deadline reminders every 15 minutes and daily application backups.
 
 Follow [the OVHcloud VPS deployment and migration guide](docs/OVHCLOUD_VPS_DEPLOYMENT.md) for the VPS setup, firewall, DNS, environment variables, Render data migration, TLS, email and payment webhooks, backups, Search Console, and deployment updates.
 

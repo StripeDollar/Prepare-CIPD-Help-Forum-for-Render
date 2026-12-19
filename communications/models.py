@@ -95,6 +95,11 @@ class AppNotification(models.Model):
         WRITER_APPLICATION = "writer_application", "New writer application"
         BID_APPROVED = "bid_approved", "Bid approved"
         BID_DECLINED = "bid_declined", "Bid not approved"
+        ORDER_OVERDUE = "order_overdue", "Order overdue"
+        CLIENT_DEADLINE_NEAR = "client_deadline_near", "Client deadline near"
+        EXTENSION_REQUESTED = "extension_requested", "More time requested"
+        EXTENSION_DECIDED = "extension_decided", "More time decision"
+        DEADLINE_CHANGED = "deadline_changed", "Deadline changed"
 
     recipient = models.ForeignKey(
         settings.AUTH_USER_MODEL,

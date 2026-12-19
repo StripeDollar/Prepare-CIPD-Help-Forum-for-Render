@@ -40,6 +40,7 @@
       <div class="order-hero__eyebrow"><span>Order {{ order.order_number|default:order.pk|default:'000000' }}</span>{% if user.role == 'client' %}{% include "dashboard/partials/_client_status.html" %}{% else %}<span class="status-badge status-badge--{{ order.status|default:'pending'|lower }}">{{ order.get_status_display|default:order.status|default:'Pending' }}</span>{% endif %}<span class="status-badge status-badge--{{ order.payment_status|default:'pending'|lower }}">{{ order.get_payment_status_display|default:order.payment_status|default:'Payment pending' }}</span></div>
       <h2>{{ order.assignment_title|default:'Assignment title will appear here' }}</h2>
       <p><span data-title-case>{{ order.course_level|default:'Course' }}</span>{% if order.unit_code %} | {{ order.unit_code }}{% endif %}{% if order.unit_name %} | <span data-title-case>{{ order.unit_name }}</span>{% endif %}</p>
+      <div class="order-hero__deadline">{% include "orders/_deadlines.html" with order=order compact=True %}</div>
     </div>
     <div class="order-hero__actions">
       {% if user.role == 'writer' and writer_can_submit_work %}<a class="btn{% if writer_has_prior_submission %} btn--warning{% else %} btn--primary{% endif %}" href="{{ upload_work_url|default:'#' }}"><i data-lucide="{% if writer_has_prior_submission %}refresh-cw{% else %}upload{% endif %}" aria-hidden="true"></i>{% if writer_has_prior_submission %}Submit again{% else %}Submit work{% endif %}</a>{% endif %}
@@ -100,8 +101,9 @@
     <article class="dashboard-panel">
       <header class="dashboard-panel__header"><div><h3>Delivery and allocation</h3><p>Important dates and account ownership.</p></div></header>
       <div class="dashboard-panel__body">
+        <div class="deadline-card">{% include "orders/_deadlines.html" with order=order announce=True %}{% include "orders/_time_request.html" %}</div>
         <ul class="detail-list">
-          <li><span class="detail-list__label">Deadline</span><span class="detail-list__value"><time datetime="{{ order.deadline|date:'c' }}">{{ order.deadline|date:'d M Y, H:i T'|default:'Not set' }}</time>{% if order.status == 'in_progress' %}<small class="deadline-countdown" data-deadline-countdown="{{ order.deadline|date:'c' }}" role="timer" aria-live="off">Countdown loading</small>{% endif %}</span></li>
+
           {% if user.role == 'writer' %}
             {% comment %}Writers never see what the client paid. Their own pay shows only once the order is assigned to them.{% endcomment %}
             {% if order.assigned_writer_id == user.pk %}

@@ -1032,6 +1032,7 @@ body.admin-dashboard {
 .dashboard-nav__badge { min-width: 22px; height: 20px; padding: 2px 6px; color: var(--dash-unread-ink); font-size: 11px; font-weight: 800; background: var(--dash-unread); border: 0; border-radius: 999px; }
 .dashboard-nav__badge--notification { color: var(--dash-unread-ink); background: var(--dash-unread); }
 .dashboard-nav__link--attention .dashboard-nav__badge { color: var(--dash-attention-ink); background: var(--dash-attention); border-radius: 4px; }
+.dashboard-nav__link--late .dashboard-nav__badge { color: #fff; background: #b91c1c; border-radius: 4px; }
 /* Totals (number of clients or writers): quiet outlined grey, never an alert. */
 .dashboard-nav__link--total .dashboard-nav__badge { color: #dbe5f2; background: rgba(255, 255, 255, 0.1); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28); border-radius: 6px; }
 .icon-button__badge { color: var(--dash-unread-ink); background: var(--dash-unread); border-color: #ffffff; }
@@ -1681,4 +1682,57 @@ body.admin-dashboard {
 @media (max-width: 680px) {
   .bid-summary { grid-template-columns: 1fr; }
   .bid-actions { justify-content: flex-start; }
+}
+
+/* Deadlines and countdowns (templates/orders/_deadline.html, dashboard.js).
+   Every stage has a word and an icon as well as a colour. */
+.deadlines { display: grid; gap: 10px; }
+.deadlines--compact { gap: 6px; }
+.deadline { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; }
+.deadline__label { flex-basis: 100%; color: var(--dash-muted); font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.deadline__date { font-variant-numeric: tabular-nums; }
+.deadline__timer { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.deadline__stage, .deadline__result { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; line-height: 1.5; white-space: nowrap; }
+.deadline__remaining { font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.deadline__icon, .deadline__result-icon { width: 13px; height: 13px; flex: none; }
+.deadline__icon { display: none; }
+.deadline--ok .deadline__icon--ok, .deadline--soon .deadline__icon--soon, .deadline--urgent .deadline__icon--urgent, .deadline--overdue .deadline__icon--overdue { display: inline-block; }
+.deadline--ok .deadline__stage { color: #047857; background: #ecfdf5; }
+.deadline--ok .deadline__remaining { color: #1e293b; }
+.deadline--soon .deadline__stage { color: #92400e; background: #fef3c7; }
+.deadline--soon .deadline__remaining { color: #92400e; }
+.deadline--urgent .deadline__stage { color: #991b1b; background: #fee2e2; }
+.deadline--urgent .deadline__remaining { color: #991b1b; }
+.deadline--overdue .deadline__stage { color: #fff; background: #b91c1c; }
+.deadline--overdue .deadline__remaining { color: #991b1b; }
+.deadline--done .deadline__result { color: #047857; background: #ecfdf5; }
+.deadline--late .deadline__result { color: #991b1b; background: #fee2e2; }
+.deadline--compact { gap: 2px 8px; font-size: 12px; }
+.deadline--compact .deadline__label { flex-basis: auto; font-size: 10px; }
+.deadline--compact .deadline__stage, .deadline--compact .deadline__result { padding: 1px 7px; font-size: 10.5px; }
+
+/* Large timer card on the order page. */
+.deadline-card { display: grid; gap: 14px; }
+.deadline-card .deadline { padding: 14px 16px; border: 1px solid var(--dash-border, #e2e8f0); border-radius: 12px; background: #fff; }
+.deadline-card .deadline__date { font-size: 14px; font-weight: 600; }
+.deadline-card .deadline__remaining { font-size: 22px; letter-spacing: -.01em; }
+.deadline-card .deadline--overdue { border-color: #fecaca; background: #fff7f7; }
+.deadline-card .deadline--urgent { border-color: #fecaca; }
+.deadline-card .deadline--soon { border-color: #fde68a; }
+.deadline-card__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.time-request { display: grid; gap: 8px; padding: 14px 16px; border-radius: 12px; border: 1px solid #fde68a; background: #fffbeb; font-size: 13px; line-height: 1.5; }
+.time-request p { margin: 0; }
+.time-request__actions { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.time-request__actions .field { margin: 0; min-width: 200px; flex: 1 1 200px; }
+.late-tag { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; padding: 1px 7px; border-radius: 999px; color: #fff; background: #b91c1c; font-size: 10.5px; font-weight: 700; vertical-align: middle; }
+@media (max-width: 640px) {
+  .deadline-card .deadline__remaining { font-size: 19px; }
+  .dashboard-table--stack tbody td[data-label] > .deadlines { justify-items: end; text-align: right; }
+  .dashboard-table--stack tbody td[data-label] > .deadlines .deadline { justify-content: flex-end; }
+}
+.deadline-card + .detail-list { margin-top: 16px; }
+/* On phones the deadline card sits below the brief, so repeat the countdown under the title. */
+.order-hero__deadline { display: none; }
+@media (max-width: 900px) {
+  .order-hero__deadline { display: block; margin-top: 10px; }
 }

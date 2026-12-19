@@ -1401,7 +1401,7 @@ class WriterWorkspaceNavigationTests(TestCase):
         queue = response.context["active_orders"]
         self.assertEqual([order.pk for order in queue], [self.order.pk])
         self.assertTrue(queue[0].is_due_soon)
-        self.assertContains(response, "Due within 24 hours")
+        self.assertContains(response, "data-deadline-countdown")
         self.assertContains(response, "Start revision")
 
     def test_client_does_not_get_writer_menu(self):

@@ -112,17 +112,23 @@ def _lifecycle_order(order: Order, *, lock=False) -> Order:
 
 
 def _due_timing(order: Order) -> tuple[str, str]:
-    """Return a human due-time phrase and precise local deadline."""
+    """Return a human due-time phrase and precise local deadline.
 
+    Used in messages to the writer, so it uses the writer's own deadline.
+    """
+
+    from orders.deadlines import writer_due
+
+    due = writer_due(order)
     now = timezone.now()
-    seconds_remaining = (order.deadline - now).total_seconds()
+    seconds_remaining = (due - now).total_seconds()
     if seconds_remaining <= 0:
         due_phrase = "is overdue"
     else:
         days_remaining = max(1, int((seconds_remaining + 86399) // 86400))
         unit = "day" if days_remaining == 1 else "days"
         due_phrase = f"is due in {days_remaining} {unit}"
-    deadline = timezone.localtime(order.deadline).strftime("%d %b %Y, %H:%M %Z")
+    deadline = timezone.localtime(due).strftime("%d %b %Y, %H:%M %Z")
     return due_phrase, deadline
 
 
@@ -177,7 +183,7 @@ def _assignment_message_details(order: Order) -> str:
         "Subject: New Order Assignment\n"
         f"Order ID: {order.order_number}\n"
         f"Priority: {order.get_priority_display()}\n"
-        f"Deadline: {deadline}\n"
+        f"Your deadline: {deadline}\n"
         f"Word count: {order.word_count}\n"
         f"Writer payout: {writer_payout}\n\n"
         f"Message: You have been assigned to do order {order.order_number}."
@@ -704,60 +710,6 @@ def notify_client_files_added(
 
 
 @transaction.atomic
-def notify_order_deadline_approaching(
-    order: Order,
-    *,
-    order_url: str,
-    warning_window: timedelta = timedelta(hours=24),
-    expected_writer_id: int | None = None,
-    expected_deadline=None,
-    now=None,
-) -> dict[str, int]:
-    """Notify the currently assigned writer once as an active order nears due."""
-
-    now = now or timezone.now()
-    order = _lifecycle_order(order, lock=True)
-    if (
-        order.status != Order.Status.IN_PROGRESS
-        or not order.assigned_writer_id
-        or (expected_writer_id is not None and order.assigned_writer_id != expected_writer_id)
-        or (expected_deadline is not None and order.deadline != expected_deadline)
-    ):
-        return {"notifications_created": 0, "emails_sent": 0}
-
-    seconds_remaining = (order.deadline - now).total_seconds()
-    if seconds_remaining <= 0 or seconds_remaining > warning_window.total_seconds():
-        return {"notifications_created": 0, "emails_sent": 0}
-
-    deadline = timezone.localtime(order.deadline).strftime("%A, %d %B %Y at %H:%M %Z")
-    remaining = _format_remaining_time(seconds_remaining)
-    title = f"Deadline approaching for order {order.order_number}"
-    body = (
-        f"Order {order.order_number} is in progress and due on {deadline}. "
-        f"Time remaining when this alert was sent: {remaining}. Check the order workspace for a live countdown."
-    )
-    event_identity = f"{order.assigned_writer_id}:{order.deadline.isoformat()}"
-    event_key = f"deadline-{hashlib.sha256(event_identity.encode('utf-8')).hexdigest()[:32]}"
-    email_body = (
-        f"Order {order.order_number} is still in progress and is approaching its deadline.\n\n"
-        f"Deadline: {deadline}\n"
-        f"Time remaining when this email was sent: {remaining}\n"
-        f"Priority: {order.get_priority_display()}\n\n"
-        "Please open the order workspace to review the current files and complete the work before the deadline."
-    )
-    return _notify_order_recipient(
-        order=order,
-        recipient=order.assigned_writer,
-        kind=AppNotification.Kind.ORDER_DEADLINE_APPROACHING,
-        event_key=event_key,
-        title=title,
-        notification_body=body,
-        email_subject=title,
-        email_body=email_body,
-        order_url=order_url,
-    )
-
-
 def notify_order_bid_submitted(order: Order, bid) -> dict[str, int]:
     """Create an in-app assignment-queue alert for each active administrator.
 
@@ -1425,3 +1377,349 @@ def notify_writer_declined_order(order, writer_id) -> dict[str, int]:
         link=reverse("orders:bids") + "?status=pending",
     )
     return {"notifications_created": created}
+
+
+# --- Deadlines ---------------------------------------------------------------
+# Reminders, late alerts, requests for more time and deadline changes.  Each
+# notice carries an event key built from the deadline it is about, so it is
+# sent once per deadline and again only if that deadline changes.
+
+
+def _deadline_text(when) -> str:
+    return timezone.localtime(when).strftime("%A, %d %B %Y at %H:%M %Z")
+
+
+def _hashed_key(prefix: str, *parts) -> str:
+    identity = ":".join(str(part) for part in parts)
+    return f"{prefix}-{hashlib.sha256(identity.encode('utf-8')).hexdigest()[:32]}"
+
+
+def _email_admin_inbox(subject: str, body: str) -> bool:
+    configured = getattr(settings, "ADMIN_EMAIL", "").strip()
+    if not configured:
+        return False
+    return _send_order_email(subject, body, configured)
+
+
+WRITER_WORKING_STATUSES = (Order.Status.ASSIGNED, Order.Status.IN_PROGRESS, Order.Status.REVISION)
+
+
+def notify_writer_deadline_reminder(
+    order: Order,
+    *,
+    order_url: str,
+    window: timedelta,
+    next_window: timedelta | None = None,
+    expected_writer_id: int | None = None,
+    expected_due=None,
+    now=None,
+) -> dict[str, int]:
+    """Remind the writer once when their deadline is within ``window``.
+
+    ``next_window`` is the next smaller reminder; when the time left is
+    already inside it, that smaller reminder is sent instead.
+    """
+
+    from orders.deadlines import format_duration, writer_due
+
+    empty = {"notifications_created": 0, "emails_sent": 0}
+    now = now or timezone.now()
+    with transaction.atomic():
+        order = _lifecycle_order(order, lock=True)
+        due = writer_due(order)
+        if (
+            order.status not in WRITER_WORKING_STATUSES
+            or not order.assigned_writer_id
+            or (expected_writer_id is not None and order.assigned_writer_id != expected_writer_id)
+            or (expected_due is not None and due != expected_due)
+        ):
+            return empty
+        remaining = due - now
+        if remaining <= timedelta(0) or remaining > window:
+            return empty
+        if next_window is not None and remaining <= next_window:
+            return empty
+        is_revision = order.status == Order.Status.REVISION
+        what = "revision" if is_revision else "deadline"
+        title = f"{format_duration(remaining)} left: order {order.order_number}"
+        body = (
+            f"Your {what} for order {order.order_number} is {_deadline_text(due)}. "
+            f"Time left: {format_duration(remaining)}. Submit the work on time, or ask for more time from the order page."
+        )
+        email_body = (
+            f"Your {what} for order {order.order_number} is approaching.\n\n"
+            f"Due: {_deadline_text(due)}\n"
+            f"Time left when this email was sent: {format_duration(remaining)}\n\n"
+            "Please submit the work before the deadline. If you need more time, use Request more time on the order page."
+        )
+        return _notify_order_recipient(
+            order=order,
+            recipient=order.assigned_writer,
+            kind=AppNotification.Kind.ORDER_DEADLINE_APPROACHING,
+            event_key=_hashed_key("deadline", order.assigned_writer_id, due.isoformat(), int(window.total_seconds())),
+            title=title,
+            notification_body=body,
+            email_subject=f"Reminder: order {order.order_number} is due in {format_duration(remaining)}",
+            email_body=email_body,
+            order_url=order_url,
+        )
+
+
+# Kept for callers of the earlier name.
+def notify_order_deadline_approaching(order: Order, *, order_url: str, warning_window: timedelta = timedelta(hours=24),
+                                      expected_writer_id=None, expected_deadline=None, now=None) -> dict[str, int]:
+    return notify_writer_deadline_reminder(
+        order,
+        order_url=order_url,
+        window=warning_window,
+        expected_writer_id=expected_writer_id,
+        expected_due=expected_deadline,
+        now=now,
+    )
+
+
+def notify_writer_overdue(order: Order, *, order_url: str, expected_writer_id=None, expected_due=None, now=None) -> dict[str, int]:
+    """Tell the writer and the administrators once that a writer deadline passed."""
+
+    from orders.deadlines import format_duration, writer_due
+
+    empty = {"notifications_created": 0, "emails_sent": 0}
+    now = now or timezone.now()
+    with transaction.atomic():
+        order = _lifecycle_order(order, lock=True)
+        due = writer_due(order)
+        if (
+            order.status not in WRITER_WORKING_STATUSES
+            or not order.assigned_writer_id
+            or (expected_writer_id is not None and order.assigned_writer_id != expected_writer_id)
+            or (expected_due is not None and due != expected_due)
+            or due >= now
+        ):
+            return empty
+        late_by = format_duration(now - due)
+        key = _hashed_key("overdue", order.assigned_writer_id, due.isoformat())
+        writer_result = _notify_order_recipient(
+            order=order,
+            recipient=order.assigned_writer,
+            kind=AppNotification.Kind.ORDER_OVERDUE,
+            event_key=key,
+            title=f"Order {order.order_number} is past your deadline",
+            notification_body=(
+                f"Your deadline was {_deadline_text(due)}. Submit the work now, or ask for more time "
+                "from the order page so the administrator can plan."
+            ),
+            email_subject=f"Order {order.order_number} is past your deadline",
+            email_body=(
+                f"Order {order.order_number} was due on {_deadline_text(due)} and no work has been submitted yet.\n\n"
+                "Please submit the work as soon as possible, or use Request more time on the order page."
+            ),
+            order_url=order_url,
+        )
+        writer_name = order.assigned_writer.full_name or order.assigned_writer.email
+        admin_created = _notify_administrators(
+            kind=AppNotification.Kind.ORDER_OVERDUE,
+            order=order,
+            event_key=key,
+            title=f"Late: order {order.order_number}",
+            body=(
+                f"{writer_name} has not submitted order {order.order_number}. Their deadline was "
+                f"{_deadline_text(due)} ({late_by} ago). Client deadline: {_deadline_text(order.deadline)}. "
+                "Contact the writer, extend the deadline, or reassign the order."
+            ),
+            link=reverse("orders:detail", kwargs={"order_number": order.order_number}),
+        )
+    emails = writer_result["emails_sent"]
+    if admin_created:
+        emails += int(
+            _email_admin_inbox(
+                f"Late order {order.order_number}",
+                f"{writer_name} has not submitted order {order.order_number}.\n\n"
+                f"Writer deadline: {_deadline_text(due)}\nClient deadline: {_deadline_text(order.deadline)}\n\n"
+                f"Open the order: {order_url}",
+            )
+        )
+    return {"notifications_created": writer_result["notifications_created"] + admin_created, "emails_sent": emails}
+
+
+CLIENT_WAITING_STATUSES = (
+    Order.Status.AVAILABLE,
+    Order.Status.ASSIGNED,
+    Order.Status.IN_PROGRESS,
+    Order.Status.AWAITING_REVIEW,
+    Order.Status.REVISION,
+)
+
+
+def notify_client_deadline_near(order: Order, *, order_url: str, window: timedelta, now=None) -> dict[str, int]:
+    """Warn administrators once when the client deadline is close and the work is not with the client."""
+
+    from orders.deadlines import client_facing_due, format_duration
+
+    now = now or timezone.now()
+    order = Order.objects.select_related("assigned_writer").get(pk=order.pk)
+    due = client_facing_due(order)
+    if (
+        order.status not in CLIENT_WAITING_STATUSES
+        or order.payment_status == Order.PaymentStatus.PENDING
+        or not (now < due <= now + window)
+    ):
+        return {"notifications_created": 0, "emails_sent": 0}
+    stage = {
+        Order.Status.AVAILABLE: "no writer is assigned yet",
+        Order.Status.ASSIGNED: "the writer has not started yet",
+        Order.Status.IN_PROGRESS: "the writer is still working",
+        Order.Status.AWAITING_REVIEW: "the work is waiting for your review",
+        Order.Status.REVISION: "the revision is still open",
+    }[order.status]
+    created = _notify_administrators(
+        kind=AppNotification.Kind.CLIENT_DEADLINE_NEAR,
+        order=order,
+        event_key=_hashed_key("client-due", due.isoformat()),
+        title=f"Client deadline in {format_duration(due - now)}: order {order.order_number}",
+        body=f"The client expects order {order.order_number} by {_deadline_text(due)}, and {stage}.",
+        link=reverse("orders:detail", kwargs={"order_number": order.order_number}),
+    )
+    emails = 0
+    if created:
+        emails = int(
+            _email_admin_inbox(
+                f"Client deadline close: order {order.order_number}",
+                f"The client expects order {order.order_number} by {_deadline_text(due)}, and {stage}.\n\n"
+                f"Open the order: {order_url}",
+            )
+        )
+    return {"notifications_created": created, "emails_sent": emails}
+
+
+def _order_link(order) -> str:
+    return reverse("orders:detail", kwargs={"order_number": order.order_number})
+
+
+def notify_extension_requested(extension) -> dict[str, int]:
+    order = extension.order
+    writer = extension.requested_by
+    body = (
+        f"{writer.full_name or writer.email} asks to move their deadline for order {order.order_number} "
+        f"from {_deadline_text(extension.previous_writer_deadline)} to {_deadline_text(extension.requested_deadline)}."
+    )
+    if extension.needs_client:
+        body += f" This passes the client's time, so the client must agree too (new client time {_deadline_text(extension.proposed_client_deadline)})."
+    body += f" Reason: {extension.reason[:600]}"
+    created = _notify_administrators(
+        kind=AppNotification.Kind.EXTENSION_REQUESTED,
+        order=order,
+        event_key=f"extension-{extension.pk}",
+        title=f"More time requested: order {order.order_number}",
+        body=body,
+        link=reverse("orders:time_requests"),
+    )
+    return {"notifications_created": created}
+
+
+def notify_extension_needs_client(extension) -> dict[str, int]:
+    order = extension.order
+    url = public_absolute_url(_order_link(order))
+    return _notify_order_recipient(
+        order=order,
+        recipient=order.client,
+        kind=AppNotification.Kind.EXTENSION_REQUESTED,
+        event_key=f"extension-{extension.pk}-client",
+        title=f"Can we have more time for order {order.order_number}?",
+        notification_body=(
+            f"The writer needs more time. New delivery time: {_deadline_text(extension.proposed_client_deadline)} "
+            f"(currently {_deadline_text(extension.previous_client_deadline)}). Open the order to agree or decline."
+        ),
+        email_subject=f"More time needed for order {order.order_number}",
+        email_body=(
+            f"The writer working on order {order.order_number} has asked for more time, and we have checked the request.\n\n"
+            f"Current delivery time: {_deadline_text(extension.previous_client_deadline)}\n"
+            f"Proposed delivery time: {_deadline_text(extension.proposed_client_deadline)}\n\n"
+            "Open the order to agree or decline. Nothing changes unless you agree."
+        ),
+        order_url=url,
+    )
+
+
+def notify_extension_decided(extension, *, by_client: bool = False) -> dict[str, int]:
+    """Tell the writer the outcome; tell administrators when the client answered."""
+
+    order = extension.order
+    url = public_absolute_url(_order_link(order))
+    approved = extension.status == extension.Status.APPROVED
+    note = f" Note: {extension.decision_note}" if extension.decision_note else ""
+    if approved:
+        title = f"More time approved for order {order.order_number}"
+        body = f"Your new deadline is {_deadline_text(extension.requested_deadline)}.{note}"
+    else:
+        title = f"More time not approved for order {order.order_number}"
+        body = f"Your deadline stays {_deadline_text(extension.previous_writer_deadline)}.{note}"
+    result = _notify_order_recipient(
+        order=order,
+        recipient=extension.requested_by,
+        kind=AppNotification.Kind.EXTENSION_DECIDED,
+        event_key=f"extension-{extension.pk}-{extension.status}",
+        title=title,
+        notification_body=body,
+        email_subject=title,
+        email_body=body,
+        order_url=url,
+    )
+    if by_client:
+        answered = "agreed to" if approved else "declined"
+        result["notifications_created"] += _notify_administrators(
+            kind=AppNotification.Kind.EXTENSION_DECIDED,
+            order=order,
+            event_key=f"extension-{extension.pk}-{extension.status}",
+            title=f"Client {answered} more time: order {order.order_number}",
+            body=(
+                f"The client {answered} the new delivery time {_deadline_text(extension.proposed_client_deadline)}."
+                + note
+            ),
+            link=_order_link(order),
+        )
+    return result
+
+
+def notify_deadline_changed(order: Order, *, client_changed: bool, writer_changed: bool) -> dict[str, int]:
+    """Tell the people affected when an administrator moves a deadline."""
+
+    from orders.deadlines import writer_due
+
+    order = Order.objects.select_related("client", "assigned_writer").get(pk=order.pk)
+    url = public_absolute_url(_order_link(order))
+    stamp = int(order.updated_at.timestamp())
+    results = []
+    if client_changed and order.status not in {Order.Status.CANCELLED, Order.Status.COMPLETED}:
+        text = f"The deadline for order {order.order_number} is now {_deadline_text(order.deadline)}."
+        results.append(
+            _notify_order_recipient(
+                order=order,
+                recipient=order.client,
+                kind=AppNotification.Kind.DEADLINE_CHANGED,
+                event_key=_hashed_key("client-deadline", order.deadline.isoformat(), stamp),
+                title=f"New deadline for order {order.order_number}",
+                notification_body=text,
+                email_subject=f"New deadline for order {order.order_number}",
+                email_body=text,
+                order_url=url,
+            )
+        )
+    if writer_changed and order.assigned_writer_id and order.status in WRITER_WORKING_STATUSES:
+        due = writer_due(order)
+        text = f"Your deadline for order {order.order_number} is now {_deadline_text(due)}."
+        results.append(
+            _notify_order_recipient(
+                order=order,
+                recipient=order.assigned_writer,
+                kind=AppNotification.Kind.DEADLINE_CHANGED,
+                event_key=_hashed_key("writer-deadline", due.isoformat(), stamp),
+                title=f"New deadline for order {order.order_number}",
+                notification_body=text,
+                email_subject=f"New deadline for order {order.order_number}",
+                email_body=text,
+                order_url=url,
+            )
+        )
+    if not results:
+        return {"notifications_created": 0, "emails_sent": 0}
+    return _combine_delivery_counts(*results)

@@ -10,7 +10,7 @@
     <div>
       <a class="btn btn--text" href="{{ order_url|default:'#' }}"><i data-lucide="arrow-left"></i>Back to order</a>
       <h2 style="margin-top:14px;">Bid for {{ order.order_number }}</h2>
-      <p>{{ order.assignment_title }} | Due {{ order.deadline|date:'d M Y, H:i' }}</p>
+      <p>{{ order.assignment_title }}</p>{% include "orders/_deadlines.html" with order=order compact=True %}
     </div>
   </div>
 

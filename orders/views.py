@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import timedelta
 from pathlib import Path
 
 from django.contrib import messages
@@ -20,6 +21,9 @@ from catalog.models import CourseLevel, CourseUnit
 from config.seo import public_absolute_url
 
 from .forms import (
+    ExtensionClientAnswerForm,
+    ExtensionDecisionForm,
+    ExtensionRequestForm,
     AdminOrderEditForm,
     AdminOrderForm,
     ClientAttachmentForm,
@@ -36,8 +40,10 @@ from .forms import (
     RevisionProcessForm,
     RevisionRequestForm,
 )
+from .deadlines import REVISION_DEFAULT
 from .models import (
     PUBLIC_ORDER_UPLOAD_SESSION_KEY,
+    DeadlineExtensionRequest,
     Order,
     OrderAttachment,
     OrderBid,
@@ -494,6 +500,10 @@ def order_list(request):
             orders = orders.filter(order_number__iexact=form.cleaned_data["order_number"])
         if form.cleaned_data["status"]:
             orders = orders.filter(status=form.cleaned_data["status"])
+        if form.cleaned_data["timing"] == "late":
+            from .deadlines import overdue_filter
+
+            orders = orders.filter(overdue_filter())
         if form.cleaned_data["course_type"]:
             orders = orders.filter(course_level__provider=form.cleaned_data["course_type"])
         if form.cleaned_data["payment"]:
@@ -642,9 +652,15 @@ def admin_order_create(request):
 @require_http_methods(["GET", "POST"])
 def admin_order_edit(request, order_number):
     order = get_object_or_404(Order, order_number=order_number)
+    previous_deadline, previous_writer_deadline = order.deadline, order.writer_deadline
     form = AdminOrderEditForm(request.POST or None, instance=order)
     if request.method == "POST" and form.is_valid():
         order = form.save()
+        _schedule_deadline_change_notice(
+            order.pk,
+            client_changed=order.deadline != previous_deadline,
+            writer_changed=order.writer_deadline != previous_writer_deadline,
+        )
         log_event(request, "order.edited", order, {"order_number": order.order_number})
         messages.success(request, "Order details updated.")
         return redirect("orders:detail", order_number=order.order_number)
@@ -747,6 +763,21 @@ def _render_order_detail(request, order, *, external_payment_confirmation_form=N
     order_writer_feedback = WriterFeedback.objects.filter(order=order).first()
     review_writer_id = (order_review.writer_id if order_review and order_review.writer_id else order.assigned_writer_id)
     is_review_writer = bool(review_writer_id and review_writer_id == request.user.pk)
+    # Requests for more time: the writer sees their own, the administrator
+    # decides, and the client is shown one only when their agreement is needed.
+    open_time_request = DeadlineExtensionRequest.open_for(order)
+    is_order_writer = request.user.role == UserRole.WRITER and order.assigned_writer_id == request.user.pk
+    if open_time_request and not (
+        request.user.is_administrator
+        or is_order_writer
+        or (is_order_client and open_time_request.status == DeadlineExtensionRequest.Status.AWAITING_CLIENT)
+    ):
+        open_time_request = None
+    can_request_more_time = bool(
+        is_order_writer
+        and not open_time_request
+        and order.status in {Order.Status.ASSIGNED, Order.Status.IN_PROGRESS, Order.Status.REVISION}
+    )
     return render(
         request,
         "dashboard/order_detail.html",
@@ -755,6 +786,8 @@ def _render_order_detail(request, order, *, external_payment_confirmation_form=N
             "order_review": order_review,
             "order_writer_feedback": order_writer_feedback,
             "is_review_writer": is_review_writer,
+            "open_time_request": open_time_request,
+            "can_request_more_time": can_request_more_time,
             "show_reviews": bool(order_review or order_writer_feedback or (is_order_client and order.status == Order.Status.COMPLETED)),
             "order_events": order_events,
             "visible_attachments": visible_attachments,
@@ -944,6 +977,190 @@ def _schedule_bids_settled_alert(order_id):
             logger.exception("Unable to send bid outcome alerts", extra={"order_id": order_id})
 
     transaction.on_commit(send)
+
+
+def _schedule_deadline_change_notice(order_id, *, client_changed, writer_changed):
+    """After an administrator moves a deadline, tell the client and writer affected."""
+
+    if not (client_changed or writer_changed):
+        return
+
+    def send():
+        try:
+            from communications.services import notify_deadline_changed
+
+            notify_deadline_changed(
+                Order.objects.get(pk=order_id), client_changed=client_changed, writer_changed=writer_changed
+            )
+        except Exception:
+            logger.exception("Unable to send deadline change notice", extra={"order_id": order_id})
+
+    transaction.on_commit(send)
+
+
+def _schedule_extension_notice(extension_id, event):
+    """Send the notice for a request for more time once the change commits."""
+
+    def send():
+        try:
+            from communications import services
+
+            extension = DeadlineExtensionRequest.objects.select_related(
+                "order", "order__client", "requested_by"
+            ).get(pk=extension_id)
+            if event == "requested":
+                services.notify_extension_requested(extension)
+            elif event == "needs_client":
+                services.notify_extension_needs_client(extension)
+            elif event == "client_answered":
+                services.notify_extension_decided(extension, by_client=True)
+            else:
+                services.notify_extension_decided(extension)
+        except Exception:
+            logger.exception("Unable to send more-time notice", extra={"extension_id": extension_id})
+
+    transaction.on_commit(send)
+
+
+def _safe_next(request, fallback, *args, **kwargs):
+    next_url = request.POST.get("next", "")
+    if next_url.startswith("/") and not next_url.startswith("//"):
+        return redirect(next_url)
+    return redirect(fallback, *args, **kwargs)
+
+
+@role_required(UserRole.WRITER)
+@require_http_methods(["GET", "POST"])
+def request_extension(request, order_number):
+    from .deadlines import writer_due
+
+    order = _get_accessible_order(request, order_number)
+    if order.assigned_writer_id != request.user.pk or order.status not in {
+        Order.Status.ASSIGNED,
+        Order.Status.IN_PROGRESS,
+        Order.Status.REVISION,
+    }:
+        raise PermissionDenied("Only the writer working on this order can ask for more time.")
+    if DeadlineExtensionRequest.open_for(order):
+        messages.info(request, "You have already asked for more time on this order. You will be told the answer.")
+        return redirect("orders:detail", order_number=order.order_number)
+    current = writer_due(order)
+    suggested = max(current, timezone.now()) + timedelta(hours=24)
+    form = ExtensionRequestForm(
+        request.POST or None,
+        current_deadline=current,
+        initial={"requested_deadline": timezone.localtime(suggested).replace(second=0, microsecond=0)},
+    )
+    if request.method == "POST" and form.is_valid():
+        try:
+            with transaction.atomic():
+                extension = DeadlineExtensionRequest.submit(
+                    order=order,
+                    writer=request.user,
+                    requested_deadline=form.cleaned_data["requested_deadline"],
+                    reason=form.cleaned_data["reason"],
+                )
+                _schedule_extension_notice(extension.pk, "requested")
+        except ValueError as exc:
+            form.add_error(None, str(exc))
+        else:
+            log_event(request, "order.extension_requested", order, {"extension_id": extension.pk})
+            messages.success(
+                request,
+                "Your request for more time was sent to the administrator. Your current deadline applies until it is approved.",
+            )
+            return redirect("orders:detail", order_number=order.order_number)
+    return render(request, "orders/extension_request.html", {"form": form, "order": order, "current_deadline": current})
+
+
+_TIME_TABS = [
+    ("pending", "Awaiting you"),
+    ("awaiting_client", "Awaiting client"),
+    ("approved", "Approved"),
+    ("declined", "Declined"),
+    ("cancelled", "Cancelled"),
+    ("all", "All"),
+]
+
+
+@role_required(UserRole.ADMIN)
+def time_request_list(request):
+    status = request.GET.get("status", "pending")
+    if status not in {key for key, _ in _TIME_TABS}:
+        status = "pending"
+    base = DeadlineExtensionRequest.objects.select_related(
+        "order", "order__assigned_writer", "requested_by", "decided_by"
+    )
+    counts = {row["status"]: row["total"] for row in base.values("status").annotate(total=Count("pk"))}
+    counts["all"] = sum(counts.values())
+    rows = list(base if status == "all" else base.filter(status=status))
+    return render(
+        request,
+        "orders/time_request_list.html",
+        {
+            "time_requests": rows,
+            "status": status,
+            "tabs": [(key, label, counts.get(key, 0)) for key, label in _TIME_TABS],
+        },
+    )
+
+
+@role_required(UserRole.ADMIN)
+@require_POST
+def time_request_decide(request, request_id):
+    extension = get_object_or_404(DeadlineExtensionRequest, pk=request_id)
+    form = ExtensionDecisionForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Choose Approve or Decline, and check the dates.")
+        return _safe_next(request, "orders:time_requests")
+    approve = form.cleaned_data["decision"] == "approve"
+    try:
+        with transaction.atomic():
+            extension.admin_decide(
+                admin=request.user,
+                approve=approve,
+                note=form.cleaned_data["note"],
+                proposed_client_deadline=form.cleaned_data["proposed_client_deadline"],
+            )
+            _schedule_extension_notice(
+                extension.pk,
+                "needs_client" if extension.status == DeadlineExtensionRequest.Status.AWAITING_CLIENT else "decided",
+            )
+    except ValueError as exc:
+        messages.error(request, str(exc))
+    else:
+        log_event(request, "order.extension_decided", extension.order, {"extension_id": extension.pk, "status": extension.status})
+        if extension.status == DeadlineExtensionRequest.Status.AWAITING_CLIENT:
+            messages.success(request, "Approved. The client has been asked to agree to the new delivery time.")
+        elif extension.status == DeadlineExtensionRequest.Status.APPROVED:
+            messages.success(request, "More time approved. The writer has been told their new deadline.")
+        else:
+            messages.success(request, "Request declined. The writer has been told.")
+    return _safe_next(request, "orders:time_requests")
+
+
+@role_required(UserRole.CLIENT)
+@require_POST
+def time_request_answer(request, request_id):
+    extension = get_object_or_404(DeadlineExtensionRequest, pk=request_id, order__client=request.user)
+    form = ExtensionClientAnswerForm(request.POST)
+    if form.is_valid():
+        approve = form.cleaned_data["decision"] == "approve"
+        try:
+            with transaction.atomic():
+                extension.client_decide(client=request.user, approve=approve, note=form.cleaned_data["note"])
+                _schedule_extension_notice(extension.pk, "client_answered")
+        except ValueError as exc:
+            messages.error(request, str(exc))
+        else:
+            log_event(request, "order.extension_answered", extension.order, {"extension_id": extension.pk, "status": extension.status})
+            if approve:
+                messages.success(request, "Thank you. The new delivery time is now shown on your order.")
+            else:
+                messages.success(request, "You declined. Your original delivery time stays.")
+    else:
+        messages.error(request, "Choose Agree or Decline.")
+    return redirect("orders:detail", order_number=extension.order.order_number)
 
 
 _BID_TABS = [
@@ -1278,7 +1495,13 @@ def process_revision(request, order_number):
     if not open_revisions.exists():
         messages.info(request, "There are no active revision requests for this order.")
         return redirect("orders:detail", order_number=order.order_number)
-    form = RevisionProcessForm(request.POST or None)
+    current_due = next((revision.due_at for revision in open_revisions if revision.due_at), None)
+    if not current_due or current_due <= timezone.now():
+        current_due = timezone.now() + REVISION_DEFAULT
+    form = RevisionProcessForm(
+        request.POST or None,
+        initial={"due_at": timezone.localtime(current_due).replace(second=0, microsecond=0)},
+    )
     if request.method == "POST" and form.is_valid():
         action = form.cleaned_data["action"]
         note = form.cleaned_data["note"]
@@ -1303,12 +1526,18 @@ def process_revision(request, order_number):
                     form.add_error(None, "Assign a writer before sending a revision for work.")
                 else:
                     now = timezone.now()
+                    due_at = form.cleaned_data.get("due_at") or next(
+                        (revision.due_at for revision in locked_revisions if revision.due_at and revision.due_at > now),
+                        now + REVISION_DEFAULT,
+                    )
                     RevisionRequest.objects.filter(pk__in=[revision.pk for revision in locked_revisions]).update(
                         status=RevisionRequest.Status.IN_PROGRESS,
                         resolution_note=note,
+                        due_at=due_at,
                     )
                     order.status = Order.Status.REVISION
-                    order.save(update_fields=["status", "updated_at"])
+                    order.writer_deadline = due_at
+                    order.save(update_fields=["status", "writer_deadline", "updated_at"])
                     transition = "in_progress"
             elif action == "deliver":
                 # PostgreSQL does not permit ``FOR UPDATE`` on a DISTINCT
@@ -1418,6 +1647,7 @@ def cancel_order(request, order_number):
             order.cancelled_at = timezone.now()
             order.save(update_fields=["status", "cancellation_reason", "cancelled_at", "updated_at"])
             OrderBid.resolve_for_cancellation(order=order)
+            DeadlineExtensionRequest.cancel_open(order, "The order was cancelled.")
             _schedule_cancellation_notification(
                 order=order,
                 order_url=request.build_absolute_uri(
@@ -1458,6 +1688,7 @@ def client_cancel_order(request, order_number):
             order.cancelled_at = timezone.now()
             order.save(update_fields=["status", "cancellation_reason", "cancelled_at", "updated_at"])
             OrderBid.resolve_for_cancellation(order=order)
+            DeadlineExtensionRequest.cancel_open(order, "The order was cancelled.")
             _schedule_cancellation_notification(
                 order=order,
                 order_url=request.build_absolute_uri(
@@ -1529,6 +1760,9 @@ def upload_submission(request, order_number):
                     )
                     attachments.append(attachment)
                     attachment.save()
+
+                if submission_kind != OrderSubmission.SubmissionKind.DRAFT:
+                    order.record_work_submission(submission)
 
                 if submission_kind == OrderSubmission.SubmissionKind.DRAFT:
                     event_name = "order.draft_uploaded"
@@ -1735,9 +1969,11 @@ def request_revision(request, order_number):
                 revision = form.save(commit=False)
                 revision.order = order
                 revision.requested_by = request.user
+                revision.due_at = (timezone.now() + REVISION_DEFAULT).replace(second=0, microsecond=0)
                 revision.save()
                 order.status = Order.Status.REVISION
-                order.save(update_fields=["status", "updated_at"])
+                order.writer_deadline = revision.due_at
+                order.save(update_fields=["status", "writer_deadline", "updated_at"])
         if revision is not None:
             log_event(request, "order.revision_requested", order, {"revision_id": revision.pk})
             _schedule_revision_alert(revision.pk)

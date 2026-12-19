@@ -14,6 +14,7 @@ from django.contrib.auth.views import PasswordResetCompleteView, PasswordResetCo
 from django.core.mail import send_mail
 from django.db import transaction
 from django.db.models import Avg, Count, F, Q, Sum
+from django.db.models.functions import Coalesce
 from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
@@ -22,6 +23,8 @@ from django.utils.encoding import force_bytes, force_str
 from django.utils.decorators import method_decorator
 from django.utils.http import url_has_allowed_host_and_scheme, urlsafe_base64_decode, urlsafe_base64_encode
 from django.views.decorators.http import require_http_methods, require_POST
+
+from orders.deadlines import on_time_q
 
 from .forms import (
     AdminDeleteWriterForm,
@@ -971,7 +974,7 @@ def writer_dashboard(request):
     completed_orders = assigned_orders.filter(status=Order.Status.COMPLETED)
     pending_review_orders = assigned_orders.filter(status=Order.Status.AWAITING_REVIEW)
     revision_orders = assigned_orders.filter(status=Order.Status.REVISION)
-    on_time_completed = completed_orders.filter(completed_at__lte=F("deadline")).count()
+    on_time_completed = completed_orders.filter(on_time_q()).count()
     completed_count = completed_orders.count()
     reviews = Review.objects.filter(order__assigned_writer=request.user, status=Review.Status.APPROVED)
     average_rating = reviews.aggregate(average=Avg("rating"))["average"]
@@ -996,13 +999,15 @@ def writer_dashboard(request):
                 Order.Status.REVISION,
                 Order.Status.AWAITING_REVIEW,
             ]
-        ).order_by("deadline")[:8]
+        ).order_by(Coalesce("writer_deadline", "deadline"))[:8]
     )
     for order in active_orders:
-        order.is_overdue = bool(order.deadline and order.deadline < now and order.status != Order.Status.AWAITING_REVIEW)
+        # Writers work to their own deadline, never the client's.
+        order.writer_due = order.writer_deadline or order.deadline
+        waiting_on_writer = order.status != Order.Status.AWAITING_REVIEW
+        order.is_overdue = bool(order.writer_due and order.writer_due < now and waiting_on_writer)
         order.is_due_soon = bool(
-            order.deadline and not order.is_overdue and order.deadline <= now + timedelta(hours=24)
-            and order.status != Order.Status.AWAITING_REVIEW
+            order.writer_due and not order.is_overdue and order.writer_due <= now + timedelta(hours=24) and waiting_on_writer
         )
     return render(
         request,
@@ -1194,7 +1199,7 @@ def user_detail(request, user_id):
     account_writer_rating = writer_rating(account) if account.role == UserRole.WRITER else None
     account_client_rating = client_rating(account) if account.role == UserRole.CLIENT else None
     if account.role == UserRole.WRITER:
-        on_time_count = completed_orders.filter(completed_at__lte=F("deadline")).count()
+        on_time_count = completed_orders.filter(on_time_q()).count()
         writer_performance = {
             "on_time_count": on_time_count,
             "on_time_percent": round((on_time_count / completed_order_count) * 100) if completed_order_count else 0,

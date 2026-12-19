@@ -192,6 +192,13 @@ class Order(models.Model):
         default=ReferencingStyle.HARVARD,
     )
     deadline = models.DateTimeField()
+    # The writer works to an earlier time so the administrator can review the
+    # work before the client deadline.  During a revision it holds the
+    # revision deadline.  See orders/deadlines.py.
+    writer_deadline = models.DateTimeField(null=True, blank=True)
+    # Whether the writer's first finished work arrived by their deadline;
+    # empty until then.  Feeds the writer's on-time rate.
+    submitted_on_time = models.BooleanField(null=True, blank=True, editable=False)
     priority = models.CharField(max_length=12, choices=Priority.choices, default=Priority.STANDARD)
     delivery_workflow = models.CharField(max_length=20, choices=DeliveryWorkflow.choices, default=DeliveryWorkflow.ADMIN_REVIEW)
     assigned_writer = models.ForeignKey(
@@ -224,6 +231,7 @@ class Order(models.Model):
             models.Index(fields=["client", "status"]),
             models.Index(fields=["assigned_writer", "status"]),
             models.Index(fields=["deadline"]),
+            models.Index(fields=["writer_deadline"]),
         ]
 
     def __str__(self):
@@ -360,7 +368,7 @@ class Order(models.Model):
             type(self).objects.filter(pk=self.pk, order_number__isnull=True).update(order_number=self.order_number)
 
     @transaction.atomic
-    def assign_to(self, writer, actor=None, *, writer_rate_per_page=_UNSET, admin_notes=_UNSET):
+    def assign_to(self, writer, actor=None, *, writer_rate_per_page=_UNSET, admin_notes=_UNSET, writer_deadline=_UNSET):
         """Assign an eligible writer while preserving the locked prior state.
 
         The assignment form is rendered from an ordinary model instance, which
@@ -390,6 +398,20 @@ class Order(models.Model):
             # A new assignment must be explicitly accepted before work starts.
             locked.status = self.Status.ASSIGNED
             update_fields.extend(["assigned_writer", "assigned_at", "status"])
+            if writer_deadline is _UNSET or writer_deadline is None:
+                from .deadlines import suggest_writer_deadline
+
+                locked.writer_deadline = suggest_writer_deadline(locked.deadline, locked.assigned_at)
+                update_fields.append("writer_deadline")
+            # A new writer starts with a clean timing record.
+            locked.submitted_on_time = None
+            update_fields.append("submitted_on_time")
+
+        if writer_deadline is not _UNSET and writer_deadline is not None:
+            if writer_deadline > locked.deadline and locked.status != self.Status.REVISION:
+                raise ValueError("The writer deadline cannot be later than the client deadline.")
+            locked.writer_deadline = writer_deadline
+            update_fields.append("writer_deadline")
 
         if writer_rate_per_page is not _UNSET:
             if writer_rate_per_page is None or writer_rate_per_page <= MONEY_ZERO:
@@ -406,8 +428,23 @@ class Order(models.Model):
             locked.save(update_fields=[*dict.fromkeys(update_fields), "updated_at"])
         if assignment_changed:
             OrderBid.resolve_for_assignment(order=locked, writer=writer)
+            DeadlineExtensionRequest.cancel_open(locked, "The order was assigned to another writer.")
         self.refresh_from_db()
         return previous_writer_id
+
+    def record_work_submission(self, submission):
+        """Snapshot the writer deadline on finished work and settle timing.
+
+        Call inside the submission transaction with a locked order.
+        """
+
+        due = self.writer_deadline or self.deadline
+        submission.writer_due_at = due
+        submission.save(update_fields=["writer_due_at"])
+        if self.submitted_on_time is None and submission.kind == OrderSubmission.SubmissionKind.COMPLETED:
+            self.submitted_on_time = submission.submitted_at <= due
+            type(self).objects.filter(pk=self.pk).update(submitted_on_time=self.submitted_on_time)
+        DeadlineExtensionRequest.cancel_open(self, "The writer submitted the work.")
 
     @transaction.atomic
     def take_by(self, writer):
@@ -746,6 +783,9 @@ class OrderSubmission(models.Model):
     kind = models.CharField(max_length=16, choices=SubmissionKind.choices)
     note = models.TextField(blank=True, max_length=3000)
     submitted_at = models.DateTimeField(auto_now_add=True)
+    # The writer deadline in force when this work arrived, kept so later
+    # revisions or extensions do not rewrite whether it was on time.
+    writer_due_at = models.DateTimeField(null=True, blank=True)
     # Delivery is a distinct event from the overall order state.  An order can
     # enter a later revision while the client must retain access to work that
     # was already delivered.
@@ -774,6 +814,8 @@ class RevisionRequest(models.Model):
     requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="revision_requests")
     details = models.TextField(max_length=5000)
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.OPEN)
+    # When the revised work is due (client and writer share it).
+    due_at = models.DateTimeField(null=True, blank=True)
     resolution_note = models.TextField(blank=True, max_length=3000)
     resolved_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -792,3 +834,159 @@ class RevisionRequest(models.Model):
         if self.status == self.Status.RESOLVED and not self.resolved_at:
             self.resolved_at = timezone.now()
         super().save(*args, **kwargs)
+
+
+class DeadlineExtensionRequest(models.Model):
+    """A writer asking for more time.
+
+    The administrator decides first.  If the new time would pass what the
+    client is waiting for, the client must agree too.
+    """
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Awaiting admin"
+        AWAITING_CLIENT = "awaiting_client", "Awaiting client"
+        APPROVED = "approved", "Approved"
+        DECLINED = "declined", "Declined"
+        CANCELLED = "cancelled", "Cancelled"
+
+    OPEN_STATUSES = (Status.PENDING, Status.AWAITING_CLIENT)
+
+    order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="extension_requests")
+    requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="extension_requests")
+    previous_writer_deadline = models.DateTimeField()
+    requested_deadline = models.DateTimeField()
+    # Set when the change also moves what the client is waiting for.
+    previous_client_deadline = models.DateTimeField(null=True, blank=True)
+    proposed_client_deadline = models.DateTimeField(null=True, blank=True)
+    reason = models.TextField(max_length=1000)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
+    decision_note = models.CharField(max_length=500, blank=True)
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="decided_extension_requests",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    decided_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["status", "created_at"])]
+
+    def __str__(self):
+        return f"More time for {self.order} ({self.get_status_display()})"
+
+    @property
+    def is_open(self):
+        return self.status in self.OPEN_STATUSES
+
+    @property
+    def needs_client(self):
+        return self.proposed_client_deadline is not None
+
+    @classmethod
+    def open_for(cls, order):
+        return cls.objects.filter(order=order, status__in=cls.OPEN_STATUSES).order_by("-created_at").first()
+
+    @classmethod
+    def cancel_open(cls, order, note):
+        cls.objects.filter(order=order, status__in=cls.OPEN_STATUSES).update(
+            status=cls.Status.CANCELLED, decision_note=note[:500], decided_at=timezone.now()
+        )
+
+    @classmethod
+    @transaction.atomic
+    def submit(cls, *, order, writer, requested_deadline, reason):
+        from .deadlines import client_facing_due, writer_due
+
+        locked = Order.objects.select_for_update().get(pk=order.pk)
+        if locked.assigned_writer_id != writer.pk:
+            raise ValueError("Only the assigned writer can ask for more time.")
+        if locked.status not in {Order.Status.ASSIGNED, Order.Status.IN_PROGRESS, Order.Status.REVISION}:
+            raise ValueError("More time can only be requested while you are working on the order.")
+        if cls.objects.filter(order=locked, status__in=cls.OPEN_STATUSES).exists():
+            raise ValueError("You already have a request for more time on this order.")
+        current = writer_due(locked)
+        if requested_deadline <= max(current, timezone.now()):
+            raise ValueError("Choose a time later than your current deadline.")
+        client_due = client_facing_due(locked)
+        previous_client = proposed_client = None
+        if requested_deadline > client_due:
+            # Keep the review gap the order had, so the administrator still
+            # has time to check the work before the client receives it.
+            gap = max(client_due - current, timedelta(0))
+            previous_client = client_due
+            proposed_client = requested_deadline + gap
+        return cls.objects.create(
+            order=locked,
+            requested_by=writer,
+            previous_writer_deadline=current,
+            requested_deadline=requested_deadline,
+            previous_client_deadline=previous_client,
+            proposed_client_deadline=proposed_client,
+            reason=reason,
+        )
+
+    def _apply(self, order):
+        from .deadlines import active_revision
+
+        order.writer_deadline = self.requested_deadline
+        fields = ["writer_deadline", "updated_at"]
+        if self.proposed_client_deadline:
+            if order.status == Order.Status.REVISION:
+                revision = active_revision(order)
+                if revision:
+                    revision.due_at = self.proposed_client_deadline
+                    revision.save(update_fields=["due_at"])
+            else:
+                order.deadline = self.proposed_client_deadline
+                fields.append("deadline")
+        order.save(update_fields=fields)
+
+    @transaction.atomic
+    def admin_decide(self, *, admin, approve, note="", proposed_client_deadline=None):
+        locked = type(self).objects.select_for_update().get(pk=self.pk)
+        if locked.status != self.Status.PENDING:
+            raise ValueError("This request has already been decided.")
+        order = Order.objects.select_for_update().get(pk=locked.order_id)
+        locked.decided_by = admin
+        locked.decision_note = (note or "")[:500]
+        if not approve:
+            locked.status = self.Status.DECLINED
+            locked.decided_at = timezone.now()
+        elif locked.needs_client:
+            if proposed_client_deadline is not None:
+                if proposed_client_deadline < locked.requested_deadline:
+                    raise ValueError("The new client deadline cannot be earlier than the writer's new deadline.")
+                locked.proposed_client_deadline = proposed_client_deadline
+            locked.status = self.Status.AWAITING_CLIENT
+        else:
+            locked.status = self.Status.APPROVED
+            locked.decided_at = timezone.now()
+            locked._apply(order)
+        locked.save()
+        self.refresh_from_db()
+        return self
+
+    @transaction.atomic
+    def client_decide(self, *, client, approve, note=""):
+        locked = type(self).objects.select_for_update().get(pk=self.pk)
+        order = Order.objects.select_for_update().get(pk=locked.order_id)
+        if order.client_id != client.pk:
+            raise ValueError("Only the client can answer this request.")
+        if locked.status != self.Status.AWAITING_CLIENT:
+            raise ValueError("This request is no longer waiting for you.")
+        locked.decided_at = timezone.now()
+        if note:
+            locked.decision_note = note[:500]
+        if approve:
+            locked.status = self.Status.APPROVED
+            locked._apply(order)
+        else:
+            locked.status = self.Status.DECLINED
+        locked.save()
+        self.refresh_from_db()
+        return self

@@ -1,0 +1,16 @@
+{% comment %}
+One deadline line.  Context: entry (orders.deadlines.DeadlineEntry), compact, announce.
+The countdown text is filled in by static/dashboard.js from the server's clock.
+{% endcomment %}
+<div class="deadline deadline--{{ entry.css_state }}{% if compact %} deadline--compact{% endif %}">
+  {% if compact %}{% if entry.short_label %}<span class="deadline__label">{{ entry.short_label }}</span>{% endif %}{% else %}<span class="deadline__label">{{ entry.label }}</span>{% endif %}
+  {% if entry.due %}<time class="deadline__date" datetime="{{ entry.due|date:'c' }}" data-local-time>{{ entry.due|date:'d M Y, H:i T' }}</time>{% else %}<span class="deadline__date">Not set</span>{% endif %}
+  {% if entry.ticking %}
+    <span class="deadline__timer" data-deadline-countdown="{{ entry.due|date:'c' }}" data-deadline-name="{{ entry.label }}"{% if announce %} data-deadline-announce{% endif %}>
+      <span class="deadline__stage"><i data-lucide="clock" class="deadline__icon deadline__icon--ok" aria-hidden="true"></i><i data-lucide="hourglass" class="deadline__icon deadline__icon--soon" aria-hidden="true"></i><i data-lucide="alarm-clock" class="deadline__icon deadline__icon--urgent" aria-hidden="true"></i><i data-lucide="triangle-alert" class="deadline__icon deadline__icon--overdue" aria-hidden="true"></i><span data-countdown-stage>{{ entry.stage_label }}</span></span>
+      <span class="deadline__remaining" role="timer" aria-live="off" data-countdown-text>{{ entry.remaining_text }}</span>
+    </span>
+  {% elif entry.result %}
+    <span class="deadline__result"><i data-lucide="{% if entry.late %}triangle-alert{% else %}circle-check{% endif %}" class="deadline__result-icon" aria-hidden="true"></i>{{ entry.result }}</span>
+  {% endif %}
+</div>

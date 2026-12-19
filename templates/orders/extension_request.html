@@ -1,0 +1,42 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Request More Time{% endblock %}
+{% block dashboard_heading %}Request More Time{% endblock %}
+{% block dashboard_subheading %}Ask the administrator for a later deadline.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'orders:detail' order.order_number as order_url %}
+  <div class="dashboard-page-heading">
+    <div>
+      <a class="btn btn--text" href="{{ order_url }}"><i data-lucide="arrow-left" aria-hidden="true"></i>Back to order</a>
+      <h2 style="margin-top:14px;">More time for {{ order.order_number }}</h2>
+      <p>{{ order.assignment_title }}</p>
+    </div>
+  </div>
+
+  <section class="dashboard-panel" style="max-width:760px;">
+    <div class="dashboard-panel__body">
+      <p style="margin-top:0; line-height:1.55;">Your current deadline is <strong><time datetime="{{ current_deadline|date:'c' }}" data-local-time>{{ current_deadline|date:'d M Y, H:i T' }}</time></strong>. Ask as early as you can. The administrator decides, and if the new time affects the client, the client is asked too. Keep working: your current deadline applies until the request is approved.</p>
+      <form method="post">
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="alert alert--error"><i data-lucide="circle-alert" aria-hidden="true"></i><span>{{ form.non_field_errors|join:" " }}</span></div>{% endif %}
+        <div class="form-grid">
+          <div class="field">
+            {{ form.requested_deadline.label_tag }}
+            {{ form.requested_deadline }}
+            {% for error in form.requested_deadline.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+          </div>
+          <div class="field field--span-all">
+            {{ form.reason.label_tag }}
+            {{ form.reason }}
+            {% for error in form.reason.errors %}<span class="text-danger">{{ error }}</span>{% endfor %}
+          </div>
+        </div>
+        <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:20px;">
+          <a class="btn" href="{{ order_url }}">Cancel</a>
+          <button class="btn btn--primary" type="submit"><i data-lucide="send" aria-hidden="true"></i>Send request</button>
+        </div>
+      </form>
+    </div>
+  </section>
+{% endblock %}

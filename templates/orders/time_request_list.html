@@ -1,0 +1,60 @@
+{% extends "dashboard/base_dashboard.html" %}
+
+{% block dashboard_title %}Time Requests{% endblock %}
+{% block dashboard_heading %}Time Requests{% endblock %}
+{% block dashboard_subheading %}Writers asking for a later deadline. Approve, or decline with a note.{% endblock %}
+
+{% block dashboard_content %}
+  {% url 'orders:time_requests' as list_url %}
+  <div class="dashboard-page-heading">
+    <div>
+      <h2>Requests for More Time</h2>
+      <p>If the new time passes what the client is waiting for, approving it asks the client to agree. Nothing changes for the client until they do.</p>
+    </div>
+  </div>
+
+  <nav class="notice-tabs" aria-label="Filter time requests">
+    {% for value, label, count in tabs %}
+      <a class="notice-tabs__item{% if status == value %} is-active{% endif %}" href="{{ list_url }}?status={{ value }}"{% if status == value %} aria-current="page"{% endif %}>{{ label }}<span class="notice-tabs__count">{{ count }}</span></a>
+    {% endfor %}
+  </nav>
+
+  <section class="dashboard-panel">
+    <div class="table-wrap">
+      <table class="dashboard-table dashboard-table--stack">
+        <thead><tr><th>Order</th><th>Writer</th><th>Deadline change</th><th>Reason</th><th>Status</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+        <tbody>
+          {% for tr in time_requests %}
+            {% url 'orders:detail' tr.order.order_number as order_url %}
+            <tr>
+              <td><a class="dashboard-table__title" href="{{ order_url }}">{{ tr.order.order_number }}</a><span class="dashboard-table__meta">{{ tr.order.assignment_title|truncatechars:48 }}</span><span class="dashboard-table__meta">Asked {{ tr.created_at|date:'d M Y, H:i' }}</span></td>
+              <td data-label="Writer">{{ tr.requested_by.full_name|default:tr.requested_by.email }}</td>
+              <td data-label="Deadline change">
+                <span class="dashboard-table__meta">Writer: <time datetime="{{ tr.previous_writer_deadline|date:'c' }}" data-local-time>{{ tr.previous_writer_deadline|date:'d M, H:i T' }}</time> → <strong><time datetime="{{ tr.requested_deadline|date:'c' }}" data-local-time>{{ tr.requested_deadline|date:'d M, H:i T' }}</time></strong></span>
+                {% if tr.needs_client %}<span class="dashboard-table__meta">Client: <time datetime="{{ tr.previous_client_deadline|date:'c' }}" data-local-time>{{ tr.previous_client_deadline|date:'d M, H:i T' }}</time> → <strong><time datetime="{{ tr.proposed_client_deadline|date:'c' }}" data-local-time>{{ tr.proposed_client_deadline|date:'d M, H:i T' }}</time></strong> (client must agree)</span>{% else %}<span class="dashboard-table__meta">Client deadline not affected</span>{% endif %}
+              </td>
+              <td data-label="Reason"><span class="bid-note">{{ tr.reason|truncatechars:200 }}</span></td>
+              <td data-label="Status"><span class="status-badge status-badge--{% if tr.status == 'approved' %}active{% elif tr.status == 'declined' %}cancelled{% elif tr.status == 'cancelled' %}draft{% else %}pending{% endif %}">{{ tr.get_status_display }}</span>{% if tr.decision_note %}<span class="dashboard-table__meta">{{ tr.decision_note }}</span>{% endif %}</td>
+              <td>
+                {% if tr.status == 'pending' %}
+                  <form method="post" action="{% url 'orders:time_request_decide' tr.pk %}" class="bid-actions">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                    {% if tr.needs_client %}<input type="hidden" name="proposed_client_deadline" value="{{ tr.proposed_client_deadline|date:'Y-m-d\TH:i' }}">{% endif %}
+                    <button class="btn btn--sm btn--primary" type="submit" name="decision" value="approve"><i data-lucide="check" aria-hidden="true"></i>Approve</button>
+                    <button class="btn btn--sm" type="submit" name="decision" value="decline">Decline</button>
+                  </form>
+                  <a class="btn btn--text btn--sm" href="{{ order_url }}">Open to add a note</a>
+                {% else %}
+                  <a class="btn btn--sm" href="{{ order_url }}">Open order</a>
+                {% endif %}
+              </td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="6"><div class="empty-state"><div><span class="empty-state__icon"><i data-lucide="timer-reset" aria-hidden="true"></i></span><h3>No requests here</h3><p>When a writer asks for more time, it appears here for you to approve or decline.</p></div></div></td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+{% endblock %}
