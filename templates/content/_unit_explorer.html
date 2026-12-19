@@ -1,0 +1,60 @@
+{% comment %}
+Learning Hub course explorer: CIPD, CMI and CIPS side by side, each with its
+levels and every unit or module code. Without JavaScript every level is listed
+in full; main.js adds level buttons, "Show all", search and phone course tabs.
+Choosing a unit filters the articles below (?provider=&unit=).
+{% endcomment %}
+<div class="hub-explorer" id="unit-explorer" data-unit-explorer>
+  <div class="hub-explorer__switch" role="group" aria-label="Choose a course" data-hub-switch hidden>
+    {% for course in unit_explorer %}
+      <button class="hub-explorer__switch-button hub-explorer__switch-button--{{ course.key }}" type="button" data-hub-course-button="{{ course.key }}" aria-pressed="{% if forloop.first %}true{% else %}false{% endif %}" data-keep-case>{{ course.provider }}</button>
+    {% endfor %}
+  </div>
+  <div class="hub-explorer__grid">
+    {% for course in unit_explorer %}
+      <section class="hub-course hub-course--{{ course.key }}" data-hub-course="{{ course.key }}" data-active-level="{{ course.active_level }}" aria-labelledby="hub-course-{{ course.key }}-title">
+        <header class="hub-course__head">
+          <span class="hub-course__badge" aria-hidden="true">{{ course.provider }}</span>
+          <div class="hub-course__heading">
+            <h2 id="hub-course-{{ course.key }}-title" class="hub-course__title"><span data-keep-case>{{ course.provider }}</span> <span class="hub-course__focus">{{ course.focus }}</span></h2>
+            <p class="hub-course__meta">{{ course.name }} &middot; {{ course.total }} {{ course.item_label_plural|lower }}</p>
+          </div>
+        </header>
+        <div class="hub-course__levels" role="group" aria-label="{{ course.provider }} levels" data-hub-levels hidden>
+          {% for level in course.levels %}
+            <button class="hub-course__level-button" type="button" data-hub-level="{{ level.level }}" aria-controls="{{ level.panel_id }}" aria-pressed="{% if level.level == course.active_level %}true{% else %}false{% endif %}">Level {{ level.level }}</button>
+          {% endfor %}
+        </div>
+        {% for level in course.levels %}
+          <div class="hub-level" id="{{ level.panel_id }}" data-hub-level-panel="{{ level.level }}">
+            <h3 class="hub-level__title"><span class="hub-level__number">Level {{ level.level }}</span> <span class="hub-level__name">{{ level.title }}</span> <span class="hub-level__count">{{ level.count }} {% if level.count == 1 %}{{ course.item_label|lower }}{% else %}{{ course.item_label_plural|lower }}{% endif %}</span></h3>
+            <ul class="hub-level__list">
+              {% for entry in level.entries %}
+                <li class="hub-unit-item{% if entry.is_extra %} hub-unit-item--extra{% endif %}" data-hub-unit data-search="{{ entry.search_text }}">
+                  <a class="hub-unit{% if entry.is_selected %} is-selected{% endif %}" href="{{ entry.filter_url }}"{% if entry.is_selected %} aria-current="true"{% endif %}>
+                    <span class="hub-unit__code" data-keep-case>{{ entry.code }}</span>
+                    <span class="hub-unit__name">{{ entry.title }}</span>
+                    <span class="hub-unit__tags">
+                      {% if entry.type %}<span class="hub-unit__type">{{ entry.type }}</span>{% endif %}
+                      {% if entry.article_count %}<span class="hub-unit__articles" title="Published articles for this {{ course.item_label|lower }}"><i data-lucide="newspaper" aria-hidden="true"></i>{{ entry.article_count }}<span class="visually-hidden"> {% if entry.article_count == 1 %}article{% else %}articles{% endif %}</span></span>{% endif %}
+                    </span>
+                  </a>
+                </li>
+              {% endfor %}
+            </ul>
+            {% if level.extra_count %}
+              <button class="hub-level__more" type="button" data-hub-more aria-expanded="false" aria-controls="{{ level.panel_id }}" data-label-more="Show all {{ level.count }} {{ course.item_label_plural|lower }}" data-label-less="Show fewer" hidden>Show all {{ level.count }} {{ course.item_label_plural|lower }}</button>
+            {% endif %}
+          </div>
+        {% endfor %}
+        <p class="hub-course__empty" data-hub-course-empty hidden>No {{ course.provider }} {{ course.item_label_plural|lower }} match your search.</p>
+        <footer class="hub-course__foot">
+          {% if course.guide_url %}<a class="hub-course__guide" href="{{ course.guide_url }}">Full {{ course.provider }} {{ course.item_label|lower }} guide <i data-lucide="arrow-right" aria-hidden="true"></i></a>{% endif %}
+        </footer>
+      </section>
+    {% endfor %}
+  </div>
+  <p class="hub-explorer__empty" data-hub-empty hidden>No unit or module matches your search. Try a code such as 5CO03, 501 or L4M1.</p>
+  <p class="hub-explorer__note"><i data-lucide="info" aria-hidden="true"></i><span>Units and modules change from time to time. Always check your provider&rsquo;s current specification:
+    {% for course in unit_explorer %}{% for reference in course.references %}<a href="{{ reference.url }}" target="_blank" rel="noopener noreferrer">{{ course.provider }}</a>{% endfor %}{% if not forloop.last %}, {% endif %}{% endfor %}.</span></p>
+</div>

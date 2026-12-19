@@ -35,7 +35,8 @@ urlpatterns = [
                 "portfolio": PortfolioItemSitemap,
                 "course-providers": CourseProviderSitemap,
                 "course-levels": CourseLevelSitemap,
-            }
+            },
+            "template_name": "seo/sitemap.xml",
         },
         name="sitemap",
     ),

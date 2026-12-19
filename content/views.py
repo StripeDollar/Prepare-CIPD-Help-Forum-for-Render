@@ -31,6 +31,13 @@ from .forms import (
 )
 from .models import BlogPost, FAQ, PortfolioItem, PublicationStatus, Review, SiteSettings, WriterFeedback
 from .public_context import approved_review_context
+from .unit_explorer import (
+    article_counts,
+    build_unit_explorer,
+    find_unit,
+    posts_for_unit,
+    selected_unit_context,
+)
 
 
 def _administrator_request(request) -> bool:
@@ -166,21 +173,35 @@ def portfolio_preview_image(request, pk, page):
 
 
 def blog_list(request):
-    posts = BlogPost.objects.filter(status=PublicationStatus.PUBLISHED).select_related("course_level", "unit", "author")
-    featured_post = posts.first()
-    if featured_post:
-        posts = posts.exclude(pk=featured_post.pk)
-    has_public_posts = featured_post is not None
+    published = BlogPost.objects.filter(status=PublicationStatus.PUBLISHED).select_related(
+        "course_level", "unit", "author"
+    )
+    selected = find_unit(request.GET.get("provider"), request.GET.get("unit"))
+    unit_filter = selected_unit_context(selected) if selected else None
+    if selected:
+        posts = posts_for_unit(published, selected[0]["provider"], selected[2]["code"])
+        featured_post = None
+    else:
+        posts = published
+        featured_post = posts.first()
+        if featured_post:
+            posts = posts.exclude(pk=featured_post.pk)
+    has_public_posts = published.exists()
     response = render(
         request,
         "content/blog_list.html",
         {
             "featured_post": featured_post,
             "posts": posts,
+            "unit_filter": unit_filter,
+            "unit_explorer": build_unit_explorer(counts=article_counts(published), selected=selected),
             "canonical_url": public_absolute_url("/blog/"),
         },
     )
-    if not has_public_posts:
+    if selected:
+        # Filtered views are for visitors; search engines index the full hub.
+        response["X-Robots-Tag"] = "noindex, follow"
+    elif not has_public_posts:
         response["X-Robots-Tag"] = THIN_PAGE_NOINDEX_VALUE
     return response
 

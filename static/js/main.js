@@ -1058,6 +1058,129 @@
     updateZoom();
   });
 
+  // Learning Hub course explorer. Without JavaScript every level is listed in
+  // full; here each course shows one level at a time, long levels are
+  // shortened until "Show all", phones get CIPD / CMI / CIPS buttons, and the
+  // search box filters every unit and module code and title as you type.
+  const unitExplorer = document.querySelector("[data-unit-explorer]");
+  if (unitExplorer) {
+    const courses = bySelector("[data-hub-course]", unitExplorer);
+    const switchGroup = unitExplorer.querySelector("[data-hub-switch]");
+    const switchButtons = bySelector("[data-hub-course-button]", unitExplorer);
+    const searchWrap = document.querySelector("[data-hub-search-wrap]");
+    const searchInput = document.querySelector("[data-hub-search]");
+    const searchClear = document.querySelector("[data-hub-search-clear]");
+    const searchStatus = document.querySelector("[data-hub-search-status]");
+    const globalEmpty = unitExplorer.querySelector("[data-hub-empty]");
+
+    const showLevel = (course, level) => {
+      course.dataset.activeLevel = String(level);
+      bySelector("[data-hub-level-panel]", course).forEach((panel) => {
+        panel.hidden = panel.dataset.hubLevelPanel !== String(level);
+      });
+      bySelector("[data-hub-level]", course).forEach((button) => {
+        button.setAttribute("aria-pressed", String(button.dataset.hubLevel === String(level)));
+      });
+    };
+
+    const setCourse = (key) => {
+      courses.forEach((course) => course.classList.toggle("is-current", course.dataset.hubCourse === key));
+      switchButtons.forEach((button) => {
+        button.setAttribute("aria-pressed", String(button.dataset.hubCourseButton === key));
+      });
+    };
+
+    unitExplorer.classList.add("is-enhanced");
+    if (switchGroup) switchGroup.hidden = false;
+    if (searchWrap) searchWrap.hidden = false;
+
+    courses.forEach((course) => {
+      const levelGroup = course.querySelector("[data-hub-levels]");
+      if (levelGroup) levelGroup.hidden = false;
+      bySelector("[data-hub-more]", course).forEach((button) => {
+        const panel = button.closest("[data-hub-level-panel]");
+        button.hidden = false;
+        // A chosen unit beyond the first rows keeps its level open.
+        if (panel.querySelector(".hub-unit-item--extra .is-selected")) {
+          panel.classList.add("is-expanded");
+          button.setAttribute("aria-expanded", "true");
+          button.textContent = button.dataset.labelLess;
+        }
+        button.addEventListener("click", () => {
+          const expanded = panel.classList.toggle("is-expanded");
+          button.setAttribute("aria-expanded", String(expanded));
+          button.textContent = expanded ? button.dataset.labelLess : button.dataset.labelMore;
+        });
+      });
+      bySelector("[data-hub-level]", course).forEach((button) => {
+        button.addEventListener("click", () => showLevel(course, button.dataset.hubLevel));
+      });
+      showLevel(course, course.dataset.activeLevel);
+    });
+
+    const selectedCourse = courses.find((course) => course.querySelector(".hub-unit.is-selected"));
+    setCourse((selectedCourse || courses[0]).dataset.hubCourse);
+    switchButtons.forEach((button) => {
+      button.addEventListener("click", () => setCourse(button.dataset.hubCourseButton));
+    });
+
+    const runSearch = () => {
+      const query = (searchInput ? searchInput.value : "").trim().toLowerCase();
+      const tokens = query.split(/\s+/).filter(Boolean);
+      const searching = tokens.length > 0;
+      unitExplorer.classList.toggle("is-searching", searching);
+      if (searchClear) searchClear.hidden = !searching;
+      let total = 0;
+      courses.forEach((course) => {
+        let courseMatches = 0;
+        const levelGroup = course.querySelector("[data-hub-levels]");
+        if (levelGroup) levelGroup.hidden = searching;
+        bySelector("[data-hub-level-panel]", course).forEach((panel) => {
+          let panelMatches = 0;
+          bySelector("[data-hub-unit]", panel).forEach((row) => {
+            const match = !searching || tokens.every((token) => row.dataset.search.includes(token));
+            row.hidden = !match;
+            if (match) panelMatches += 1;
+          });
+          const more = panel.querySelector("[data-hub-more]");
+          if (more) more.hidden = searching;
+          if (searching) panel.hidden = panelMatches === 0;
+          courseMatches += panelMatches;
+        });
+        if (!searching) showLevel(course, course.dataset.activeLevel);
+        const empty = course.querySelector("[data-hub-course-empty]");
+        if (empty) empty.hidden = !searching || courseMatches > 0;
+        course.classList.toggle("has-no-matches", searching && courseMatches === 0);
+        total += searching ? courseMatches : 0;
+      });
+      if (globalEmpty) globalEmpty.hidden = !searching || total > 0;
+      if (searchStatus) {
+        searchStatus.textContent = !searching
+          ? ""
+          : total === 0
+            ? "No units or modules match."
+            : `${total} ${total === 1 ? "unit or module matches" : "units and modules match"}.`;
+      }
+    };
+
+    if (searchInput) {
+      searchInput.addEventListener("input", runSearch);
+      searchInput.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && searchInput.value) {
+          searchInput.value = "";
+          runSearch();
+        }
+      });
+    }
+    if (searchClear) {
+      searchClear.addEventListener("click", () => {
+        searchInput.value = "";
+        runSearch();
+        searchInput.focus();
+      });
+    }
+  }
+
   // Published articles and portfolio examples: on phones, keep "Order Now" and
   // "Contact for Help" one tap away once the hero buttons have scrolled off,
   // and step aside when the closing help panel (with the same buttons) is in

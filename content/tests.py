@@ -1349,3 +1349,145 @@ class PublishedDocumentHeadingTests(TestCase):
         response = self.client.get(reverse("blog_detail", kwargs={"slug": general.slug}))
         self.assertContains(response, ">Read the published document</h2>")
         self.assertContains(response, "Read the published document below")
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class LearningHubUnitExplorerTests(TestCase):
+    """The Learning Hub lists every CIPD, CMI and CIPS unit and filters articles by unit."""
+
+    def setUp(self):
+        self.admin = User.objects.create_superuser(
+            email="hub-admin@example.test",
+            password="Strong!Pass123",
+            first_name="Hub",
+            last_name="Admin",
+            phone_number="+447700903201",
+            country=Country.UNITED_KINGDOM,
+        )
+        self.cipd5 = CourseLevel.objects.create(provider="CIPD", level=5)
+        self.unit = CourseUnit.objects.create(
+            course_level=self.cipd5, code="5CO03", name="Professional behaviours and valuing people"
+        )
+        self.cmi5 = CourseLevel.objects.create(provider="CMI", level=5)
+        self.linked = BlogPost.objects.create(
+            course_level=self.cipd5,
+            unit=self.unit,
+            title="Planning 5CO03",
+            slug="planning-5co03",
+            body="Plan your answer.",
+            status=PublicationStatus.PUBLISHED,
+            author=self.admin,
+        )
+        self.manual = BlogPost.objects.create(
+            course_level=self.cmi5,
+            manual_unit_code="CMI 502",
+            title="Leading teams in CMI 502",
+            slug="leading-teams-cmi-502",
+            body="Lead well.",
+            status=PublicationStatus.PUBLISHED,
+            author=self.admin,
+        )
+        self.general = BlogPost.objects.create(
+            title="Managing deadlines",
+            slug="managing-deadlines",
+            body="Plan your week.",
+            status=PublicationStatus.PUBLISHED,
+            author=self.admin,
+        )
+        self.draft = BlogPost.objects.create(
+            course_level=self.cipd5,
+            unit=self.unit,
+            title="Draft 5CO03 notes",
+            slug="draft-5co03-notes",
+            body="Not ready.",
+            status=PublicationStatus.DRAFT,
+            author=self.admin,
+        )
+
+    def test_find_unit_matches_codes_case_and_space_insensitively(self):
+        from .unit_explorer import find_unit
+
+        guide, level, entry = find_unit("cipd", " 5co03 ")
+        self.assertEqual((guide["provider"], level["level"], entry["code"]), ("CIPD", 5, "5CO03"))
+        self.assertEqual(find_unit("CIPS", "L4M1")[2]["code"], "L4M1")
+        self.assertIsNone(find_unit("CIPD", "L4M1"))
+        self.assertIsNone(find_unit("", "5CO03"))
+        self.assertIsNone(find_unit("CIPD", "X" * 40))
+
+    def test_posts_for_unit_matches_linked_and_manual_unit_codes(self):
+        from .unit_explorer import posts_for_unit
+
+        published = BlogPost.objects.filter(status=PublicationStatus.PUBLISHED)
+        self.assertEqual(list(posts_for_unit(published, "CIPD", "5CO03")), [self.linked])
+        self.assertEqual(list(posts_for_unit(published, "CMI", "502")), [self.manual])
+        self.assertFalse(posts_for_unit(published, "CMI", "5CO03").exists())
+
+    def test_explorer_lists_every_unit_with_counts_and_selection(self):
+        from config.qualification_guides import QUALIFICATION_GUIDES
+
+        from .unit_explorer import VISIBLE_ROWS, article_counts, build_unit_explorer, find_unit
+
+        published = BlogPost.objects.filter(status=PublicationStatus.PUBLISHED)
+        courses = build_unit_explorer(counts=article_counts(published), selected=find_unit("CMI", "502"))
+        self.assertEqual([course["provider"] for course in courses], ["CIPD", "CMI", "CIPS"])
+        expected = {
+            guide["provider"]: sum(len(level["entries"]) for level in guide["levels"])
+            for guide in QUALIFICATION_GUIDES
+        }
+        for course in courses:
+            self.assertEqual(course["total"], expected[course["provider"]])
+            for level in course["levels"]:
+                self.assertEqual(
+                    [entry["is_extra"] for entry in level["entries"]],
+                    [index >= VISIBLE_ROWS for index in range(level["count"])],
+                )
+        entries = {
+            (course["provider"], entry["code"]): entry
+            for course in courses
+            for level in course["levels"]
+            for entry in level["entries"]
+        }
+        self.assertEqual(entries[("CIPD", "5CO03")]["article_count"], 1)
+        self.assertEqual(entries[("CMI", "502")]["article_count"], 1)
+        self.assertTrue(entries[("CMI", "502")]["is_selected"])
+        self.assertFalse(entries[("CIPD", "5CO03")]["is_selected"])
+        by_provider = {course["provider"]: course for course in courses}
+        self.assertEqual(by_provider["CMI"]["active_level"], 5)
+        self.assertEqual(by_provider["CIPS"]["active_level"], 4)
+
+    def test_learning_hub_shows_three_course_columns_with_unit_links(self):
+        response = self.client.get(reverse("blog"))
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("X-Robots-Tag", response.headers)
+        for provider in ("cipd", "cmi", "cips"):
+            self.assertContains(response, f"hub-course--{provider}")
+        self.assertContains(response, 'href="/blog/?provider=CIPD&amp;unit=5CO03#articles"')
+        self.assertContains(response, 'href="/blog/?provider=CIPS&amp;unit=L4M1#articles"')
+        self.assertContains(response, "data-hub-search")
+        self.assertContains(response, "Managing deadlines")
+        self.assertNotContains(response, "Draft 5CO03 notes")
+
+    def test_unit_filter_shows_only_that_units_articles_and_is_noindex(self):
+        response = self.client.get(reverse("blog"), {"provider": "CIPD", "unit": "5CO03"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers.get("X-Robots-Tag"), "noindex, follow")
+        self.assertContains(response, "Planning 5CO03")
+        self.assertNotContains(response, "Managing deadlines")
+        self.assertNotContains(response, "Leading teams in CMI 502")
+        self.assertNotContains(response, "Draft 5CO03 notes")
+        self.assertContains(response, "hub-filter-heading")
+
+    def test_unit_without_articles_offers_order_and_contact(self):
+        response = self.client.get(reverse("blog"), {"provider": "CIPS", "unit": "L4M1"})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "hub-unit-empty")
+        self.assertContains(response, "/place-order/?provider=CIPS&amp;level=4&amp;unit=L4M1")
+        self.assertContains(response, reverse("contact"))
+
+    def test_unknown_unit_filter_is_ignored(self):
+        for params in ({"provider": "CIPD", "unit": "NOPE"}, {"provider": "XYZ", "unit": "5CO03"}, {"unit": "5CO03"}):
+            response = self.client.get(reverse("blog"), params)
+            self.assertEqual(response.status_code, 200)
+            self.assertNotContains(response, "hub-filter-heading")
+            self.assertContains(response, "Managing deadlines")
+            self.assertContains(response, "Planning 5CO03")

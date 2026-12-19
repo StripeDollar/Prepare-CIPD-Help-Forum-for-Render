@@ -776,6 +776,32 @@ def robots(request):
     return response
 
 
+LLMS_ARTICLE_LIMIT = 30
+
+
+def _llms_article_lines(request):
+    """Latest published Learning Hub articles for llms.txt, newest first."""
+
+    from content.models import BlogPost, PublicationStatus
+
+    posts = list(
+        BlogPost.objects.filter(status=PublicationStatus.PUBLISHED)
+        .select_related("course_level", "unit")
+        .order_by("-published_at", "-pk")[:LLMS_ARTICLE_LIMIT]
+    )
+    if not posts:
+        return []
+    lines = ["## Learning Hub articles", ""]
+    for post in posts:
+        url = _public_absolute_url(request, post.get_absolute_url())
+        details = [part for part in (post.document_label(), (post.excerpt or "").strip()) if part]
+        title = " ".join(post.title.split()).replace("]", ")").replace("[", "(")
+        note = " ".join(" — ".join(details).split()) or "article"
+        lines.append(f"- [{title}]({url}): {note}")
+    lines.append("")
+    return lines
+
+
 def llms_txt(request):
     """A plain-text guide to the public site for AI answer engines (llmstxt.org format)."""
 
@@ -827,9 +853,11 @@ def llms_txt(request):
         link("Quote calculator", "orders:quote", "instant price estimate"),
         link("FAQs", "faq", "quotes, orders, payment, refunds and accounts"),
         link("Learner reviews", "reviews", "published learner feedback"),
+        link("Learning Hub", "blog", "articles by course and unit, with every CIPD, CMI and CIPS unit code listed"),
         link("About", "about", "who runs the service and how it works"),
         link("Contact", "contact", "support for questions and existing orders"),
         "",
+        *_llms_article_lines(request),
         "## Policies",
         "",
         link("Refund policy", "refund_policy", "how refund requests are reviewed"),
@@ -839,6 +867,10 @@ def llms_txt(request):
         "## Contact",
         "",
         f"- Email: {support_email}",
+        "",
+        "## Sitemap",
+        "",
+        f"- [XML sitemap]({_public_absolute_url(request, reverse('sitemap'))}): every public page with the date it last changed",
         "",
     ]
     response = HttpResponse("\n".join(lines), content_type="text/plain; charset=utf-8")

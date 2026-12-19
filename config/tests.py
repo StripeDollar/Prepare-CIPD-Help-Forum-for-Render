@@ -607,6 +607,7 @@ class PublicSeoPageTests(TestCase):
         level_six_updated_at = now - timedelta(days=2)
         CourseLevel.objects.filter(pk=level_five.pk).update(updated_at=level_five_updated_at)
         CourseLevel.objects.filter(pk=level_six.pk).update(updated_at=level_six_updated_at)
+        CourseUnit.objects.update(updated_at=now - timedelta(days=10))
 
         published_post = BlogPost.objects.create(
             title="CMI planning guidance",
@@ -683,6 +684,123 @@ class PublicSeoPageTests(TestCase):
         self.assertEqual(entries[published_post_url][:10], timezone.localdate(post_updated_at).isoformat())
         self.assertEqual(entries[published_item_url][:10], timezone.localdate(item_updated_at).isoformat())
         self.assertEqual(entries[provider_url][:10], timezone.localdate(level_six_updated_at).isoformat())
+
+
+PNG_PIXEL = (
+    b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89"
+    b"\x00\x00\x00\rIDATx\x9cc\xf8\x0f\x00\x00\x01\x01\x00\x05\x18\xd8N\x00\x00\x00\x00IEND\xaeB`\x82"
+)
+W3C_DATETIME = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$")
+SITEMAP_NS = {
+    "s": "http://www.sitemaps.org/schemas/sitemap/0.9",
+    "image": "http://www.google.com/schemas/sitemap-image/1.1",
+}
+
+
+@override_settings(SECURE_SSL_REDIRECT=False, PUBLIC_SITE_URL="https://cipdhelpforum.com")
+class SitemapFreshnessTests(TestCase):
+    """The sitemap gives search and AI answer engines accurate dates and images."""
+
+    def setUp(self):
+        self.media_root = TemporaryDirectory()
+        self.media_override = override_settings(MEDIA_ROOT=self.media_root.name)
+        self.media_override.enable()
+        self.addCleanup(self.media_override.disable)
+        self.addCleanup(self.media_root.cleanup)
+        self.author = User.objects.create_superuser(
+            email="sitemap-author@example.test",
+            password="Strong!Pass123",
+            first_name="Site",
+            last_name="Map",
+            phone_number="+447700900301",
+            country=Country.UNITED_KINGDOM,
+        )
+        self.post = BlogPost.objects.create(
+            title="Writing a CIPD reflective statement",
+            slug="writing-a-cipd-reflective-statement",
+            excerpt="How to reflect on your practice.",
+            body="Reflect, then plan.",
+            featured_image=SimpleUploadedFile("cover.png", PNG_PIXEL, content_type="image/png"),
+            status=PublicationStatus.PUBLISHED,
+            author=self.author,
+        )
+        self.draft = BlogPost.objects.create(
+            title="Unpublished planning notes",
+            slug="unpublished-planning-notes",
+            body="Not ready.",
+            featured_image=SimpleUploadedFile("draft.png", PNG_PIXEL, content_type="image/png"),
+            status=PublicationStatus.DRAFT,
+            author=self.author,
+        )
+
+    def entries(self):
+        response = self.client.get(reverse("sitemap"))
+        self.assertEqual(response.status_code, 200)
+        document = ElementTree.fromstring(response.content)
+        return response, {
+            url.findtext("s:loc", namespaces=SITEMAP_NS): url
+            for url in document.findall("s:url", SITEMAP_NS)
+        }
+
+    def test_every_entry_has_a_w3c_lastmod_and_no_ignored_fields(self):
+        response, entries = self.entries()
+        self.assertGreater(len(entries), 20)
+        for loc, url in entries.items():
+            self.assertTrue(loc.startswith("https://cipdhelpforum.com/"), loc)
+            self.assertRegex(url.findtext("s:lastmod", default="", namespaces=SITEMAP_NS), W3C_DATETIME, loc)
+            self.assertIsNone(url.find("s:changefreq", SITEMAP_NS), loc)
+            self.assertIsNone(url.find("s:priority", SITEMAP_NS), loc)
+        self.assertEqual(response["Cache-Control"], "public, max-age=3600")
+        self.assertNotIn("X-Robots-Tag", response.headers)
+
+    def test_published_article_lists_its_featured_image(self):
+        _, entries = self.entries()
+        post_url = entries["https://cipdhelpforum.com" + reverse("blog_detail", args=[self.post.slug])]
+        images = [image.text for image in post_url.findall("image:image/image:loc", SITEMAP_NS)]
+        image_path = reverse("blog_featured_image", args=[self.post.slug])
+        self.assertEqual(images, ["https://cipdhelpforum.com" + image_path])
+        image_response = self.client.get(image_path)
+        try:
+            self.assertEqual(image_response.status_code, 200)
+            self.assertEqual(b"".join(image_response.streaming_content), PNG_PIXEL)
+        finally:
+            image_response.close()
+        self.assertNotIn("https://cipdhelpforum.com" + reverse("blog_detail", args=[self.draft.slug]), entries)
+
+    def test_list_pages_move_forward_when_their_content_changes(self):
+        from config.sitemaps import PAGE_CONTENT_DATES
+
+        later = timezone.now().replace(microsecond=0) + timedelta(days=3)
+        BlogPost.objects.filter(pk=self.post.pk).update(updated_at=later)
+        BlogPost.objects.filter(pk=self.draft.pk).update(updated_at=later + timedelta(days=5))
+        _, entries = self.entries()
+
+        def lastmod(route):
+            return entries["https://cipdhelpforum.com" + reverse(route)].findtext("s:lastmod", namespaces=SITEMAP_NS)
+
+        self.assertEqual(lastmod("blog")[:10], timezone.localdate(later).isoformat())
+        self.assertEqual(lastmod("about")[:10], PAGE_CONTENT_DATES["about"].isoformat())
+        self.assertEqual(lastmod("privacy_policy")[:10], PAGE_CONTENT_DATES["privacy_policy"].isoformat())
+
+    def test_every_sitemap_page_is_indexable_and_self_canonical(self):
+        _, entries = self.entries()
+        for loc in entries:
+            path = loc.removeprefix("https://cipdhelpforum.com")
+            response = self.client.get(path)
+            self.assertEqual(response.status_code, 200, path)
+            self.assertNotIn("noindex", response.headers.get("X-Robots-Tag", ""), path)
+            self.assertContains(response, f'<link rel="canonical" href="{loc}">', msg_prefix=path)
+
+    def test_llms_txt_lists_published_articles_and_the_sitemap(self):
+        response = self.client.get(reverse("llms_txt"))
+        self.assertContains(response, "## Learning Hub articles")
+        self.assertContains(
+            response,
+            "- [Writing a CIPD reflective statement](https://cipdhelpforum.com/blog/writing-a-cipd-reflective-statement/): "
+            "How to reflect on your practice.",
+        )
+        self.assertNotContains(response, "Unpublished planning notes")
+        self.assertContains(response, "(https://cipdhelpforum.com/sitemap.xml)")
 
 
 @override_settings(

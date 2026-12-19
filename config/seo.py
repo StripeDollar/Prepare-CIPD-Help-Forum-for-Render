@@ -191,6 +191,11 @@ def public_sitemap(request, *args, **kwargs):
 
     response = django_sitemap(request, *args, **kwargs)
     response.headers.pop("X-Robots-Tag", None)
+    # Let browsers, Cloudflare and crawlers reuse the file for an hour; Django
+    # also sends Last-Modified from the newest <lastmod> in the file.
+    response["Cache-Control"] = "public, max-age=3600"
+    response["Content-Type"] = "application/xml; charset=utf-8"
+    response["X-Content-Type-Options"] = "nosniff"
     return response
 
 

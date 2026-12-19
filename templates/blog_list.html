@@ -4,30 +4,75 @@
 {% block meta_description %}Read practical CIPD, CMI and CIPS study guidance about assignment briefs, units, deadlines and professional learning.{% endblock %}
 
 {% block content %}
-<section class="page-hero">
+<section class="page-hero hub-hero">
   <div class="container">
     <p class="breadcrumbs"><a href="{% url 'home' %}">Home</a><i data-lucide="chevron-right" aria-hidden="true"></i><span>Learning Hub</span></p>
-    <p class="eyebrow">Learning Hub</p>
-    <h1>Useful Guidance for Professional Course Learners</h1>
-    <p class="lead">Course, unit and assignment-focused articles published by the CIPD Help Forum team.</p>
+    <div class="hub-hero__head">
+      <div class="hub-hero__title">
+        <p class="eyebrow">Learning Hub</p>
+        <h1>Useful Guidance for Professional Course Learners</h1>
+      </div>
+      <div class="hub-hero__intro">
+        <p class="lead">Course, unit and assignment-focused articles published by the CIPD Help Forum team. Choose a unit below to see its articles.</p>
+        <div class="hub-search" role="search" data-hub-search-wrap hidden>
+          <label class="visually-hidden" for="hub-search-input">Find your unit or module</label>
+          <i data-lucide="search" aria-hidden="true"></i>
+          <input id="hub-search-input" class="hub-search__input" type="search" placeholder="Find your unit, e.g. 5CO03, 501 or L4M1" autocomplete="off" spellcheck="false" data-hub-search aria-describedby="hub-search-status">
+          <button class="hub-search__clear" type="button" data-hub-search-clear aria-label="Clear search" hidden><i data-lucide="x" aria-hidden="true"></i></button>
+        </div>
+        <p id="hub-search-status" class="visually-hidden" aria-live="polite" data-hub-search-status></p>
+        <ul class="hub-hero__stats" aria-label="Courses covered">
+          {% for course in unit_explorer %}
+            <li class="hub-hero__stat hub-hero__stat--{{ course.key }}"><strong data-keep-case>{{ course.total }}</strong> <span data-keep-case>{{ course.provider }}</span> {{ course.item_label_plural|lower }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+    {% include "content/_unit_explorer.html" %}
   </div>
 </section>
 
-<section class="section canvas blog-library">
+<section class="section canvas blog-library" id="articles">
   <div class="container">
-    <div class="section-heading portfolio-heading blog-library-heading">
-      <div>
-        <p class="eyebrow">Browse Articles</p>
-        <h2>Latest Learning Guides</h2>
+    {% if unit_filter %}
+      <div class="section-heading portfolio-heading blog-library-heading hub-filter-heading">
+        <div>
+          <p class="eyebrow">Articles for this {{ unit_filter.item_label|lower }}</p>
+          <h2 data-keep-case>{{ unit_filter.label }}</h2>
+        </div>
+        <div class="hub-filter-heading__side">
+          <p>Level {{ unit_filter.level }} &middot; {{ unit_filter.level_title }}</p>
+          <a class="hub-filter-clear" href="{{ unit_filter.clear_url }}"><i data-lucide="x" aria-hidden="true"></i>Show all articles</a>
+        </div>
       </div>
-      <p>Explore practical guidance by course, level and unit. Select an article to read the full guide.</p>
-    </div>
+    {% else %}
+      <div class="section-heading portfolio-heading blog-library-heading">
+        <div>
+          <p class="eyebrow">Browse Articles</p>
+          <h2>Latest Learning Guides</h2>
+        </div>
+        <p>Explore practical guidance by course, level and unit. Select an article to read the full guide.</p>
+      </div>
+    {% endif %}
 
     {% if featured_post or posts %}
       <div class="portfolio-grid blog-card-grid">
         {% if featured_post %}{% include "content/_blog_card.html" with post=featured_post is_featured=True %}{% endif %}
         {% for post in posts %}{% include "content/_blog_card.html" with post=post %}{% endfor %}
       </div>
+    {% elif unit_filter %}
+      <section class="hub-unit-empty" aria-labelledby="hub-unit-empty-title">
+        <span class="hub-unit-empty__icon" aria-hidden="true"><i data-lucide="book-open-check"></i></span>
+        <div class="hub-unit-empty__body">
+          <h3 id="hub-unit-empty-title">No articles for <span data-keep-case>{{ unit_filter.provider }} {{ unit_filter.code }}</span> yet</h3>
+          <p>We can still help with <strong data-keep-case>{{ unit_filter.label }}</strong>. Order now with this {{ unit_filter.item_label|lower }} already selected, or ask us a question first.</p>
+          <div class="hub-unit-empty__actions">
+            <a class="button button--order" href="{{ unit_filter.order_url }}">Order Now <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+            <a class="button button--contact" href="{% url 'contact' %}"><i data-lucide="message-square-text" aria-hidden="true"></i>Contact for Help</a>
+            {% if unit_filter.guide_url %}<a class="text-link" href="{{ unit_filter.guide_url }}">View the {{ unit_filter.item_label|lower }} guide <i data-lucide="arrow-right" aria-hidden="true"></i></a>{% endif %}
+          </div>
+        </div>
+      </section>
     {% else %}
       <section class="empty-state blog-empty-state">
         <div>
