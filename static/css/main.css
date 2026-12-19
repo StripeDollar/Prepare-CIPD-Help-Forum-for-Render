@@ -2266,3 +2266,116 @@ a.contact-detail:hover, .contact-detail:focus-within { border-color: var(--fores
 .whatsapp-float:hover, .whatsapp-float:focus-visible { background: #086331; }
 .auth-text-button { color: #111827; background: #F5E663; border: 2px solid #C9BB33; margin-top: 10px; }
 .auth-text-button:hover, .auth-text-button:focus-visible { color: #111827; background: #FAEE94; text-decoration: underline; text-underline-offset: 3px; }
+
+/* ==========================================================================
+   Published articles and portfolio examples: "Order Now" + "Contact for Help"
+   Placed where readers decide: under the hero (first screen), beside the
+   content on desktop, in a closing panel, and in a sticky bar on phones that
+   appears once the hero buttons scroll away and steps aside at the closing
+   panel. Colours reuse the button intents above (.button--order amber,
+   .button--contact yellow), so the same job looks the same site-wide.
+   ========================================================================== */
+.help-hero__facts { display: flex; flex-wrap: wrap; gap: 8px; margin: 22px 0 0; padding: 0; list-style: none; }
+.help-hero__facts li { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 6px 12px; color: var(--ink); background: color-mix(in srgb, var(--paper, #fff) 78%, transparent); border: 1px solid var(--line); border-radius: 999px; font-size: .82rem; font-weight: 600; }
+.help-hero__facts li a { display: inline-flex; align-items: center; gap: 7px; color: var(--forest); text-decoration: underline; text-underline-offset: 3px; }
+.help-hero__facts svg { width: 16px; height: 16px; flex: none; color: var(--aqua); }
+
+.help-actions--hero { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 26px; }
+.help-actions--hero .button { min-height: 52px; padding: 14px 24px; font-size: 1rem; }
+.help-actions__hint { display: flex; align-items: flex-start; gap: 8px; max-width: 640px; margin: 12px 0 0; color: var(--muted); font-size: .86rem; line-height: 1.5; }
+.help-actions__hint svg { width: 16px; height: 16px; flex: none; margin-top: 2px; color: #D98B00; }
+.help-actions__hint strong { color: var(--ink); }
+
+.article-layout--help { grid-template-columns: minmax(0, 1fr) 300px; gap: 56px; }
+.article-aside.help-aside { padding: 0; background: none; border: 0; }
+.course-detail-aside.help-aside { display: grid; gap: 18px; }
+.article-content__document-link { margin-top: 28px; }
+.article-content__document-link .text-link { display: inline-flex; align-items: flex-start; gap: 8px; max-width: 100%; white-space: normal; overflow-wrap: anywhere; line-height: 1.45; }
+.article-content__document-link .text-link svg { flex: none; margin-top: 2px; }
+
+.help-aside-card { display: grid; gap: 10px; padding: 22px; color: #e3eafa; background: radial-gradient(circle at 100% 0%, rgba(226, 165, 53, .24), transparent 46%), linear-gradient(150deg, var(--navy-800) 0%, var(--navy-900) 100%); border-radius: var(--radius-lg); box-shadow: 0 14px 34px rgba(13, 31, 61, .22); }
+.help-aside-card__kicker { display: flex; align-items: center; gap: 8px; margin: 0; color: #fff; font-size: 1rem; font-weight: 800; line-height: 1.3; }
+.help-aside-card__kicker svg { width: 20px; height: 20px; flex: none; color: #F5E663; }
+.help-aside-card__text { margin: 0 0 6px; color: #cfdaf3; font-size: .86rem; line-height: 1.55; }
+.help-aside-card .button, .article-aside .help-aside-card .button { display: inline-flex; width: 100%; padding: 11px 18px; color: var(--btn-fg); font-size: .92rem; }
+.article-aside .help-aside-card .help-aside-card__whatsapp { display: inline-flex; padding: 0; color: #fff; font-size: .86rem; }
+.article-aside .help-aside-card .help-aside-card__whatsapp:hover { color: #F5E663; }
+.help-aside-card__whatsapp, .help-panel__whatsapp { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 40px; color: #fff; font-size: .86rem; font-weight: 700; text-decoration: underline; text-decoration-color: rgba(255, 255, 255, .45); text-underline-offset: 4px; }
+.help-aside-card__whatsapp:hover, .help-panel__whatsapp:hover { color: #F5E663; text-decoration-color: currentColor; }
+.help-aside-card__whatsapp svg, .help-panel__whatsapp svg { width: 17px; height: 17px; }
+.help-aside-card a:focus-visible, .help-panel a:not(.button):focus-visible { outline: 3px solid #F5E663; outline-offset: 3px; border-radius: 6px; }
+
+.help-panel-section { padding-top: clamp(36px, 5vw, 64px); }
+.help-panel { position: relative; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(260px, 1fr); gap: clamp(24px, 4vw, 56px); align-items: center; padding: clamp(26px, 4.5vw, 48px); color: #e3eafa; background: radial-gradient(30% 70% at 92% 0%, rgba(245, 230, 99, .24), transparent 60%), radial-gradient(35% 80% at 4% 110%, rgba(143, 211, 247, .24), transparent 60%), linear-gradient(115deg, #1d4f91 0%, #3a2f9e 52%, #7a1f5e 100%); border-radius: 22px; box-shadow: 0 22px 50px rgba(29, 37, 90, .26); }
+.help-panel--list { margin-top: clamp(36px, 5vw, 56px); }
+.help-panel__eyebrow { margin: 0 0 8px; color: #F5E663; font-size: .78rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.help-panel h2 { margin: 0; color: #fff; font-size: clamp(1.6rem, 3.2vw, 2.3rem); }
+.help-panel__copy > p:not(.help-panel__eyebrow) { max-width: 560px; margin: 12px 0 0; color: #dbe5ff; line-height: 1.6; }
+.help-panel__points { display: grid; gap: 10px; margin: 20px 0 0; padding: 0; list-style: none; }
+.help-panel__points li { display: flex; align-items: center; gap: 10px; color: #fff; font-size: .9rem; font-weight: 600; }
+.help-panel__points svg { width: 18px; height: 18px; flex: none; padding: 6px; box-sizing: content-box; color: #111827; background: #F5E663; border-radius: 50%; }
+.help-panel__actions { display: grid; gap: 12px; padding: 20px; background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .22); border-radius: 18px; backdrop-filter: blur(6px); }
+.help-panel__actions .button { width: 100%; min-height: 52px; font-size: 1rem; }
+.help-panel__course { display: grid; gap: 2px; padding-bottom: 12px; border-bottom: 1px solid rgba(255, 255, 255, .22); color: #dbe5ff; font-size: .86rem; line-height: 1.45; }
+.help-panel__course-label { color: #b9ceff; font-size: .72rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.help-panel__course strong { color: #fff; font-size: 1.05rem; }
+
+.help-bar { position: fixed; right: 0; bottom: 0; left: 0; z-index: 46; display: none; grid-template-columns: 1fr 1fr; gap: 10px; padding: 10px max(14px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); background: color-mix(in srgb, var(--canvas) 92%, transparent); border-top: 1px solid var(--line); box-shadow: 0 -10px 28px rgba(13, 31, 61, .16); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); transform: translateY(110%); visibility: hidden; transition: transform 220ms var(--ease, ease), visibility 0s linear 220ms; }
+.help-bar.is-visible { transform: translateY(0); visibility: visible; transition: transform 220ms var(--ease, ease), visibility 0s; }
+.help-bar .button { min-height: 48px; padding: 10px 12px; font-size: .9rem; white-space: nowrap; }
+.whatsapp-float { transition: bottom 220ms var(--ease, ease), background 160ms ease, transform 160ms var(--ease, ease), box-shadow 160ms ease; }
+
+.card-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px; margin-top: auto; }
+.card-actions--end { justify-content: flex-end; margin-top: 12px; }
+.card-order-link { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 7px 13px; color: #111827; background: #D98B00; border: 2px solid #A96C00; border-radius: 999px; font-size: .8rem; font-weight: 800; transition: background 160ms ease, transform 160ms var(--ease, ease); }
+.card-order-link:hover { color: #111827; background: #EFA21F; text-decoration: underline; text-underline-offset: 3px; transform: translateY(-1px); }
+.card-order-link:focus-visible { outline: 3px solid #111827; outline-offset: 2px; box-shadow: 0 0 0 7px #fff; }
+.card-order-link svg { width: 15px; height: 15px; }
+
+.contact-topic { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; align-items: start; margin: 0 0 20px; padding: 14px 16px; background: var(--surface); border: 1px solid var(--line); border-left: 4px solid #D98B00; border-radius: 12px; }
+.contact-topic__icon { display: inline-grid; width: 38px; height: 38px; place-items: center; color: #111827; background: #F5E663; border-radius: 10px; }
+.contact-topic__icon svg { width: 19px; height: 19px; }
+.contact-topic__body { display: grid; gap: 2px; min-width: 0; }
+.contact-topic__kicker { color: var(--muted); font-size: .74rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.contact-topic__title { color: var(--ink); font-weight: 800; line-height: 1.35; overflow-wrap: anywhere; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--ink) 35%, transparent); text-underline-offset: 3px; }
+.contact-topic__course { color: var(--muted); font-size: .84rem; }
+.contact-topic__order { grid-column: 2; display: inline-flex; align-items: center; gap: 6px; width: fit-content; margin-top: 4px; color: var(--forest); font-size: .84rem; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.contact-topic__order svg { width: 15px; height: 15px; }
+
+@media (max-width: 860px) {
+  .article-layout--help { grid-template-columns: 1fr; gap: 32px; }
+  .help-panel { grid-template-columns: 1fr; }
+  .help-bar { display: grid; }
+  body.help-bar-visible .whatsapp-float { bottom: calc(78px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 590px) {
+  .help-actions--hero { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .help-actions--hero .button { min-height: 50px; padding: 12px 10px; font-size: .92rem; }
+  .help-hero__facts li { font-size: .78rem; }
+  .help-panel { border-radius: 18px; }
+  .help-panel__actions { padding: 16px; }
+}
+@media (max-width: 359px) {
+  .help-actions--hero { grid-template-columns: 1fr; }
+  .help-bar { gap: 8px; }
+  .help-bar .button { padding: 10px 8px; font-size: .82rem; }
+  .help-bar .button svg { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .help-bar, .help-bar.is-visible, .whatsapp-float, .card-order-link { transition: none; }
+}
+@media print {
+  .help-actions, .help-actions__hint, .help-aside-card, .help-panel-section, .help-panel--list, .help-bar, .card-order-link { display: none !important; }
+}
+
+/* Portfolio list cards set light-only colours in their page styles; keep the
+   title, course line and unit readable in the dark theme. */
+[data-theme="dark"] .portfolio-card .portfolio-card__title { color: var(--ink); }
+[data-theme="dark"] .portfolio-card .portfolio-card__title:hover { color: #F5E663; }
+[data-theme="dark"] .portfolio-card .portfolio-card__meta { color: #c4b5fd; }
+[data-theme="dark"] .portfolio-card .portfolio-card__unit { color: #fdba74; }
+[data-theme="dark"] .portfolio-empty-state { color: var(--ink); background: var(--surface); border-color: var(--line); }
+
+/* The read button names the document, so let a long unit name wrap neatly. */
+.course-summary-card .course-summary-card__read { height: auto; padding-top: 12px; padding-bottom: 12px; white-space: normal; line-height: 1.35; text-wrap: balance; }
+.course-summary-card .course-summary-card__read svg { flex: none; }

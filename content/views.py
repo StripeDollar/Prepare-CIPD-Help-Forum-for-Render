@@ -7,6 +7,7 @@ from django.db import IntegrityError, transaction
 from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils.html import strip_tags
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.http import require_http_methods, require_POST
 
@@ -184,6 +185,15 @@ def blog_list(request):
     return response
 
 
+def _reading_minutes(text, words_per_minute=200):
+    """Whole minutes to read plain article text; at least one when there is any."""
+
+    words = len(strip_tags(text or "").split())
+    if not words:
+        return 0
+    return max(1, round(words / words_per_minute))
+
+
 def blog_detail(request, slug):
     posts = BlogPost.objects.select_related("course_level", "unit", "author")
     if not request.user.is_authenticated or not request.user.is_administrator:
@@ -207,6 +217,7 @@ def blog_detail(request, slug):
             "blog_preview_pages": preview_pages,
             "blog_preview_error": preview_error,
             "article_image_url": article_image_url,
+            "reading_minutes": _reading_minutes(post.body),
             "home_canonical_url": public_absolute_url(reverse("home")),
             "canonical_url": public_absolute_url(f"/blog/{post.slug}/"),
         },

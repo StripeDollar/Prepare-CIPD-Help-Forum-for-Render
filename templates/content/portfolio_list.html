@@ -124,7 +124,10 @@
                             <p class="portfolio-card__unit" data-title-case>{{ item.unit_display }}</p>
                             <h2><a class="portfolio-card__title" href="{{ portfolio_detail_url }}">{{ item.assignment_title }}</a></h2>
                             <p>{{ item.description|truncatechars:160 }}</p>
-                            <a class="text-link" href="{{ portfolio_detail_url }}">View published example <i data-lucide="arrow-right" aria-hidden="true"></i></a>
+                            <div class="card-actions">
+                                <a class="text-link" href="{{ portfolio_detail_url }}">View example <i data-lucide="arrow-right" aria-hidden="true"></i></a>
+                                <a class="card-order-link" href="{{ item.similar_work_order_url }}" aria-label="Order similar work to {{ item.assignment_title }}">Order similar <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+                            </div>
                         </div>
                     </article>
                 {% endfor %}
@@ -141,6 +144,7 @@
             <i data-lucide="shield-check" aria-hidden="true"></i>
             <span>Published portfolio examples are anonymised and provided for reference. Open an example to read its full description and view the document in your browser.</span>
         </div>
+        {% include "content/_help_actions.html" %}
     </div>
 </section>
 {% endblock %}

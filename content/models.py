@@ -8,6 +8,9 @@ from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils import timezone
+from urllib.parse import urlencode
+
+from django.urls import reverse
 from django.utils.text import slugify
 
 from accounts.models import Country
@@ -74,7 +77,81 @@ def _validate_course_unit_selection(instance, *, allow_uncategorized):
         raise ValidationError(errors)
 
 
-class PortfolioItem(models.Model):
+def sentence_case(text):
+    """Capitalise only the first word; keep acronyms and codes ("HR", "5CO03") as written."""
+
+    words = (text or "").split()
+    if not words:
+        return ""
+    shouting = all(not any(ch.islower() for ch in word) for word in words)
+    result = []
+    for index, word in enumerate(words):
+        letters = [ch for ch in word if ch.isalpha()]
+        is_code = any(ch.isdigit() for ch in word)
+        is_acronym = not shouting and len(letters) >= 2 and all(ch.isupper() for ch in letters)
+        if is_code or is_acronym:
+            result.append(word)
+        elif index == 0:
+            result.append(word[:1].upper() + word[1:].lower())
+        else:
+            result.append(word.lower())
+    return " ".join(result)
+
+
+class PublicHelpLinksMixin:
+    """Links that turn a published article or example into a next step.
+
+    "Order Now" opens the public order form with the same provider, level and
+    unit already chosen; "Contact for help" opens the contact form with a short,
+    editable message that names the published piece. Both only ever carry
+    catalogue values, never free text from the request.
+    """
+
+    contact_reference_kind = ""
+
+    def course_label(self):
+        if not self.course_level_id:
+            return ""
+        return f"{self.course_level.provider} Level {self.course_level.level}"
+
+    def unit_parts(self):
+        if self.unit_id:
+            return self.unit.code, self.unit.name
+        return (self.manual_unit_code or "").strip(), (self.manual_unit_name or "").strip()
+
+    def similar_work_order_url(self):
+        url = reverse("place_order")
+        if not self.course_level_id:
+            return url
+        params = {"provider": self.course_level.provider, "level": self.course_level.level}
+        code, name = self.unit_parts()
+        if code:
+            params["unit"] = code
+        if name:
+            params["unit_name"] = name
+        return f"{url}?{urlencode(params)}"
+
+    def document_label(self):
+        """Course, unit code and unit name, e.g. "CIPD 5CO03 Professional behaviours and valuing people".
+
+        Falls back to "CIPD Level 5" without a unit, and to "" without a course.
+        """
+
+        if not self.course_level_id:
+            return ""
+        code, name = self.unit_parts()
+        if not (code or name):
+            return self.course_label()
+        return " ".join(part for part in (self.course_level.provider, code, sentence_case(name)) if part)
+
+    def contact_reference(self):
+        return f"{self.contact_reference_kind}-{self.contact_reference_key()}"
+
+    def help_contact_url(self):
+        return f"{reverse('contact')}?{urlencode({'about': self.contact_reference()})}"
+
+
+class PortfolioItem(PublicHelpLinksMixin, models.Model):
     course_level = models.ForeignKey(CourseLevel, on_delete=models.PROTECT, related_name="portfolio_items")
     unit = models.ForeignKey(CourseUnit, on_delete=models.PROTECT, null=True, blank=True, related_name="portfolio_items")
     manual_unit_code = models.CharField(max_length=32, blank=True)
@@ -98,6 +175,17 @@ class PortfolioItem(models.Model):
     def clean(self):
         _validate_course_unit_selection(self, allow_uncategorized=False)
 
+    contact_reference_kind = "portfolio"
+
+    def contact_reference_key(self):
+        return self.pk
+
+    def public_title(self):
+        return self.assignment_title
+
+    def get_absolute_url(self):
+        return reverse("portfolio_detail", kwargs={"pk": self.pk})
+
     @property
     def unit_display(self):
         return _display_unit(self.unit, self.manual_unit_code, self.manual_unit_name)
@@ -108,7 +196,7 @@ class PortfolioItem(models.Model):
         super().save(*args, **kwargs)
 
 
-class BlogPost(models.Model):
+class BlogPost(PublicHelpLinksMixin, models.Model):
     course_level = models.ForeignKey(CourseLevel, on_delete=models.SET_NULL, null=True, blank=True, related_name="blog_posts")
     unit = models.ForeignKey(CourseUnit, on_delete=models.SET_NULL, null=True, blank=True, related_name="blog_posts")
     manual_unit_code = models.CharField(max_length=32, blank=True)
@@ -138,6 +226,17 @@ class BlogPost(models.Model):
 
     def clean(self):
         _validate_course_unit_selection(self, allow_uncategorized=True)
+
+    contact_reference_kind = "blog"
+
+    def contact_reference_key(self):
+        return self.slug
+
+    def public_title(self):
+        return self.title
+
+    def get_absolute_url(self):
+        return reverse("blog_detail", kwargs={"slug": self.slug})
 
     @property
     def unit_display(self):

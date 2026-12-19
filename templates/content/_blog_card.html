@@ -26,5 +26,8 @@
       <span class="blog-card__date">{{ post.published_at|date:"d M Y" }}</span>
       <a class="text-link" href="{% url 'blog_detail' slug=post.slug %}">Read Article <i data-lucide="arrow-right" aria-hidden="true"></i></a>
     </div>
+    <div class="card-actions card-actions--end">
+      <a class="card-order-link" href="{{ post.similar_work_order_url }}" aria-label="Order similar work to {{ post.title }}">Order similar <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+    </div>
   </div>
 </article>

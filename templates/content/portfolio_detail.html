@@ -2,9 +2,10 @@
 
 {% block title %}{{ portfolio_item.assignment_title }} | CIPD Help Forum{% endblock %}
 {% block meta_description %}{{ portfolio_item.description|default:portfolio_item.assignment_title|truncatechars:160 }}{% endblock %}
+{% block body_class %}has-help-actions{% endblock %}
 {% block content %}
 {% url 'portfolio' as portfolio_url %}
-<section class="page-hero">
+<section class="page-hero help-hero">
   <div class="container">
     <p class="breadcrumbs">
       <a href="{% url 'home' %}">Home</a>
@@ -16,6 +17,13 @@
     <p class="eyebrow">{{ portfolio_item.course_level.provider }}, Level {{ portfolio_item.course_level.level }}</p>
     <h1>{{ portfolio_item.assignment_title }}</h1>
     <p class="lead">{{ portfolio_item.description|truncatechars:280 }}</p>
+    <ul class="help-hero__facts" aria-label="Example details">
+      {% if portfolio_item.unit_display %}<li><i data-lucide="book-marked" aria-hidden="true"></i><span data-title-case>{{ portfolio_item.unit_display }}</span></li>{% endif %}
+      {% if portfolio_item.published_at %}<li><i data-lucide="calendar-days" aria-hidden="true"></i><time datetime="{{ portfolio_item.published_at|date:'c' }}">{{ portfolio_item.published_at|date:"j F Y" }}</time></li>{% endif %}
+      {% if portfolio_preview_pages %}<li><a href="#document-preview"><i data-lucide="file-text" aria-hidden="true"></i>{{ portfolio_preview_pages|length }} page document</a></li>{% endif %}
+      <li><i data-lucide="shield-check" aria-hidden="true"></i>Anonymised</li>
+    </ul>
+    {% include "content/_help_actions.html" with item=portfolio_item variant="hero" kind="example" %}
   </div>
 </section>
 
@@ -28,8 +36,11 @@
         <i data-lucide="file-text" aria-hidden="true"></i>
         <span>This published example is anonymised and provided for reference.</span>
       </div>
+      {% if portfolio_preview_pages %}
+        <p class="article-content__document-link"><a class="text-link" href="#document-preview"><i data-lucide="file-text" aria-hidden="true"></i>{% with document_label=portfolio_item.document_label %}{% if document_label %}<span data-keep-case>Read the {{ document_label }} Document Below</span>{% else %}Read the published document below{% endif %}{% endwith %}</a></p>
+      {% endif %}
     </article>
-    <aside class="course-detail-aside">
+    <aside class="course-detail-aside help-aside" aria-label="Example information and help">
       <div class="course-summary-card">
         <h2>Example information</h2>
         <dl>
@@ -39,9 +50,10 @@
           {% if portfolio_item.published_at %}<div><dt>Published</dt><dd>{{ portfolio_item.published_at|date:"j F Y" }}</dd></div>{% endif %}
         </dl>
         {% if portfolio_preview_pages %}
-          <a class="button button-primary button--explore" href="#document-preview">Read document <i data-lucide="arrow-down" aria-hidden="true"></i></a>
+          {% with document_label=portfolio_item.document_label %}<a class="button button-primary button--explore course-summary-card__read" href="#document-preview">{% if document_label %}<span data-keep-case>Read {{ document_label }}</span>{% else %}Read document{% endif %} <i data-lucide="arrow-down" aria-hidden="true"></i></a>{% endwith %}
         {% endif %}
       </div>
+      {% include "content/_help_actions.html" with item=portfolio_item variant="aside" kind="example" %}
     </aside>
   </div>
 </section>
@@ -50,7 +62,7 @@
   <div class="container">
     <div class="section-heading portfolio-document-heading">
       <p class="eyebrow">Document preview</p>
-      <h2 id="portfolio-document-heading">Read the published document</h2>
+      {% with document_label=portfolio_item.document_label %}<h2 id="portfolio-document-heading"{% if document_label %} data-keep-case>{{ document_label }}{% else %}>Read the published document{% endif %}</h2>{% endwith %}
     </div>
     {% if portfolio_preview_pages %}
       <div class="document-preview-viewer" data-document-preview-viewer>
@@ -74,4 +86,10 @@
     {% endif %}
   </div>
 </section>
+<section class="section help-panel-section">
+  <div class="container">
+    {% include "content/_help_actions.html" with item=portfolio_item variant="panel" kind="example" %}
+  </div>
+</section>
+{% include "content/_help_actions.html" with item=portfolio_item variant="bar" kind="example" %}
 {% endblock %}

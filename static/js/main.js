@@ -1058,5 +1058,56 @@
     updateZoom();
   });
 
+  // Published articles and portfolio examples: on phones, keep "Order Now" and
+  // "Contact for Help" one tap away once the hero buttons have scrolled off,
+  // and step aside when the closing help panel (with the same buttons) is in
+  // view. While shown, the bar is reachable by keyboard and focus scrolling
+  // leaves room for it (WCAG 2.4.11 Focus Not Obscured).
+  const helpBar = document.querySelector("[data-help-bar]");
+  if (helpBar) {
+    const heroActions = document.querySelector("[data-help-hero]");
+    const helpPanel = document.querySelector("[data-help-panel]");
+    const phoneQuery = window.matchMedia("(max-width: 860px)");
+    let shown = null;
+    let ticking = false;
+
+    const setShown = (value) => {
+      if (value === shown) return;
+      shown = value;
+      helpBar.classList.toggle("is-visible", value);
+      document.body.classList.toggle("help-bar-visible", value);
+      helpBar.toggleAttribute("inert", !value);
+      root.style.scrollPaddingBottom = value ? `${helpBar.offsetHeight + 16}px` : "";
+    };
+
+    const updateHelpBar = () => {
+      ticking = false;
+      if (!phoneQuery.matches) {
+        setShown(false);
+        return;
+      }
+      const pastHero = heroActions
+        ? heroActions.getBoundingClientRect().bottom < 0
+        : window.scrollY > window.innerHeight * 0.6;
+      const atPanel = helpPanel
+        ? helpPanel.getBoundingClientRect().top < window.innerHeight - 40
+        : false;
+      setShown(pastHero && !atPanel);
+    };
+
+    const requestHelpBarUpdate = () => {
+      if (ticking) return;
+      ticking = true;
+      window.requestAnimationFrame(updateHelpBar);
+    };
+
+    window.addEventListener("scroll", requestHelpBarUpdate, { passive: true });
+    window.addEventListener("resize", requestHelpBarUpdate);
+    if (typeof phoneQuery.addEventListener === "function") {
+      phoneQuery.addEventListener("change", requestHelpBarUpdate);
+    }
+    updateHelpBar();
+  }
+
   renderIcons();
 })();

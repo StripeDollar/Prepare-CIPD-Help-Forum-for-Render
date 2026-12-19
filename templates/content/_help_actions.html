@@ -1,0 +1,82 @@
+{% comment %}
+"Order Now" and "Contact for help" for a published article or portfolio example.
+
+  item     a BlogPost or PortfolioItem (omit on list pages for generic links)
+  variant  hero | aside | panel | bar
+  kind     "article" or "example": wording only
+
+Order Now opens the order form with the same provider, level and unit already
+chosen. Contact for help opens the contact form with a short, editable message
+that names this item. Colours follow the site's button intents
+(.button--order amber, .button--contact yellow, .button--whatsapp green).
+{% endcomment %}
+{% if item %}
+  {% with order_url=item.similar_work_order_url contact_url=item.help_contact_url course=item.course_label unit=item.unit_display %}
+  {% if variant == "hero" %}
+    <div class="help-actions help-actions--hero" data-help-hero>
+      <a class="button button--order" href="{{ order_url }}" data-help-order>Order Now <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+      <a class="button button--contact" href="{{ contact_url }}" data-help-contact><i data-lucide="message-square-text" aria-hidden="true"></i>Contact for Help</a>
+    </div>
+    <p class="help-actions__hint">
+      <i data-lucide="sparkles" aria-hidden="true"></i>
+      <span>{% if course %}Need similar work? Order Now opens the form with <strong data-title-case>{{ course }}{% if unit %} &middot; {{ unit }}{% endif %}</strong> already selected.{% else %}Need similar work? Order Now and tell us your course and unit, or contact us first.{% endif %}</span>
+    </p>
+  {% elif variant == "aside" %}
+    <div class="help-aside-card">
+      <p class="help-aside-card__kicker"><i data-lucide="life-buoy" aria-hidden="true"></i>Need help with {% if unit %}this unit{% else %}similar work{% endif %}?</p>
+      <p class="help-aside-card__text">{% if kind == "article" %}Turn this guidance into a finished assignment with support from our team.{% else %}Get original work written to your own brief, on the same unit as this example.{% endif %}</p>
+      <a class="button button--order" href="{{ order_url }}">Order Now <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+      <a class="button button--contact" href="{{ contact_url }}"><i data-lucide="message-square-text" aria-hidden="true"></i>Contact for Help</a>
+      <a class="help-aside-card__whatsapp" href="{{ whatsapp_url|default:'https://wa.me/447446981582' }}" target="_blank" rel="noopener noreferrer"><i data-lucide="message-circle" aria-hidden="true"></i>Or chat on WhatsApp</a>
+    </div>
+  {% elif variant == "panel" %}
+    <section class="help-panel" aria-labelledby="help-panel-heading" data-help-panel>
+      <div class="help-panel__copy">
+        <p class="help-panel__eyebrow">{% if kind == "article" %}Finished reading?{% else %}Like this example?{% endif %}</p>
+        <h2 id="help-panel-heading">Get help with work like this</h2>
+        <p>{% if kind == "article" %}Order your own assignment on {% if unit %}this unit{% else %}your course{% endif %}, or ask us a question first. We reply by email and on WhatsApp.{% else %}Order original work for your own brief on {% if unit %}the same unit{% else %}your course{% endif %}, or ask us a question first. Every example here is anonymised.{% endif %}</p>
+        <ul class="help-panel__points">
+          <li><i data-lucide="shield-check" aria-hidden="true"></i>Checked for similarity and AI writing before delivery</li>
+          <li><i data-lucide="lock" aria-hidden="true"></i>Confidential support for professional learners</li>
+          <li><i data-lucide="clock-3" aria-hidden="true"></i>Support 08:00 &ndash; 20:00 UK time, every day</li>
+        </ul>
+      </div>
+      <div class="help-panel__actions">
+        {% if course %}
+          <div class="help-panel__course">
+            <span class="help-panel__course-label">Similar work for</span>
+            <strong data-title-case>{{ course }}</strong>
+            {% if unit %}<span data-title-case>{{ unit }}</span>{% endif %}
+          </div>
+        {% endif %}
+        <a class="button button--order" href="{{ order_url }}">Order Now <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+        <a class="button button--contact" href="{{ contact_url }}"><i data-lucide="message-square-text" aria-hidden="true"></i>Contact for Help</a>
+        <a class="help-panel__whatsapp" href="{{ whatsapp_url|default:'https://wa.me/447446981582' }}" target="_blank" rel="noopener noreferrer"><i data-lucide="message-circle" aria-hidden="true"></i>Chat on WhatsApp</a>
+      </div>
+    </section>
+  {% elif variant == "bar" %}
+    <div class="help-bar" data-help-bar inert>
+      <a class="button button--contact" href="{{ contact_url }}"><i data-lucide="message-square-text" aria-hidden="true"></i>Contact for Help</a>
+      <a class="button button--order" href="{{ order_url }}">Order Now <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+    </div>
+  {% endif %}
+  {% endwith %}
+{% else %}
+  {% url 'place_order' as generic_order_url %}{% url 'contact' as generic_contact_url %}
+  <section class="help-panel help-panel--list" aria-labelledby="help-panel-heading">
+    <div class="help-panel__copy">
+      <p class="help-panel__eyebrow">Can&rsquo;t see your unit?</p>
+      <h2 id="help-panel-heading">Get help with your own assignment</h2>
+      <p>Tell us your provider, level and unit and we will take it from there, or ask us a question first.</p>
+      <ul class="help-panel__points">
+        <li><i data-lucide="shield-check" aria-hidden="true"></i>Checked for similarity and AI writing before delivery</li>
+        <li><i data-lucide="lock" aria-hidden="true"></i>Confidential support for professional learners</li>
+      </ul>
+    </div>
+    <div class="help-panel__actions">
+      <a class="button button--order" href="{{ generic_order_url }}">Order Now <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+      <a class="button button--contact" href="{{ generic_contact_url }}"><i data-lucide="message-square-text" aria-hidden="true"></i>Contact for Help</a>
+      <a class="help-panel__whatsapp" href="{{ whatsapp_url|default:'https://wa.me/447446981582' }}" target="_blank" rel="noopener noreferrer"><i data-lucide="message-circle" aria-hidden="true"></i>Chat on WhatsApp</a>
+    </div>
+  </section>
+{% endif %}

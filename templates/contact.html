@@ -34,6 +34,18 @@
       {% csrf_token %}
       <h2>Send a message</h2>
       <p>We will reply using the email address you provide.</p>
+      {% if contact_topic %}
+        <input type="hidden" name="about" value="{{ contact_topic.reference }}">
+        <div class="contact-topic" role="note" aria-label="Your message is about">
+          <span class="contact-topic__icon" aria-hidden="true"><i data-lucide="{% if contact_topic.label == 'article' %}book-open{% else %}folder-open{% endif %}"></i></span>
+          <div class="contact-topic__body">
+            <span class="contact-topic__kicker">You are asking about this {{ contact_topic.label }}</span>
+            <a class="contact-topic__title" href="{{ contact_topic.url }}">{{ contact_topic.title }}</a>
+            {% if contact_topic.course %}<span class="contact-topic__course" data-title-case>{{ contact_topic.course }}</span>{% endif %}
+          </div>
+          <a class="contact-topic__order" href="{{ contact_topic.order_url }}">Prefer to order now? <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+        </div>
+      {% endif %}
       {% if contact_form.non_field_errors %}<div class="form-alert" role="alert"><i data-lucide="circle-alert" aria-hidden="true"></i><div>{{ contact_form.non_field_errors }}</div></div>{% endif %}
       <div class="form-grid">
         <div class="field"><label for="contact-name">Full name</label><input id="contact-name" name="name" type="text" value="{{ contact_data.name|default:'' }}" autocomplete="name" required{% if contact_form.name.errors %} aria-invalid="true" aria-describedby="contact-name-errors"{% endif %}>{% if contact_form.name.errors %}<div id="contact-name-errors" class="field-error-list" role="alert">{{ contact_form.name.errors }}</div>{% endif %}</div>

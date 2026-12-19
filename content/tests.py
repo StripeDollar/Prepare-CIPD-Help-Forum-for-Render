@@ -19,7 +19,7 @@ from communications.models import AppNotification
 from orders.models import Order
 
 from .context_processors import site_context
-from .models import BlogPost, FAQ, PortfolioItem, PublicationStatus, Review, SiteSettings, WriterFeedback
+from .models import BlogPost, FAQ, PortfolioItem, PublicationStatus, Review, SiteSettings, WriterFeedback, sentence_case
 
 
 def make_pdf_upload(name="sample.pdf", text="Published document preview"):
@@ -1123,3 +1123,229 @@ class WriterRatingTests(TestCase):
         )
 
         self.assertEqual(writer_rating(self.helper.writer).score, 100)
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class PublishedContentHelpActionTests(TestCase):
+    """Every published article and portfolio example offers Order Now and Contact for help."""
+
+    def setUp(self):
+        self.media_root = TemporaryDirectory()
+        self.media_override = override_settings(MEDIA_ROOT=self.media_root.name)
+        self.media_override.enable()
+        self.addCleanup(self.media_override.disable)
+        self.addCleanup(self.media_root.cleanup)
+        self.admin = User.objects.create_superuser(
+            email="help-actions-admin@example.test",
+            password="Strong!Pass123",
+            first_name="Help",
+            last_name="Admin",
+            phone_number="+447700903101",
+            country=Country.UNITED_KINGDOM,
+        )
+        self.level = CourseLevel.objects.create(provider="CIPD", level=5)
+        self.unit = CourseUnit.objects.create(
+            course_level=self.level, code="5CO01", name="Organisational performance and culture in practice"
+        )
+        self.item = PortfolioItem.objects.create(
+            course_level=self.level,
+            unit=self.unit,
+            assignment_title="Evidence-based practice report",
+            description="An anonymised report example.",
+            document=make_pdf_upload(),
+            status=PublicationStatus.PUBLISHED,
+            created_by=self.admin,
+        )
+        self.post = BlogPost.objects.create(
+            course_level=self.level,
+            unit=self.unit,
+            title="Planning a Level 5 assignment",
+            slug="planning-a-level-5-assignment",
+            excerpt="Plan before you write.",
+            body=" ".join(["word"] * 450),
+            status=PublicationStatus.PUBLISHED,
+            author=self.admin,
+        )
+
+    def test_order_url_preselects_the_same_course_and_unit(self):
+        url = self.item.similar_work_order_url()
+        self.assertTrue(url.startswith(reverse("place_order") + "?"))
+        for fragment in ("provider=CIPD", "level=5", "unit=5CO01", "unit_name=Organisational+performance"):
+            self.assertIn(fragment, url)
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "5CO01")
+
+    def test_order_url_without_a_course_opens_the_plain_order_form(self):
+        post = BlogPost.objects.create(
+            title="General study tips",
+            slug="general-study-tips",
+            body="Plan your week.",
+            status=PublicationStatus.PUBLISHED,
+            author=self.admin,
+        )
+        self.assertEqual(post.similar_work_order_url(), reverse("place_order"))
+
+    def test_manual_unit_is_carried_into_the_order_url(self):
+        cmi = CourseLevel.objects.create(provider="CMI", level=5)
+        item = PortfolioItem.objects.create(
+            course_level=cmi,
+            manual_unit_code="CMI 501",
+            manual_unit_name="Principles of management",
+            assignment_title="Leadership reflection",
+            description="Reflective account.",
+            document=make_pdf_upload(),
+            status=PublicationStatus.PUBLISHED,
+            created_by=self.admin,
+        )
+        url = item.similar_work_order_url()
+        self.assertIn("provider=CMI", url)
+        self.assertIn("unit=CMI+501", url)
+        self.assertIn("unit_name=Principles+of+management", url)
+
+    def test_blog_detail_shows_both_actions_in_every_placement(self):
+        response = self.client.get(reverse("blog_detail", kwargs={"slug": self.post.slug}))
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        order_url = self.post.similar_work_order_url().replace("&", "&amp;")
+        self.assertEqual(html.count(order_url), 4)  # hero, aside, closing panel, phone bar
+        self.assertEqual(html.count(self.post.help_contact_url()), 4)
+        self.assertContains(response, "data-help-hero")
+        self.assertContains(response, "data-help-panel")
+        self.assertContains(response, "data-help-bar")
+        self.assertContains(response, "Order Now")
+        self.assertContains(response, "Contact for Help")
+        self.assertContains(response, "2 min read")
+        self.assertNotContains(response, 'href="#main-content">Course reference')
+
+    def test_portfolio_detail_shows_both_actions_in_every_placement(self):
+        response = self.client.get(reverse("portfolio_detail", kwargs={"pk": self.item.pk}))
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        self.assertEqual(html.count(self.item.similar_work_order_url().replace("&", "&amp;")), 4)
+        self.assertEqual(html.count(self.item.help_contact_url()), 4)
+        self.assertContains(response, "Get help with work like this")
+
+    def test_list_pages_offer_order_similar_and_a_help_panel(self):
+        for name in ("blog", "portfolio"):
+            with self.subTest(page=name):
+                response = self.client.get(reverse(name))
+                self.assertContains(response, 'class="card-order-link"')
+                self.assertContains(response, "Get help with your own assignment")
+
+    def test_contact_form_is_prefilled_from_a_published_item(self):
+        response = self.client.get(self.post.help_contact_url())
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'class="contact-topic"')
+        self.assertContains(response, 'name="about" value="blog-planning-a-level-5-assignment"')
+        self.assertContains(response, "Planning a Level 5 assignment")
+        self.assertContains(response, "would like help with similar work")
+        self.assertContains(response, '<option value="Quote question" selected>')
+
+        response = self.client.get(self.item.help_contact_url())
+        self.assertContains(response, "Evidence-based practice report")
+        self.assertContains(response, "published example")
+
+    def test_contact_prefill_ignores_unknown_and_unpublished_items(self):
+        draft = BlogPost.objects.create(
+            title="Draft guidance",
+            slug="draft-guidance",
+            body="Not yet public.",
+            status=PublicationStatus.DRAFT,
+            author=self.admin,
+        )
+        for about in ("blog-missing", draft.contact_reference(), "portfolio-abc", "orders-1", "<script>"):
+            with self.subTest(about=about):
+                response = self.client.get(reverse("contact"), {"about": about})
+                self.assertEqual(response.status_code, 200)
+                self.assertNotContains(response, 'class="contact-topic"')
+                self.assertNotContains(response, "Draft guidance")
+
+
+class DocumentLabelTests(TestCase):
+    def test_sentence_case_keeps_codes_and_acronyms(self):
+        self.assertEqual(
+            sentence_case("Professional Behaviours and Valuing People"),
+            "Professional behaviours and valuing people",
+        )
+        self.assertEqual(sentence_case("Managing HR in Practice"), "Managing HR in practice")
+        self.assertEqual(sentence_case("LEADING CHANGE"), "Leading change")
+        self.assertEqual(sentence_case(""), "")
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class PublishedDocumentHeadingTests(TestCase):
+    def setUp(self):
+        self.media_root = TemporaryDirectory()
+        self.media_override = override_settings(MEDIA_ROOT=self.media_root.name)
+        self.media_override.enable()
+        self.addCleanup(self.media_override.disable)
+        self.addCleanup(self.media_root.cleanup)
+        self.admin = User.objects.create_superuser(
+            email="document-label-admin@example.test",
+            password="Strong!Pass123",
+            first_name="Doc",
+            last_name="Admin",
+            phone_number="+447700903201",
+            country=Country.UNITED_KINGDOM,
+        )
+        self.level = CourseLevel.objects.create(provider="CIPD", level=5)
+        self.unit = CourseUnit.objects.create(
+            course_level=self.level, code="5CO03", name="Professional Behaviours and Valuing People"
+        )
+
+    def test_portfolio_document_heading_names_course_unit_code_and_unit_name(self):
+        item = PortfolioItem.objects.create(
+            course_level=self.level,
+            unit=self.unit,
+            assignment_title="Professional behaviours report",
+            description="Example.",
+            document=make_pdf_upload(),
+            status=PublicationStatus.PUBLISHED,
+            created_by=self.admin,
+        )
+        self.assertEqual(item.document_label(), "CIPD 5CO03 Professional behaviours and valuing people")
+        response = self.client.get(reverse("portfolio_detail", kwargs={"pk": item.pk}))
+        self.assertContains(
+            response,
+            '<h2 id="portfolio-document-heading" data-keep-case>CIPD 5CO03 Professional behaviours and valuing people</h2>',
+            html=True,
+        )
+        self.assertContains(
+            response,
+            "Read the CIPD 5CO03 Professional behaviours and valuing people Document Below",
+        )
+        self.assertNotContains(response, "Read the published document")
+        self.assertContains(
+            response, "<span data-keep-case>Read CIPD 5CO03 Professional behaviours and valuing people</span>"
+        )
+        self.assertNotContains(response, "Read document <i")
+
+    def test_blog_document_heading_uses_manual_unit_and_falls_back_without_a_course(self):
+        post = BlogPost.objects.create(
+            course_level=self.level,
+            manual_unit_code="5CO03",
+            manual_unit_name="Professional Behaviours and Valuing People",
+            title="Valuing people",
+            slug="valuing-people",
+            body="Guidance.",
+            document=make_pdf_upload(),
+            status=PublicationStatus.PUBLISHED,
+            author=self.admin,
+        )
+        response = self.client.get(reverse("blog_detail", kwargs={"slug": post.slug}))
+        self.assertContains(response, "CIPD 5CO03 Professional behaviours and valuing people</h2>")
+        self.assertContains(response, "Read the CIPD 5CO03 Professional behaviours and valuing people Document Below")
+
+        general = BlogPost.objects.create(
+            title="General guidance",
+            slug="general-guidance",
+            body="Guidance.",
+            document=make_pdf_upload(),
+            status=PublicationStatus.PUBLISHED,
+            author=self.admin,
+        )
+        self.assertEqual(general.document_label(), "")
+        response = self.client.get(reverse("blog_detail", kwargs={"slug": general.slug}))
+        self.assertContains(response, ">Read the published document</h2>")
+        self.assertContains(response, "Read the published document below")

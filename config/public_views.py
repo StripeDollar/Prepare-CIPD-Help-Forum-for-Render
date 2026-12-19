@@ -1026,12 +1026,66 @@ def place_order(request):
     return render(request, "place_order.html", _place_order_context(_public_order_prefill(request)))
 
 
+CONTACT_TOPIC_SUBJECT = "Quote question"
+
+
+def _published_contact_topic(reference):
+    """Resolve ``blog-<slug>`` or ``portfolio-<pk>`` to a published item.
+
+    The contact form is only pre-filled from published catalogue content, so a
+    crafted link cannot put arbitrary text into a visitor's message.
+    """
+
+    from content.models import BlogPost, PortfolioItem, PublicationStatus
+
+    kind, _, key = (reference or "").strip().partition("-")
+    if not key or len(key) > 300:
+        return None
+    if kind == "blog":
+        queryset, lookup, label = BlogPost.objects, {"slug": key}, "article"
+    elif kind == "portfolio" and key.isdigit():
+        queryset, lookup, label = PortfolioItem.objects, {"pk": int(key)}, "published example"
+    else:
+        return None
+    item = (
+        queryset.filter(status=PublicationStatus.PUBLISHED, **lookup)
+        .select_related("course_level", "unit")
+        .first()
+    )
+    if item is None:
+        return None
+    course = " \u00b7 ".join(part for part in (item.course_label(), item.unit_display) if part)
+    title = item.public_title()
+    message = f"Hello, I read your {label} \u201c{title}\u201d"
+    if course:
+        message += f" ({course})"
+    message += (
+        " and I would like help with similar work.\n\n"
+        "My deadline is: \nMy word count is: \n"
+    )
+    return {
+        "reference": item.contact_reference(),
+        "label": label,
+        "title": title,
+        "course": course,
+        "url": item.get_absolute_url(),
+        "order_url": item.similar_work_order_url(),
+        "subject": CONTACT_TOPIC_SUBJECT,
+        "message": message,
+    }
+
+
 @rate_limit("contact-request", limit=8, window_seconds=3600)
 def contact(request):
     form = ContactRequestForm(request.POST or None)
     context = _site_context()
     context["canonical_url"] = _public_absolute_url(request, reverse("contact"))
     context["contact_data"] = request.POST if request.method == "POST" else {}
+    source = request.POST if request.method == "POST" else request.GET
+    topic = _published_contact_topic(source.get("about", ""))
+    context["contact_topic"] = topic
+    if topic and request.method != "POST":
+        context["contact_data"] = {"subject": topic["subject"], "message": topic["message"]}
     if request.method == "POST" and form.is_valid():
         enquiry = form.save()
         if settings.ADMIN_EMAIL:
