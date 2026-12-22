@@ -272,12 +272,13 @@ class AdminOrderForm(CourseUnitSelectionForm):
     def save(self, commit=True):
         order = super().save(commit=False)
         order.apply_pricing(self.pricing, currency=self.cleaned_data["currency"])
-        if self.cleaned_data.get("make_available"):
-            order.payment_status = Order.PaymentStatus.PAID
-            order.status = Order.Status.AVAILABLE
-        else:
-            order.payment_status = Order.PaymentStatus.PENDING
-            order.status = Order.Status.PAYMENT_PENDING
+        # The order starts unpaid either way. When the administrator confirms
+        # an offline payment, the view records it and the payment itself moves
+        # the order to Paid and Available, exactly as every other payment does.
+        # Saving it as paid first made that payment look like a duplicate.
+        self.confirm_manual_payment = bool(self.cleaned_data.get("make_available"))
+        order.payment_status = Order.PaymentStatus.PENDING
+        order.status = Order.Status.PAYMENT_PENDING
         if commit:
             order.save()
         return order

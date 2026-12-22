@@ -100,6 +100,8 @@ class AppNotification(models.Model):
         EXTENSION_REQUESTED = "extension_requested", "More time requested"
         EXTENSION_DECIDED = "extension_decided", "More time decision"
         DEADLINE_CHANGED = "deadline_changed", "Deadline changed"
+        WRITER_APPROVED = "writer_approved", "Writer account approved"
+        ORDER_AVAILABLE = "order_available", "New order available"
 
     recipient = models.ForeignKey(
         settings.AUTH_USER_MODEL,

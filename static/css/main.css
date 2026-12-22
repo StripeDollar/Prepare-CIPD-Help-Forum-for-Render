@@ -2592,3 +2592,58 @@ a.contact-detail:hover, .contact-detail:focus-within { border-color: var(--fores
   .level-unit__actions { grid-column: 1 / -1; justify-content: flex-start; }
 }
 .qualification-level__page { display: inline-flex; margin-top: 6px; font-size: .88rem; }
+
+/* Home page: plain white backgrounds.
+   Every home section sits on the page colour (white, or the dark page colour
+   in dark mode) with no tinted gradients and no navy or purple bands. A thin
+   line separates one section from the next. The hero photo, the site header,
+   the top utility bar and the footer are unchanged. */
+.home-page main > section:not(.home-hero):not(.site-announcements),
+.home-page main > section#support.section {
+  background: var(--paper);
+}
+.home-page main > section:not(.home-hero):not(.site-announcements):not(.photo-marquee) {
+  border-top: 1px solid var(--line);
+}
+.home-page main > section.trust-strip { border-bottom: 1px solid var(--line); }
+.home-page main > .trust-strip + section { border-top: 0; }
+
+/* The statistics band and the closing call-to-action band now sit on white,
+   so their text and dividers switch from light to the normal page colours. */
+.home-page .stat-band { color: var(--ink); }
+.home-page .stat-band .stat { border-right-color: var(--line); }
+.home-page .stat-band .stat strong { color: var(--ink); }
+.home-page .stat-band .stat span { color: var(--muted); }
+.home-page .stat-band .stat .text-link { color: var(--forest); }
+.home-page .cta-band { color: var(--ink); }
+.home-page .cta-band h2 { color: var(--ink); }
+.home-page .cta-band p { color: var(--muted); }
+@media (max-width: 590px) {
+  .home-page .stat-band .stat { border-bottom-color: var(--line); }
+}
+
+/* Home page photos: one neutral charcoal tint.
+   The moving photos (top slider, scrolling photo cards, learner moments and
+   the course slideshow) sit under the same neutral dark-grey tint, with no
+   navy or blue in it. White words on the photos keep strong contrast. */
+.home-page {
+  --photo-tint: rgba(31, 29, 29, .45);
+  --photo-tint-panel: rgba(24, 22, 22, .55);
+}
+.home-page .home-hero--slider { background: #2b2828; }
+.home-page .hero-slider__scrim { background: linear-gradient(180deg, rgba(24, 22, 22, .12) 0%, rgba(24, 22, 22, 0) 30%, rgba(24, 22, 22, 0) 62%, rgba(24, 22, 22, .45) 100%), var(--photo-tint); }
+.home-page .hero-slider__content::before { background: var(--photo-tint-panel); }
+.home-page .home-hero--slider .hero-slider__labels { background: var(--photo-tint-panel); }
+.home-page .home-hero--slider .hero-writer-link { background: var(--photo-tint-panel); }
+.home-page .hero-slider__dots { background: rgba(24, 22, 22, .45); }
+
+.home-page .photo-card__link::after { background: linear-gradient(180deg, rgba(24, 22, 22, 0) 40%, rgba(24, 22, 22, .62) 100%), var(--photo-tint); }
+.home-page .photo-card__link { box-shadow: 0 14px 30px rgba(24, 22, 22, .18); }
+.home-page .photo-card__link:hover, .home-page .photo-card__link:focus-visible { box-shadow: 0 22px 44px rgba(24, 22, 22, .3); }
+
+.home-page .moment-card::after { background: linear-gradient(180deg, rgba(24, 22, 22, 0) 45%, rgba(24, 22, 22, .55) 100%), var(--photo-tint); }
+
+.home-page .course-carousel__media picture { position: relative; overflow: hidden; }
+.home-page .course-carousel__media picture::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: var(--photo-tint); }
+.home-page .moment-card:hover::after, .home-page .moment-card:focus-within::after { background: linear-gradient(180deg, rgba(24, 22, 22, 0) 10%, rgba(24, 22, 22, .55) 50%, rgba(24, 22, 22, .8) 100%), var(--photo-tint); }
+.home-page .qual-ticker { background: #2b2828; }

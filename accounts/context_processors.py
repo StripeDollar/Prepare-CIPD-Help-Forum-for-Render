@@ -399,7 +399,7 @@ def writer_navigation(request):
                 under_review=Count("id", filter=Q(status=Order.Status.AWAITING_REVIEW)),
             )
         )
-        if getattr(user, "is_writer_approved", False):
+        if getattr(user, "can_work_on_orders", False):
             counts["available"] = Order.objects.available_to_writers().count()
     except Exception:
         pass

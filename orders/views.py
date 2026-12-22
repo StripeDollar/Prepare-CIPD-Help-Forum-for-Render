@@ -374,7 +374,7 @@ def _can_access_order(user, order):
             user.role == UserRole.WRITER
             and order.status == Order.Status.AVAILABLE
             and order.payment_status == Order.PaymentStatus.PAID
-            and user.is_writer_approved
+            and user.can_work_on_orders
         )
     )
 
@@ -492,7 +492,7 @@ def order_list(request):
         orders = Order.objects.for_client(request.user)
     else:
         assigned_orders = Order.objects.filter(assigned_writer=request.user)
-        available_orders = Order.objects.available_to_writers() if request.user.is_writer_approved else Order.objects.none()
+        available_orders = Order.objects.available_to_writers() if request.user.can_work_on_orders else Order.objects.none()
         orders = assigned_orders | available_orders
     form = OrderSearchForm(request.GET or None)
     if form.is_valid():
@@ -622,21 +622,24 @@ def admin_order_create(request):
     """Create a client-owned order and optionally confirm a manual payment."""
     form = AdminOrderForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
-        order = form.save()
-        if order.payment_status == Order.PaymentStatus.PAID:
-            # A manual record keeps back-office orders visible in finance reports
-            # and gives the selected client the same receipt/invoice trail.
-            from payments.models import Payment
+        # The order and its manual payment are saved together, so an order is
+        # never left half-created as unpaid when the payment step fails.
+        with transaction.atomic():
+            order = form.save()
+            if form.confirm_manual_payment:
+                # A manual record keeps back-office orders visible in finance reports
+                # and gives the selected client the same receipt/invoice trail.
+                from payments.models import Payment
 
-            payment = Payment.objects.create(
-                order=order,
-                client=order.client,
-                provider=Payment.Provider.MANUAL,
-                amount=order.total_price,
-                currency=order.currency,
-            )
-            payment.mark_succeeded(f"manual-{order.pk}-{payment.pk}", {"source": "admin_order_create"})
-            order.refresh_from_db()
+                payment = Payment.objects.create(
+                    order=order,
+                    client=order.client,
+                    provider=Payment.Provider.MANUAL,
+                    amount=order.total_price,
+                    currency=order.currency,
+                )
+                payment.mark_succeeded(f"manual-{order.pk}-{payment.pk}", {"source": "admin_order_create"})
+        order.refresh_from_db()
         log_event(
             request,
             "order.admin_created",
@@ -1321,7 +1324,7 @@ def submit_order_bid(request, order_number):
 @role_required(UserRole.WRITER)
 @require_POST
 def take_order(request, order_number):
-    if not request.user.is_writer_approved or not request.user.is_email_verified:
+    if not request.user.can_work_on_orders:
         raise PermissionDenied("Writer approval and email verification are required before taking orders.")
     order = get_object_or_404(Order, order_number=order_number)
     try:

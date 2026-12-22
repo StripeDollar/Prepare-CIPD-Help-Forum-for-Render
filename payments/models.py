@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import timedelta
+import logging
 from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 from uuid import uuid4
@@ -13,6 +14,8 @@ from django.utils import timezone
 
 from accounts.models import UserRole
 from orders.models import Order, format_currency
+
+logger = logging.getLogger(__name__)
 
 
 def validate_invoice_logo(upload):
@@ -247,9 +250,14 @@ class Payment(models.Model):
             type(payment).objects.filter(pk=payment.pk, receipt_number__isnull=True).update(receipt_number=payment.receipt_number)
         if not attention:
             order.payment_status = Order.PaymentStatus.PAID
-            if order.status in {Order.Status.DRAFT, Order.Status.PAYMENT_PENDING}:
+            became_available = order.status in {Order.Status.DRAFT, Order.Status.PAYMENT_PENDING}
+            if became_available:
                 order.status = Order.Status.AVAILABLE
             order.save(update_fields=["payment_status", "status", "updated_at"])
+            if became_available and not order.assigned_writer_id:
+                order_id = order.pk
+                # Approved writers hear about new paid work once it is committed.
+                transaction.on_commit(lambda: _notify_order_available(order_id))
             # Any other checkout still open for this order can no longer be
             # used. Close it locally so the learner is never asked to pay twice.
             type(self).objects.filter(order=order, status__in=self.OPEN_STATUSES).exclude(pk=payment.pk).update(
@@ -883,6 +891,17 @@ def _notify_payment_needs_review(payment_id):
     from communications.services import notify_payment_needs_review
 
     notify_payment_needs_review(Payment.objects.select_related("order", "client").get(pk=payment_id))
+
+
+def _notify_order_available(order_id):
+    """Alert approved writers; a failed alert must never undo a confirmed payment."""
+
+    try:
+        from communications.services import notify_order_available
+
+        notify_order_available(Order.objects.get(pk=order_id))
+    except Exception:
+        logger.exception("Unable to send new-order alerts to writers", extra={"order_id": order_id})
 
 
 def _notify_payment_notice_rejected(claim_id):

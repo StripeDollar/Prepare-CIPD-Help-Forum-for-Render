@@ -373,6 +373,31 @@ def _alert_writer_application(writer_id):
         logger.exception("Unable to send writer-application alert", extra={"writer_id": writer_id})
 
 
+def _schedule_writer_approved_alert(writer_id):
+    """Once an approval is saved, tell the writer they can start taking work."""
+
+    def send():
+        try:
+            from communications.services import notify_writer_approved
+
+            notify_writer_approved(User.objects.get(pk=writer_id))
+        except Exception:
+            logger.exception("Unable to send writer-approved alert", extra={"writer_id": writer_id})
+
+    transaction.on_commit(send)
+
+
+def _close_bids_if_writer_ineligible(writer):
+    """Close open bids for a writer who can no longer take orders."""
+
+    from orders.models import OrderBid
+
+    if writer.role != UserRole.WRITER:
+        return 0
+    writer.refresh_from_db()
+    return OrderBid.close_for_ineligible_writer(writer)
+
+
 def _register(request, form_class, template_name):
     if request.user.is_authenticated:
         return redirect("dashboard")
@@ -800,6 +825,7 @@ def close_account(request):
         user.close()
         user.profile.closed_at = user.updated_at
         user.profile.save(update_fields=["closed_at", "updated_at"])
+        _close_bids_if_writer_ineligible(user)
         logout(request)
         messages.success(request, "Your account has been closed.")
         return redirect("home")
@@ -988,7 +1014,7 @@ def writer_dashboard(request):
     paid = payouts.filter(status=WriterPayout.Status.PAID).total_amount()
     pending = payouts.filter(status=WriterPayout.Status.PENDING).total_amount()
     on_hold = payouts.filter(status=WriterPayout.Status.ON_HOLD).total_amount()
-    available_orders = Order.objects.available_to_writers() if request.user.is_writer_approved else Order.objects.none()
+    available_orders = Order.objects.available_to_writers() if request.user.can_work_on_orders else Order.objects.none()
     # Work queue: unfinished assignments, nearest deadline first, flagged when late or due within a day.
     now = timezone.now()
     active_orders = list(
@@ -1233,6 +1259,7 @@ def user_edit(request, user_id):
     if request.method == "POST" and form.is_valid():
         previous_email = account.email
         previous_email_verified = account.is_email_verified
+        was_approved = account.is_writer_approved
         profile = form.save()
         verification_delivery_failed = False
         if form.email_changed:
@@ -1246,6 +1273,17 @@ def user_edit(request, user_id):
                 account.email = previous_email
                 account.is_email_verified = previous_email_verified
                 account.save(update_fields=["email", "is_email_verified", "updated_at"])
+        if account.role == UserRole.WRITER:
+            # Removed approval, an unverified new email or a suspension ends
+            # marketplace access, so open bids close instead of waiting forever.
+            closed_bids = _close_bids_if_writer_ineligible(account)
+            if closed_bids:
+                messages.info(
+                    request,
+                    f"{closed_bids} open bid{'s' if closed_bids != 1 else ''} from this writer {'were' if closed_bids != 1 else 'was'} closed because they can no longer take orders.",
+                )
+            if not was_approved and account.can_work_on_orders:
+                _schedule_writer_approved_alert(account.pk)
         from audit.services import log_event
 
         log_event(
@@ -1287,6 +1325,8 @@ def writer_create(request):
         from audit.services import log_event
 
         log_event(request, "writer.created", writer, {"approved": writer.is_writer_approved})
+        if writer.can_work_on_orders:
+            _schedule_writer_approved_alert(writer.pk)
         if verification_delivery_failed:
             messages.warning(
                 request,
@@ -1375,6 +1415,7 @@ def approve_writer(request, user_id):
         writer.is_writer_approved = True
         writer.writer_approved_at = timezone.now()
         writer.save(update_fields=["is_writer_approved", "writer_approved_at", "updated_at"])
+        _schedule_writer_approved_alert(writer.pk)
         from audit.services import log_event
 
         log_event(request, "writer.approved", writer)

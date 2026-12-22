@@ -509,13 +509,7 @@ class OrderBid(models.Model):
 
     @staticmethod
     def _writer_is_eligible(writer):
-        return bool(
-            writer
-            and writer.role == UserRole.WRITER
-            and writer.is_active
-            and writer.is_email_verified
-            and writer.is_writer_approved
-        )
+        return bool(writer and writer.can_work_on_orders)
 
     @classmethod
     @transaction.atomic
@@ -576,6 +570,30 @@ class OrderBid(models.Model):
         bid.save(update_fields=["status", "reviewed_at"])
         cls._settle_queue_alert(bid)
         return bid
+
+    INELIGIBLE_NOTE = "Closed automatically because this writer account can no longer take orders."
+
+    @classmethod
+    @transaction.atomic
+    def close_for_ineligible_writer(cls, writer):
+        """Close a writer's open bids once they may no longer take orders.
+
+        Covers removed approval, an unverified replacement email and a
+        suspended account. Without this, the bids stayed "awaiting review"
+        and approving one failed with an eligibility error.
+        """
+
+        if writer.can_work_on_orders:
+            return 0
+        bids = list(cls.objects.select_for_update().select_related("order").filter(writer=writer, status=cls.Status.PENDING))
+        now = timezone.now()
+        for bid in bids:
+            bid.status = cls.Status.NOT_SELECTED
+            bid.reviewed_at = now
+            bid.review_note = cls.INELIGIBLE_NOTE
+            bid.save(update_fields=["status", "reviewed_at", "review_note"])
+            cls._settle_queue_alert(bid)
+        return len(bids)
 
     @staticmethod
     def _settle_queue_alert(bid):

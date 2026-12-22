@@ -1362,6 +1362,115 @@ def notify_bids_settled(order) -> dict[str, int]:
     return {"notifications_created": created}
 
 
+def notify_writer_approved(writer) -> dict[str, int]:
+    """Tell a writer the administrator approved them for assignments.
+
+    The in-app notice carries a per-approval key, so approving the same writer
+    again after a removal is announced again, while a repeated request for one
+    approval never sends a second email.
+    """
+
+    writer.refresh_from_db()
+    if not writer.can_work_on_orders:
+        return {"notifications_created": 0, "emails_sent": 0}
+    stamp = writer.writer_approved_at or timezone.now()
+    available_link = reverse("orders:list") + "?status=available"
+    _, created = AppNotification.objects.get_or_create(
+        recipient=writer,
+        order=None,
+        kind=AppNotification.Kind.WRITER_APPROVED,
+        event_key=_event_key("writer-approved", stamp, suffix=f"writer-{writer.pk}"),
+        defaults={
+            "title": "Your writer account is approved",
+            "body": (
+                "You can now see Available orders, bid for them and accept work. "
+                "We will alert you each time a new paid order is ready."
+            ),
+            "link": available_link,
+        },
+    )
+    emails_sent = 0
+    if created and _wants_order_email(writer):
+        emails_sent = int(
+            _send_order_email(
+                "Your CIPD Help Forum writer account is approved",
+                (
+                    f"Hello {writer.first_name or 'there'},\n\n"
+                    "Good news: an administrator has approved your writer account.\n\n"
+                    "You can now:\n"
+                    "- see Available orders,\n"
+                    "- bid for an order or accept it straight away when a writer rate is shown,\n"
+                    "- receive alerts when new paid orders are ready.\n\n"
+                    f"Open Available orders: {public_absolute_url(available_link)}"
+                ),
+                writer.email,
+            )
+        )
+    return {"notifications_created": int(created), "emails_sent": emails_sent}
+
+
+def _eligible_writers():
+    User = get_user_model()
+    return User.objects.filter(
+        role=UserRole.WRITER,
+        is_active=True,
+        is_email_verified=True,
+        is_writer_approved=True,
+    ).select_related("profile")
+
+
+def notify_order_available(order: Order) -> dict[str, int]:
+    """Tell every approved writer that a newly paid order is open for work.
+
+    Sent once per order: an order that returns to the queue after a decline is
+    already visible to writers and does not trigger a second round. The alert
+    never shows the client's price, only the work itself.
+    """
+
+    from orders.deadlines import suggest_writer_deadline
+
+    order = Order.objects.select_related("course_level", "unit").get(pk=order.pk)
+    if (
+        order.status != Order.Status.AVAILABLE
+        or order.payment_status != Order.PaymentStatus.PAID
+        or order.assigned_writer_id
+    ):
+        return {"notifications_created": 0, "emails_sent": 0}
+
+    unit = order.unit.name if order.unit_id else (order.manual_unit_name or "").strip()
+    level = str(order.course_level) if order.course_level_id else "Course"
+    writer_deadline = timezone.localtime(suggest_writer_deadline(order.deadline)).strftime("%d %b %Y, %H:%M %Z")
+    summary = f"{level}{' · ' + unit if unit else ''} · {order.word_count} words · {order.get_priority_display()} priority"
+    title = f"New order available: {order.order_number}"
+    body = f"{summary}. Open it to read the brief and bid, or accept it if a writer rate is shown."
+    email_body = (
+        f"A new paid order is ready for writers.\n\n"
+        f"Order ID: {order.order_number}\n"
+        f"Course: {level}\n"
+        + (f"Unit: {unit}\n" if unit else "")
+        + f"Word count: {order.word_count}\n"
+        f"Priority: {order.get_priority_display()}\n"
+        f"Time you would have: until {writer_deadline}\n\n"
+        "Orders go to the first suitable writer, so open it soon if you are interested."
+    )
+    order_url = public_absolute_url(reverse("orders:detail", kwargs={"order_number": order.order_number}))
+    results = [
+        _notify_order_recipient(
+            order=order,
+            recipient=writer,
+            kind=AppNotification.Kind.ORDER_AVAILABLE,
+            event_key="available",
+            title=title,
+            notification_body=body,
+            email_subject=title,
+            email_body=email_body,
+            order_url=order_url,
+        )
+        for writer in _eligible_writers()
+    ]
+    return _combine_delivery_counts(*results) if results else {"notifications_created": 0, "emails_sent": 0}
+
+
 def notify_writer_declined_order(order, writer_id) -> dict[str, int]:
     """Tell administrators an assigned writer turned the order down; it is open again."""
 

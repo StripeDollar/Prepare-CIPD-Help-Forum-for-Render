@@ -123,6 +123,22 @@ class User(AbstractBaseUser, PermissionsMixin):
         return self.role == UserRole.ADMIN or self.is_superuser
 
     @property
+    def can_work_on_orders(self):
+        """Whether this writer may see, bid for, take or be given open orders.
+
+        One rule shared by every page and action, so a writer whose approval
+        was removed, whose replacement email is not yet verified, or whose
+        account is suspended loses marketplace access everywhere at once.
+        """
+
+        return bool(
+            self.role == UserRole.WRITER
+            and self.is_active
+            and self.is_email_verified
+            and self.is_writer_approved
+        )
+
+    @property
     def is_online(self):
         """Whether this account has used the application within the presence window."""
 
