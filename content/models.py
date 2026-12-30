@@ -343,7 +343,10 @@ class PortfolioItem(PublicHelpLinksMixin, models.Model):
     manual_unit_code = models.CharField(max_length=32, blank=True)
     manual_unit_name = models.CharField(max_length=255, blank=True)
     assignment_title = models.CharField(max_length=255)
-    slug = models.SlugField(max_length=PUBLIC_SLUG_MAX_LENGTH, unique=True, blank=True)
+    # Keep the database column nullable so its unique index can be created
+    # before the data migration fills every existing row. Model saves always
+    # generate a slug before persisting an item.
+    slug = models.SlugField(max_length=PUBLIC_SLUG_MAX_LENGTH, unique=True, blank=True, null=True)
     # 1 for the first example published, 2 for the next, and so on; shown at
     # the start of the web address and never reused or changed.
     public_number = models.PositiveIntegerField(null=True, blank=True, unique=True, editable=False)
