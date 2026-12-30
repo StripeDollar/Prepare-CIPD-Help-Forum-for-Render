@@ -114,7 +114,7 @@
         <div class="portfolio-grid">
             {% if portfolio_items %}
                 {% for item in portfolio_items %}
-                    {% url 'portfolio_detail' item.pk as portfolio_detail_url %}
+                    {% with portfolio_detail_url=item.get_absolute_url %}
                     <article class="portfolio-card" data-portfolio-card data-category="{{ item.course_level.provider|lower }}">
                         <a class="portfolio-card__visual" href="{{ portfolio_detail_url }}" aria-label="View {{ item.assignment_title }}">
                             <div class="document-preview" aria-hidden="true">
@@ -136,6 +136,7 @@
                             </div>
                         </div>
                     </article>
+                    {% endwith %}
                 {% endfor %}
             {% else %}
                 <div class="empty-state portfolio-empty-state">

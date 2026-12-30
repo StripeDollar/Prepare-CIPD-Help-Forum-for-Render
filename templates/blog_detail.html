@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}{{ post.title|default:"Preparing an assignment brief" }} | CIPD Help Forum{% endblock %}
+{% block title %}{% if post.pk %}{{ post.public_page_title }}{% else %}{{ post.title|default:"Preparing an assignment brief" }}{% endif %} | CIPD Help Forum{% endblock %}
 {% block meta_description %}{{ post.excerpt|default:post.body|default:post.title|striptags|truncatechars:160 }}{% endblock %}
 
 {% block extra_head %}
@@ -25,6 +25,19 @@
     {% if article_image_url %},"image": ["{{ article_image_url }}"]{% endif %}
   }
   </script>
+  {% if blog_list_url %}
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      {"@type": "ListItem", "position": 1, "name": "Home", "item": "{{ home_canonical_url }}"},
+      {"@type": "ListItem", "position": 2, "name": "Learning hub", "item": "{{ blog_list_url }}"},
+      {"@type": "ListItem", "position": 3, "name": "{{ post.title|escapejs }}", "item": "{{ canonical_url }}"}
+    ]
+  }
+  </script>
+  {% endif %}
 {% endblock %}
 
 {% block body_class %}has-help-actions{% endblock %}
@@ -111,6 +124,7 @@
   </div>
 </section>
 {% endif %}
+{% if post.pk %}{% include "content/_same_unit.html" with item=post %}{% endif %}
 <section class="section help-panel-section">
   <div class="container">
     {% include "content/_help_actions.html" with item=post variant="panel" kind="article" %}

@@ -4,7 +4,7 @@ from django.core.exceptions import ValidationError
 from catalog.course_picker import CourseUnitSelectionMixin
 
 from .document_previews import DocumentPreviewError, preview_page_count
-from .models import BlogPost, FAQ, PortfolioItem, Review, SiteSettings, WriterFeedback
+from .models import BlogPost, FAQ, PortfolioItem, RetiredSlug, Review, SiteSettings, WriterFeedback
 
 
 class ContentCourseUnitSelectionForm(CourseUnitSelectionMixin, forms.ModelForm):
@@ -38,7 +38,31 @@ class ContentCourseUnitSelectionForm(CourseUnitSelectionMixin, forms.ModelForm):
         )
 
 
-class PortfolioItemForm(ContentCourseUnitSelectionForm):
+class PublicAddressMixin:
+    """Shared check for the editable part of a blog or portfolio web address."""
+
+    def clean_slug(self):
+        slug = (self.cleaned_data.get("slug") or "").strip().lower()
+        if not slug:
+            return slug
+        model = self._meta.model
+        retired = RetiredSlug.objects.filter(kind=model.slug_kind, slug=slug)
+        if self.instance.pk:
+            retired = retired.exclude(object_id=self.instance.pk)
+        if retired.exists():
+            raise ValidationError("This web address was used by another page before. Choose a different one.")
+        return slug
+
+
+SLUG_HELP = (
+    "Optional. Leave blank to build it from the course, unit code and title. "
+    "When published, the next number is added at the start automatically, in posting order "
+    "(1 for the first, 2 for the next), so every post keeps its own address even on the same unit. "
+    "If you change it later, the old address keeps working and sends visitors here."
+)
+
+
+class PortfolioItemForm(PublicAddressMixin, ContentCourseUnitSelectionForm):
     class Meta:
         model = PortfolioItem
         fields = [
@@ -47,14 +71,19 @@ class PortfolioItemForm(ContentCourseUnitSelectionForm):
             "manual_unit_code",
             "manual_unit_name",
             "assignment_title",
+            "slug",
             "description",
             "document",
             "status",
             "sort_order",
         ]
+        labels = {"slug": "Web address ending"}
+        help_texts = {"slug": SLUG_HELP}
+        widgets = {"slug": forms.TextInput(attrs={"placeholder": "cipd-5co01-people-practice-report"})}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields["slug"].required = False
         self.fields["document"].widget.attrs["accept"] = (
             ".pdf,.docx,application/pdf,"
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -73,7 +102,7 @@ class PortfolioItemForm(ContentCourseUnitSelectionForm):
         return document
 
 
-class BlogPostForm(ContentCourseUnitSelectionForm):
+class BlogPostForm(PublicAddressMixin, ContentCourseUnitSelectionForm):
     allow_uncategorized = True
 
     class Meta:
@@ -103,8 +132,8 @@ class BlogPostForm(ContentCourseUnitSelectionForm):
         help_texts = {
             "title": "The headline readers see on the Blog page and in search results.",
             "slug": (
-                "The last part of the post's link, e.g. cipdhelpforum.com/blog/how-to-plan-5co01/. "
-                "Use lowercase words joined by hyphens, or leave blank to create it from the title."
+                "The last part of the post's link, e.g. cipdhelpforum.com/blog/12-cipd-5co01-how-to-plan/. "
+                + SLUG_HELP
             ),
             "body": "Write the full article. Leave a blank line between paragraphs; single line breaks are kept.",
             "featured_image": "Optional picture shown on the post's card on the Blog page. A landscape JPG or PNG, about 1200 × 675 pixels, works best.",
@@ -116,7 +145,7 @@ class BlogPostForm(ContentCourseUnitSelectionForm):
         }
         widgets = {
             "title": forms.TextInput(attrs={"placeholder": "e.g. How to plan your CIPD 5CO01 assignment"}),
-            "slug": forms.TextInput(attrs={"placeholder": "how-to-plan-your-cipd-5co01-assignment"}),
+            "slug": forms.TextInput(attrs={"placeholder": "cipd-5co01-how-to-plan-your-assignment"}),
             "body": forms.Textarea(
                 attrs={"rows": 14, "placeholder": "Start with a short introduction, then cover each point in its own paragraph."}
             ),

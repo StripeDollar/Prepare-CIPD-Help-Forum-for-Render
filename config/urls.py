@@ -94,7 +94,9 @@ urlpatterns = [
     path("courses/", catalog_views.course_list, name="courses"),
     path("portfolio/", content_views.portfolio_list, name="portfolio"),
     path("portfolio/<int:pk>/preview/<int:page>/", content_views.portfolio_preview_image, name="portfolio_preview_image"),
-    path("portfolio/<int:pk>/", content_views.portfolio_detail, name="portfolio_detail"),
+    # Numeric addresses come first: they only redirect to the readable address.
+    path("portfolio/<int:pk>/", content_views.portfolio_detail_by_id, name="portfolio_detail_by_id"),
+    path("portfolio/<slug:slug>/", content_views.portfolio_detail, name="portfolio_detail"),
     path("reviews/", content_views.review_list, name="reviews"),
     path("blog/", content_views.blog_list, name="blog"),
     path("blog/<slug:slug>/image/", content_views.blog_featured_image, name="blog_featured_image"),

@@ -181,10 +181,10 @@ class BlogPostSitemap(PublicSiteSitemap):
 
 class PortfolioItemSitemap(PublicSiteSitemap):
     def items(self):
-        return _published_portfolio().only("pk", "updated_at").order_by("-published_at", "-pk")
+        return _published_portfolio().only("pk", "slug", "updated_at").order_by("-published_at", "-pk")
 
     def location(self, item):
-        return reverse("portfolio_detail", kwargs={"pk": item.pk})
+        return reverse("portfolio_detail", kwargs={"slug": item.slug})
 
     def lastmod(self, item):
         return _clean(item.updated_at)

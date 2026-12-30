@@ -661,8 +661,8 @@ class PublicSeoPageTests(TestCase):
         }
         published_post_url = f"http://testserver{reverse('blog_detail', args=[published_post.slug])}"
         draft_post_url = f"http://testserver{reverse('blog_detail', args=[draft_post.slug])}"
-        published_item_url = f"http://testserver{reverse('portfolio_detail', args=[published_item.pk])}"
-        draft_item_url = f"http://testserver{reverse('portfolio_detail', args=[draft_item.pk])}"
+        published_item_url = f"http://testserver{published_item.get_absolute_url()}"
+        draft_item_url = f"http://testserver{draft_item.get_absolute_url()}"
         provider_url = f"http://testserver{reverse('catalog:provider', kwargs={'provider': 'cmi'})}"
         cips_provider_url = f"http://testserver{reverse('catalog:provider', kwargs={'provider': 'cips'})}"
         active_level_url = f"http://testserver{level_five.get_absolute_url()}"
@@ -801,7 +801,7 @@ class SitemapFreshnessTests(TestCase):
         self.assertContains(response, "## Learning Hub articles")
         self.assertContains(
             response,
-            "- [Writing a CIPD reflective statement](https://cipdhelpforum.com/blog/writing-a-cipd-reflective-statement/): "
+            f"- [Writing a CIPD reflective statement](https://cipdhelpforum.com/blog/{self.post.slug}/): "
             "How to reflect on your practice.",
         )
         self.assertNotContains(response, "Unpublished planning notes")

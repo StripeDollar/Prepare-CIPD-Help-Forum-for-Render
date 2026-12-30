@@ -97,14 +97,14 @@ class PublicMetadataTests(TestCase):
             kwargs={"provider": "cipd", "number": self.level.level},
         )
         self.assert_public_metadata("blog_detail", kwargs={"slug": self.post.slug})
-        self.assert_public_metadata("portfolio_detail", kwargs={"pk": self.portfolio_item.pk})
+        self.assert_public_metadata("portfolio_detail", kwargs={"slug": self.portfolio_item.slug})
 
     def test_legacy_content_urls_permanently_redirect_to_public_canonicals(self):
         redirects = (
             (reverse("content:portfolio_list"), reverse("portfolio")),
             (
                 reverse("content:portfolio_detail", kwargs={"pk": self.portfolio_item.pk}),
-                reverse("portfolio_detail", kwargs={"pk": self.portfolio_item.pk}),
+                self.portfolio_item.get_absolute_url(),
             ),
             (reverse("content:blog_list"), reverse("blog")),
             (

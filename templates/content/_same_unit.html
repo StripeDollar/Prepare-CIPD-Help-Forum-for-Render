@@ -1,0 +1,41 @@
+{% comment %}
+Every other published article and example on the same course unit, in the
+order they went live. Linking all repeats of a unit to each other gives
+crawlers a path to each one from any of them, and readers a reading order.
+Pass item (the current post or example).
+{% endcomment %}
+{% if same_unit_articles or same_unit_examples %}
+<section class="section same-unit" aria-labelledby="same-unit-heading">
+  <div class="container">
+    <div class="section-heading">
+      <div>
+        <p class="eyebrow">Same unit</p>
+        <h2 id="same-unit-heading">{% with label=item.document_label %}More on <span data-keep-case>{{ label|default:item.unit_display }}</span>{% endwith %}</h2>
+      </div>
+      <p class="lead">{% if unit_sequence %}This is number {{ unit_sequence.0 }} of {{ unit_sequence.1 }} published on this unit. {% endif %}Read the others in the order they were published.</p>
+    </div>
+    <div class="same-unit__columns">
+      {% if same_unit_articles %}
+        <div class="level-articles same-unit__group">
+          <h3>Articles</h3>
+          <ol>
+            {% for post in same_unit_articles %}
+              <li><a href="{{ post.get_absolute_url }}"><strong>{{ post.title }}</strong><span>Article {{ post.public_number }}{% if post.published_at %} · {{ post.published_at|date:"j F Y" }}{% endif %}</span></a></li>
+            {% endfor %}
+          </ol>
+        </div>
+      {% endif %}
+      {% if same_unit_examples %}
+        <div class="level-articles same-unit__group">
+          <h3>Portfolio examples</h3>
+          <ol>
+            {% for example in same_unit_examples %}
+              <li><a href="{{ example.get_absolute_url }}"><strong>{{ example.assignment_title }}</strong><span>Example {{ example.public_number }}{% if example.published_at %} · {{ example.published_at|date:"j F Y" }}{% endif %}</span></a></li>
+            {% endfor %}
+          </ol>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+</section>
+{% endif %}

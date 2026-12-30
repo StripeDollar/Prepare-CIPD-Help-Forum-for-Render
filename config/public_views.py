@@ -1075,13 +1075,18 @@ def _published_contact_topic(reference):
     crafted link cannot put arbitrary text into a visitor's message.
     """
 
-    from content.models import BlogPost, PortfolioItem, PublicationStatus
+    from content.models import BlogPost, PortfolioItem, PublicationStatus, RetiredSlug
 
     kind, _, key = (reference or "").strip().partition("-")
     if not key or len(key) > 300:
         return None
     if kind == "blog":
         queryset, lookup, label = BlogPost.objects, {"slug": key}, "article"
+        if not BlogPost.objects.filter(slug=key).exists():
+            # A link made before the article's address changed still works.
+            retired = RetiredSlug.objects.filter(kind=RetiredSlug.Kind.BLOG, slug=key).first()
+            if retired is not None:
+                lookup = {"pk": retired.object_id}
     elif kind == "portfolio" and key.isdigit():
         queryset, lookup, label = PortfolioItem.objects, {"pk": int(key)}, "published example"
     else:

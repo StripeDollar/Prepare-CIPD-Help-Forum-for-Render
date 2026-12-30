@@ -29,7 +29,7 @@ from .forms import (
     SiteSettingsForm,
     WriterFeedbackForm,
 )
-from .models import BlogPost, FAQ, PortfolioItem, PublicationStatus, Review, SiteSettings, WriterFeedback
+from .models import BlogPost, FAQ, PortfolioItem, PublicationStatus, RetiredSlug, Review, SiteSettings, WriterFeedback
 from .public_context import approved_review_context
 from .unit_explorer import (
     article_counts,
@@ -111,11 +111,51 @@ def portfolio_list(request):
     return response
 
 
-def portfolio_detail(request, pk):
-    items = PortfolioItem.objects.select_related("course_level", "unit")
+def _visible_to(request, queryset):
     if not request.user.is_authenticated or not request.user.is_administrator:
-        items = items.filter(status=PublicationStatus.PUBLISHED)
-    item = get_object_or_404(items, pk=pk)
+        return queryset.filter(status=PublicationStatus.PUBLISHED)
+    return queryset
+
+
+def _redirect_retired_slug(request, model, kind, slug):
+    """Send an old web address to the page it now lives at, or 404."""
+
+    retired = RetiredSlug.objects.filter(kind=kind, slug=slug).first()
+    if retired is not None:
+        item = _visible_to(request, model.objects.all()).filter(pk=retired.object_id).first()
+        if item is not None:
+            return redirect(item.get_absolute_url(), permanent=True)
+    raise Http404("This page is unavailable.")
+
+
+def _same_unit_context(item):
+    """Ordered links to every other published piece on the same unit.
+
+    Each repeat of a unit links to the others, so crawlers reach all of them
+    from any one, and readers see them in the order they were posted.
+    """
+
+    articles = list(item.published_on_same_unit(BlogPost).select_related("author"))
+    examples = list(item.published_on_same_unit(PortfolioItem))
+    return {
+        "unit_sequence": item.unit_sequence(),
+        "same_unit_articles": [post for post in articles if not (isinstance(item, BlogPost) and post.pk == item.pk)],
+        "same_unit_examples": [example for example in examples if not (isinstance(item, PortfolioItem) and example.pk == item.pk)],
+    }
+
+
+def portfolio_detail_by_id(request, pk):
+    """Old numeric portfolio addresses move permanently to the readable one."""
+
+    item = get_object_or_404(_visible_to(request, PortfolioItem.objects.all()), pk=pk)
+    return redirect(item.get_absolute_url(), permanent=True)
+
+
+def portfolio_detail(request, slug):
+    items = _visible_to(request, PortfolioItem.objects.select_related("course_level", "unit"))
+    item = items.filter(slug=slug).first()
+    if item is None:
+        return _redirect_retired_slug(request, PortfolioItem, RetiredSlug.Kind.PORTFOLIO, slug)
     preview_pages, preview_error = _preview_pages(
         item.document,
         "portfolio_preview_image",
@@ -128,9 +168,10 @@ def portfolio_detail(request, pk):
             "portfolio_item": item,
             "portfolio_preview_pages": preview_pages,
             "portfolio_preview_error": preview_error,
-            "canonical_url": public_absolute_url(
-                f"/portfolio/{item.pk}/"
-            ),
+            "canonical_url": public_absolute_url(item.get_absolute_url()),
+            "home_canonical_url": public_absolute_url(reverse("home")),
+            "portfolio_list_url": public_absolute_url(reverse("portfolio")),
+            **_same_unit_context(item),
         },
     )
 
@@ -216,10 +257,10 @@ def _reading_minutes(text, words_per_minute=200):
 
 
 def blog_detail(request, slug):
-    posts = BlogPost.objects.select_related("course_level", "unit", "author")
-    if not request.user.is_authenticated or not request.user.is_administrator:
-        posts = posts.filter(status=PublicationStatus.PUBLISHED)
-    post = get_object_or_404(posts, slug=slug)
+    posts = _visible_to(request, BlogPost.objects.select_related("course_level", "unit", "author"))
+    post = posts.filter(slug=slug).first()
+    if post is None:
+        return _redirect_retired_slug(request, BlogPost, RetiredSlug.Kind.BLOG, slug)
     preview_pages, preview_error = _preview_pages(
         post.document,
         "blog_preview_image",
@@ -241,6 +282,8 @@ def blog_detail(request, slug):
             "reading_minutes": _reading_minutes(post.body),
             "home_canonical_url": public_absolute_url(reverse("home")),
             "canonical_url": public_absolute_url(f"/blog/{post.slug}/"),
+            "blog_list_url": public_absolute_url(reverse("blog")),
+            **_same_unit_context(post),
         },
     )
 
@@ -482,9 +525,9 @@ def legacy_portfolio_list(request):
 
 
 def legacy_portfolio_detail(request, pk):
-    """Redirect duplicate public portfolio URLs to their canonical route."""
+    """Redirect duplicate public portfolio URLs straight to the readable address."""
 
-    return redirect("portfolio_detail", pk=pk, permanent=True)
+    return portfolio_detail_by_id(request, pk)
 
 
 def legacy_blog_list(request):
@@ -494,8 +537,15 @@ def legacy_blog_list(request):
 
 
 def legacy_blog_detail(request, slug):
-    """Redirect duplicate public blog URLs to their canonical route."""
+    """Redirect duplicate public blog URLs to the article's current address in one step."""
 
+    posts = _visible_to(request, BlogPost.objects.all())
+    post = posts.filter(slug=slug).first()
+    if post is None:
+        retired = RetiredSlug.objects.filter(kind=RetiredSlug.Kind.BLOG, slug=slug).first()
+        post = posts.filter(pk=retired.object_id).first() if retired else None
+    if post is not None:
+        return redirect(post.get_absolute_url(), permanent=True)
     return redirect("blog_detail", slug=slug, permanent=True)
 
 
@@ -521,7 +571,7 @@ def portfolio_create(request):
         item.full_clean()
         item.save()
         log_event(request, "portfolio.created", item)
-        return redirect("portfolio_detail", pk=item.pk)
+        return redirect(item.get_absolute_url())
     return render(request, "content/portfolio_form.html", {"form": form, "is_edit": False})
 
 

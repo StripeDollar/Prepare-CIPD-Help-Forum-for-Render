@@ -111,7 +111,7 @@ class PublicDocumentPreviewTests(TestCase):
         response = self.assert_public_preview_image(preview_url)
         self.assertGreater(len(response.content), 0)
 
-        page_response = self.client.get(reverse("portfolio_detail", kwargs={"pk": item.pk}))
+        page_response = self.client.get(item.get_absolute_url())
         self.assertContains(page_response, preview_url)
         self.assertNotContains(
             page_response,
@@ -484,7 +484,7 @@ class PortfolioPublicAccessTests(TestCase):
         item = self.create_portfolio_item(title="Published portfolio example")
 
         list_response = self.client.get(reverse("portfolio"))
-        detail_response = self.client.get(reverse("portfolio_detail", args=[item.pk]))
+        detail_response = self.client.get(item.get_absolute_url())
         preview_response = self.client.get(
             reverse("portfolio_preview_image", kwargs={"pk": item.pk, "page": 1})
         )
@@ -520,7 +520,7 @@ class PortfolioPublicAccessTests(TestCase):
                 self.assertNotContains(list_response, item.assignment_title)
 
             for name, url in (
-                ("detail", reverse("portfolio_detail", args=[item.pk])),
+                ("detail", item.get_absolute_url()),
                 ("preview", reverse("portfolio_preview_image", kwargs={"pk": item.pk, "page": 1})),
                 ("document", reverse("content:portfolio_document", args=[item.pk])),
             ):
@@ -530,7 +530,7 @@ class PortfolioPublicAccessTests(TestCase):
         self.client.force_login(self.visitor)
         for item in private_items:
             for name, url in (
-                ("detail", reverse("portfolio_detail", args=[item.pk])),
+                ("detail", item.get_absolute_url()),
                 ("preview", reverse("portfolio_preview_image", kwargs={"pk": item.pk, "page": 1})),
                 ("document", reverse("content:portfolio_document", args=[item.pk])),
             ):
@@ -541,7 +541,7 @@ class PortfolioPublicAccessTests(TestCase):
         item = self.create_portfolio_item(title="Draft administrator preview", status=PublicationStatus.DRAFT)
         self.client.force_login(self.admin)
 
-        detail_response = self.client.get(reverse("portfolio_detail", args=[item.pk]))
+        detail_response = self.client.get(item.get_absolute_url())
         preview_response = self.client.get(
             reverse("portfolio_preview_image", kwargs={"pk": item.pk, "page": 1})
         )
@@ -1219,7 +1219,7 @@ class PublishedContentHelpActionTests(TestCase):
         self.assertNotContains(response, 'href="#main-content">Course reference')
 
     def test_portfolio_detail_shows_both_actions_in_every_placement(self):
-        response = self.client.get(reverse("portfolio_detail", kwargs={"pk": self.item.pk}))
+        response = self.client.get(self.item.get_absolute_url())
         self.assertEqual(response.status_code, 200)
         html = response.content.decode()
         self.assertEqual(html.count(self.item.similar_work_order_url().replace("&", "&amp;")), 4)
@@ -1237,7 +1237,7 @@ class PublishedContentHelpActionTests(TestCase):
         response = self.client.get(self.post.help_contact_url())
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'class="contact-topic"')
-        self.assertContains(response, 'name="about" value="blog-planning-a-level-5-assignment"')
+        self.assertContains(response, f'name="about" value="blog-{self.post.slug}"')
         self.assertContains(response, "Planning a Level 5 assignment")
         self.assertContains(response, "would like help with similar work")
         self.assertContains(response, '<option value="Quote question" selected>')
@@ -1305,7 +1305,7 @@ class PublishedDocumentHeadingTests(TestCase):
             created_by=self.admin,
         )
         self.assertEqual(item.document_label(), "CIPD 5CO03 Professional behaviours and valuing people")
-        response = self.client.get(reverse("portfolio_detail", kwargs={"pk": item.pk}))
+        response = self.client.get(item.get_absolute_url())
         self.assertContains(
             response,
             '<h2 id="portfolio-document-heading" data-keep-case>CIPD 5CO03 Professional behaviours and valuing people</h2>',

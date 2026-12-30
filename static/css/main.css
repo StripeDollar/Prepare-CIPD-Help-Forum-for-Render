@@ -2647,3 +2647,7 @@ a.contact-detail:hover, .contact-detail:focus-within { border-color: var(--fores
 .home-page .course-carousel__media picture::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: var(--photo-tint); }
 .home-page .moment-card:hover::after, .home-page .moment-card:focus-within::after { background: linear-gradient(180deg, rgba(24, 22, 22, 0) 10%, rgba(24, 22, 22, .55) 50%, rgba(24, 22, 22, .8) 100%), var(--photo-tint); }
 .home-page .qual-ticker { background: #2b2828; }
+.same-unit__columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 24px; }
+.same-unit__group { margin-top: 0; }
+.same-unit__group h3 { margin: 0 0 12px; font-size: 1.05rem; }
+.same-unit__group ol { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }

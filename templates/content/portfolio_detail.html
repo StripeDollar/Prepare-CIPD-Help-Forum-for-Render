@@ -1,7 +1,44 @@
 {% extends "base.html" %}
 
-{% block title %}{{ portfolio_item.assignment_title }} | CIPD Help Forum{% endblock %}
+{% block title %}{{ portfolio_item.public_page_title }} | CIPD Help Forum{% endblock %}
 {% block meta_description %}{{ portfolio_item.description|default:portfolio_item.assignment_title|truncatechars:160 }}{% endblock %}
+{% block extra_head %}
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="{{ portfolio_item.public_page_title }} | CIPD Help Forum">
+  <meta property="og:description" content="{{ portfolio_item.description|default:portfolio_item.assignment_title|truncatechars:160 }}">
+  <meta property="og:url" content="{{ canonical_url }}">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "CreativeWork",
+        "@id": "{{ canonical_url }}#example",
+        "url": "{{ canonical_url }}",
+        "mainEntityOfPage": "{{ canonical_url }}",
+        "name": "{{ portfolio_item.public_page_title|escapejs }}",
+        "headline": "{{ portfolio_item.assignment_title|escapejs }}",
+        "description": "{{ portfolio_item.description|default:portfolio_item.assignment_title|truncatechars:300|escapejs }}",
+        "genre": "Published assignment example",
+        "inLanguage": "en-GB",{% if portfolio_item.published_at %}
+        "datePublished": "{{ portfolio_item.published_at|date:'c' }}",{% endif %}
+        "dateModified": "{{ portfolio_item.updated_at|date:'c' }}",{% if portfolio_item.unit_display %}
+        "about": "{{ portfolio_item.course_label|escapejs }} {{ portfolio_item.unit_display|escapejs }}",{% endif %}
+        "publisher": {"@type": "Organization", "name": "CIPD Help Forum", "url": "{{ home_canonical_url }}"}
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {"@type": "ListItem", "position": 1, "name": "Home", "item": "{{ home_canonical_url }}"},
+          {"@type": "ListItem", "position": 2, "name": "Portfolio", "item": "{{ portfolio_list_url }}"},
+          {"@type": "ListItem", "position": 3, "name": "{{ portfolio_item.assignment_title|escapejs }}", "item": "{{ canonical_url }}"}
+        ]
+      }
+    ]
+  }
+  </script>
+{% endblock %}
+
 {% block body_class %}has-help-actions{% endblock %}
 {% block content %}
 {% url 'portfolio' as portfolio_url %}
@@ -92,6 +129,7 @@
     {% endif %}
   </div>
 </section>
+{% include "content/_same_unit.html" with item=portfolio_item %}
 <section class="section help-panel-section">
   <div class="container">
     {% include "content/_help_actions.html" with item=portfolio_item variant="panel" kind="example" %}
