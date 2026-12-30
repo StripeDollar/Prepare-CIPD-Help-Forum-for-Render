@@ -1,3 +1,5 @@
+from xml.etree import ElementTree
+
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
@@ -27,6 +29,23 @@ class PrivateRouteCrawlHygieneTests(TestCase):
             with self.subTest(route=label):
                 response = self.client.get(path)
                 self.assertEqual(response.headers.get("X-Robots-Tag"), NOINDEX_VALUE)
+
+    def test_empty_blog_and_portfolio_hubs_remain_indexable_and_in_sitemap(self):
+        for label, path in {
+            "empty blog listing": reverse("blog"),
+            "empty portfolio listing": reverse("portfolio"),
+        }.items():
+            with self.subTest(route=label):
+                response = self.client.get(path)
+                self.assertEqual(response.status_code, 200)
+                self.assertNotIn("X-Robots-Tag", response.headers)
+
+        sitemap = self.client.get(reverse("sitemap"))
+        self.assertEqual(sitemap.status_code, 200)
+        namespace = "{http://www.sitemaps.org/schemas/sitemap/0.9}loc"
+        locations = {node.text for node in ElementTree.fromstring(sitemap.content).iter(namespace)}
+        self.assertIn("https://cipdhelpforum.com/blog/", locations)
+        self.assertIn("https://cipdhelpforum.com/portfolio/", locations)
 
     def test_public_seo_pages_remain_indexable_and_robots_allows_crawling(self):
         for label, path in {

@@ -97,8 +97,7 @@ def _preview_ready_for_publication(request, document) -> bool:
 
 def portfolio_list(request):
     items = PortfolioItem.objects.filter(status=PublicationStatus.PUBLISHED).select_related("course_level", "unit")
-    has_public_items = items.exists()
-    response = render(
+    return render(
         request,
         "content/portfolio_list.html",
         {
@@ -106,9 +105,6 @@ def portfolio_list(request):
             "canonical_url": public_absolute_url("/portfolio/"),
         },
     )
-    if not has_public_items:
-        response["X-Robots-Tag"] = THIN_PAGE_NOINDEX_VALUE
-    return response
 
 
 def _visible_to(request, queryset):
@@ -227,7 +223,6 @@ def blog_list(request):
         featured_post = posts.first()
         if featured_post:
             posts = posts.exclude(pk=featured_post.pk)
-    has_public_posts = published.exists()
     response = render(
         request,
         "content/blog_list.html",
@@ -242,8 +237,6 @@ def blog_list(request):
     if selected:
         # Filtered views are for visitors; search engines index the full hub.
         response["X-Robots-Tag"] = "noindex, follow"
-    elif not has_public_posts:
-        response["X-Robots-Tag"] = THIN_PAGE_NOINDEX_VALUE
     return response
 
 

@@ -118,9 +118,10 @@ class PublicPageSitemap(PublicSiteSitemap):
     _routes = tuple(PAGE_CONTENT_DATES)
 
     def items(self):
+        # Blog and portfolio are canonical discovery hubs even before their
+        # first article or example is published. Keep them indexable and in
+        # the sitemap while empty so crawlers can revisit them as they grow.
         has_public_content = {
-            "blog": _published_posts().exists(),
-            "portfolio": _published_portfolio().exists(),
             "reviews": _approved_reviews().exists(),
         }
         self._data_dates = self._content_data_dates()
